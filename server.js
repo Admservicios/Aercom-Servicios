@@ -4,10 +4,15 @@ import { pathToFileURL } from 'node:url';
 import { initializePeople, openDatabase } from './db.js';
 import { sessionCookie, sessionUser, people, selectPerson, clearSelection } from './identity.js';
 
-import { HttpError, initializeCases, options, createClient, listCases, detail, createCase, updateCase, saveAction, actionKinds, actionStatuses } from './cases.js';
+import { HttpError, initializeCases, options, createClient, listCases, myPending, detail, createCase, updateCase, saveAction, actionKinds, actionStatuses } from './cases.js';
+
+import { initializeClientRecords, listClients, clientRecord, saveClientItem } from './client-records.js';
 
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
+  ['/abonados', ['index.html', 'text/html']],
+  ['/terceros', ['index.html', 'text/html']],
+  ['/mis-pendientes', ['index.html', 'text/html']],
   ['/nuevo', ['index.html', 'text/html']],
   ['/app.js', ['app.js', 'text/javascript']],
   ['/style.css', ['style.css', 'text/css']],
@@ -35,6 +40,7 @@ export function createApp(path) {
   const db = openDatabase(path);
   initializePeople(db);
   initializeCases(db);
+  initializeClientRecords(db);
   const server = createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -45,7 +51,7 @@ export function createApp(path) {
     };
     try {
       const { pathname } = new URL(req.url, 'http://localhost');
-      const asset = assets.get(pathname) ?? (/^\/casos\/\d+$/.test(pathname) ? assets.get('/') : null);
+      const asset = assets.get(pathname) ?? (/^\/(casos|clientes)\/\d+$/.test(pathname) ? assets.get('/') : null);
       if (req.method === 'GET' && asset) {
         res.writeHead(200, { 'Content-Type': asset[1] + '; charset=utf-8' });
         return res.end(asset[0]);
@@ -74,6 +80,11 @@ export function createApp(path) {
         throw new HttpError(409, 'El nombre activo cambió en otra pestaña. Verificá el nombre antes de guardar.');
       }
       if (req.method === 'GET' && pathname === '/api/options') return json(200, { ...options(db), actionKinds, actionStatuses });
+      if (req.method === 'GET' && pathname === '/api/my-pending') return json(200, myPending(db, user.id));
+      if (req.method === 'GET' && pathname === '/api/clients') return json(200, listClients(db));
+      const client = /^\/api\/clients\/(\d+)(?:\/(plants|equipment|contracts|billing))?$/.exec(pathname);
+      if (client && !client[2] && req.method === 'GET') return json(200, clientRecord(db, Number(client[1])));
+      if (client?.[2] && req.method === 'POST') return json(201, saveClientItem(db, Number(client[1]), client[2], await readJson(req)));
       if (req.method === 'POST' && pathname === '/api/clients') return json(201, createClient(db, await readJson(req)));
       if (pathname === '/api/cases') {
         if (req.method === 'GET') return json(200, listCases(db));

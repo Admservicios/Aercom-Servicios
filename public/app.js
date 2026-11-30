@@ -141,22 +141,53 @@ async function casesPage() {
 function caseInputs({ clients, users }, row = {}) {
   return `<label class="wide">Cliente<select name="client_id" required><option value="">Seleccionar cliente</option>${clientOptions(clients, row.client_id)}</select></label>
     <label class="wide">Asunto<input name="subject" required maxlength="180" value="${h(row.subject)}"></label>
-    <label>Equipo (opcional)<input name="equipment" maxlength="160" value="${h(row.equipment)}"></label>
+    <label data-equipment hidden>Equipo registrado<select name="equipment_id"><option value="">Sin seleccionar</option></select></label>
+    <label>Equipo (opcional)<input name="equipment" maxlength="160" value="${h(row.equipment_id ? '' : row.equipment)}"></label>
     <label>Responsable (opcional)<select name="owner_id"><option value="">Sin asignar</option>${userOptions(users, row.owner_id)}</select></label>`;
+}
+
+const equipmentLabel = row => [row.name, row.plant, row.reference].filter(Boolean).join(' · ');
+
+function bindEquipment(form, choices, selected) {
+  const client = form.elements.client_id;
+  const equipment = form.elements.equipment_id;
+  const manual = form.elements.equipment;
+  function toggleManual() {
+    manual.disabled = Boolean(equipment.value);
+    manual.closest('label').hidden = manual.disabled;
+  }
+  function populate(value) {
+    const rows = choices.equipment.filter(row => row.client_id === Number(client.value));
+    equipment.innerHTML = '<option value="">Sin seleccionar</option>' + selectOptions(rows, value, equipmentLabel);
+    equipment.closest('label').hidden = rows.length === 0;
+    toggleManual();
+  }
+  client.addEventListener('change', () => populate(null));
+  equipment.addEventListener('change', toggleManual);
+  populate(selected);
 }
 
 async function newPage() {
   page.innerHTML = heading('Nuevo caso', 'Registrá un pedido de Servicios') +
     '<section class="panel narrow" id="new-case"></section>';
   const choices = await api('options');
+  const params = new URLSearchParams(location.search);
+  const client = choices.clients.find(row => row.id === Number(params.get('cliente')));
+  const equipment = choices.equipment.find(row => row.client_id === client?.id && row.id === Number(params.get('equipo')));
+  if (client) {
+    const back = document.createElement('p');
+    back.innerHTML = `<a href="/clientes/${client.id}">← Ficha de ${h(client.name)}</a>`;
+    page.prepend(back);
+  }
   const panel = page.querySelector('#new-case');
-  panel.innerHTML = `<h2>Datos del caso</h2><form id="create-case" class="fields two">${caseInputs(choices)}
+  panel.innerHTML = `<h2>Datos del caso</h2><form id="create-case" class="fields two">${caseInputs(choices, { client_id: client?.id })}
     <div class="wide">${submit('Crear caso')}</div></form>
     <details class="client-create"><summary>+ Dar de alta un cliente</summary>
     <form id="create-client" class="fields two"><label>Nombre del cliente<input name="name" required maxlength="160"></label>
     <label>Tipo de cliente<select name="kind"><option>Abonado</option><option>Tercero</option></select></label>
     <div class="wide">${submit('Guardar cliente')}</div></form></details>`;
   const form = panel.querySelector('#create-case');
+  bindEquipment(form, choices, equipment?.id);
   bindForm(form, async data => {
     const row = await api('cases', 'POST', data);
     location.assign('/casos/' + row.id);
@@ -167,6 +198,7 @@ async function newPage() {
     const select = form.elements.client_id;
     select.add(new Option(client.name + ' · ' + client.kind, client.id));
     select.value = client.id;
+    select.dispatchEvent(new Event('change'));
     clientForm.reset();
     clientForm.closest('details').open = false;
   });
@@ -174,7 +206,7 @@ async function newPage() {
 
 function summary(row) {
   const items = [['Cliente', row.client], ['Tipo', row.kind], ['Responsable', row.owner || 'Sin asignar'],
-    ['Equipo', row.equipment || 'Sin registrar'], ['Alta', displayDate(row.created_at)]];
+    ['Equipo', [row.equipment, row.equipment_plant, row.equipment_reference].filter(Boolean).join(' · ') || 'Sin registrar'], ['Alta', displayDate(row.created_at)]];
   return `<dl class="summary">${items.map(([label, value]) => `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>`;
 }
 
@@ -190,7 +222,7 @@ function actionInputs(choices, action) {
 }
 
 function actionCard(action, choices, closed) {
-  return `<article class="action" data-card="${action.id}"><div class="action-view"><div class="section-head">
+  return `<article class="action${location.hash === `#accion-${action.id}` ? ' action-target' : ''}" id="accion-${action.id}" data-card="${action.id}"><div class="action-view"><div class="section-head">
     <h3>${h(action.kind)}</h3><span class="badge ${action.status === 'En curso' ? 'open' : ''}">${h(action.status)}</span></div>
     <div class="action-meta">${h(action.owner)}${action.due_date ? ' · Prevista ' + plannedDate(action.due_date) : ''}
     ${action.status === 'Completada' ? '' : ' · Desde ' + displayDate(action.pending_since)}</div>
@@ -230,8 +262,9 @@ async function detailPage() {
       <section class="panel"><h2>Historial</h2><div id="history">${historyEntries(row.history)}</div></section></aside></div>`;
   }
 
-  function bindEditors(container) {
+  function bindEditors(container, row) {
     for (const form of container.querySelectorAll('form')) {
+      if (form.id === 'edit-case') bindEquipment(form, choices, row.equipment_id);
       const target = form.id === 'edit-case' ? route : route + '/actions' + (form.dataset.action ? '/' + form.dataset.action : '');
       const method = form.id === 'new-action' ? 'POST' : 'PUT';
       const editor = form.closest('details');
@@ -249,7 +282,7 @@ async function detailPage() {
   function render(row) {
     const next = document.createElement('div');
     next.innerHTML = markup(row);
-    bindEditors(next);
+    bindEditors(next, row);
     if (!region.querySelector('details[open]')) {
       region.replaceChildren(...next.childNodes);
       return;
@@ -281,7 +314,121 @@ async function detailPage() {
     render(row);
   }
   await refresh();
+  if (/^#accion-\d+$/.test(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   poll(refresh, page.querySelector('#sync-notice'));
+}
+
+async function pendingPage() {
+  page.innerHTML = heading('Mis pendientes', 'Casos y acciones a cargo de ' + h(activePerson.name)) +
+    syncNotice + '<section class="panel table-area" id="pending-list"></section>';
+  const list = page.querySelector('#pending-list');
+  let snapshot;
+  async function refresh() {
+    const rows = await api('my-pending');
+    const state = JSON.stringify(rows);
+    if (state === snapshot) return;
+    snapshot = state;
+    list.innerHTML = rows.length ? `<table><thead><tr><th>Caso</th><th>Cliente</th><th>A cargo</th>
+      <th>Estado</th><th>Desde</th><th>Fecha prevista</th></tr></thead><tbody>
+      ${rows.map(row => `<tr><td><a href="/casos/${row.case_id}${row.action_id ? '#accion-' + row.action_id : ''}">${h(row.subject)}</a><br>
+      <small class="muted">#${row.case_id}</small></td><td>${h(row.client)}</td><td>${h(row.kind)}</td>
+      <td><span class="badge ${row.status === 'En curso' ? 'open' : ''}">${h(row.status)}</span></td>
+      <td>${displayDate(row.pending_since)}</td><td>${plannedDate(row.due_date) || '—'}</td></tr>`).join('')}</tbody></table>`
+      : '<p class="muted">No tenés casos ni acciones pendientes a cargo.</p>';
+  }
+  await refresh();
+  poll(refresh, page.querySelector('#sync-notice'));
+}
+
+async function clientsPage(kind) {
+  const title = kind === 'Abonado' ? 'Abonados' : 'Terceros';
+  page.innerHTML = heading(title, 'Clientes de Servicios') +
+    `<section class="panel"><div class="toolbar"><label>Buscar cliente<input type="search" placeholder="Nombre del cliente"></label></div>
+    <div class="table-area" id="client-list"></div>
+    <details class="client-create"><summary>+ Dar de alta un cliente</summary>
+    <form class="fields"><label>Nombre del cliente<input name="name" required maxlength="160"></label>${submit('Guardar cliente')}</form>
+    </details></section>`;
+  const search = page.querySelector('input[type=search]');
+  const list = page.querySelector('#client-list');
+  const clients = (await api('clients')).filter(client => client.kind === kind);
+  function render() {
+    const query = search.value.trim().toLocaleLowerCase('es-AR');
+    const matches = clients.filter(client => client.name.toLocaleLowerCase('es-AR').includes(query));
+    list.innerHTML = matches.length
+      ? `<table><thead><tr><th>Cliente</th><th>Ficha</th></tr></thead><tbody>
+        ${matches.map(client => `<tr><td>${h(client.name)}</td><td><a href="/clientes/${client.id}">Ver ficha<span class="sr-only"> de ${h(client.name)}</span></a></td></tr>`).join('')}
+        </tbody></table>`
+      : `<p class="muted">${query ? 'No se encontraron clientes.' : 'Todavía no hay clientes en este listado.'}</p>`;
+  }
+  search.addEventListener('input', render);
+  render();
+  bindForm(page.querySelector('form'), async data => {
+    const client = await api('clients', 'POST', { ...data, kind });
+    location.assign('/clientes/' + client.id);
+  });
+}
+
+function recordPanel(title, kind, rows, fields, extra = '') {
+  return `<section class="panel" id="record-${kind}"><h2>${title}</h2>${extra}
+    <div class="record-rows">${rows}</div>${fields ? `<details class="client-create"><summary>+ Agregar registro</summary>
+    <form class="fields" data-record="${kind}">${fields}${submit('Guardar')}</form></details>` : ''}</section>`;
+}
+
+const recordRows = (rows, render, empty) => rows.length
+  ? `<ul class="record-list">${rows.map(row => `<li>${render(row)}</li>`).join('')}</ul>`
+  : `<p class="muted">${empty}</p>`;
+
+async function clientPage(clientId) {
+  let period = '';
+  async function render() {
+    const row = await api('clients/' + clientId);
+    const subscriber = row.kind === 'Abonado';
+    const create = '/nuevo?cliente=' + row.id;
+    const list = subscriber ? '/abonados' : '/terceros';
+    page.innerHTML = `<p><a href="${list}">← ${subscriber ? 'Abonados' : 'Terceros'}</a></p>` +
+      heading(h(row.name), row.kind, `<a class="button primary" href="${create}">+ Nuevo caso</a>`);
+    if (subscriber) {
+      const periods = [...new Set(row.billing.map(item => item.period))];
+      const periodLabel = value => value.split('-').reverse().join('/');
+      const filter = `<label>Período<select id="billing-period"><option value="">Todos los períodos</option>
+        ${periods.map(value => `<option value="${h(value)}" ${period === value ? 'selected' : ''}>${periodLabel(value)}</option>`).join('')}</select></label>`;
+      const billingRows = () => recordRows(row.billing.filter(item => !period || item.period === period),
+        item => `<strong>${periodLabel(item.period)}</strong><span class="muted">${h(item.reference)}</span>`,
+        'Todavía no hay facturas para este período.');
+      page.insertAdjacentHTML('beforeend', `<div class="client-grid">
+        ${recordPanel('Plantas', 'plants', recordRows(row.plants, item =>
+          `<strong>${h(item.name)}</strong><span class="muted">${h(item.address)}</span>`, 'Todavía no hay plantas.'),
+          '<label>Nombre de la planta<input name="name" maxlength="120" required></label><label>Dirección<input name="address" maxlength="240"></label>')}
+        ${recordPanel('Equipos', 'equipment', recordRows(row.equipment, item =>
+          `<div><strong>${h(item.name)}</strong><span class="muted">${h([item.plant, item.reference].filter(Boolean).join(' · '))}</span></div>
+          <a href="${create}&amp;equipo=${item.id}">Abrir caso</a>`, 'Todavía no hay equipos.'),
+          row.plants.length ? `<label>Planta<select name="plant_id" required><option value="">Seleccionar planta</option>
+          ${selectOptions(row.plants, null, item => item.name)}</select></label>
+          <label>Nombre del equipo<input name="name" maxlength="160" required></label>
+          <label>Referencia<input name="reference" maxlength="120"></label>` : '',
+          row.plants.length ? '' : '<p class="muted">Agregá una planta para registrar equipos.</p>')}
+        ${recordPanel('Contratos', 'contracts', recordRows(row.contracts, item =>
+          `<strong>${h(item.reference)}</strong><span class="muted">${h(item.description)}</span>`, 'Todavía no hay contratos.'),
+          '<label>Referencia de contrato<input name="reference" maxlength="120" required></label><label>Descripción<textarea name="description" maxlength="1000" rows="2"></textarea></label>')}
+        ${recordPanel('Facturación mensual', 'billing', billingRows(),
+          '<label>Período<input type="month" name="period" required></label><label>Referencia de factura<input name="reference" maxlength="120" required></label>', filter)}
+      </div>`);
+      page.querySelector('#billing-period').onchange = event => {
+        period = event.target.value;
+        page.querySelector('#record-billing .record-rows').innerHTML = billingRows();
+      };
+      for (const form of page.querySelectorAll('[data-record]')) {
+        bindForm(form, async data => {
+          await api('clients/' + row.id + '/' + form.dataset.record, 'POST', data);
+          if (form.dataset.record === 'billing') period = data.period;
+          await render();
+        });
+      }
+    }
+    page.insertAdjacentHTML('beforeend', `<section class="panel"><h2>Casos del cliente</h2>${recordRows(row.cases,
+      item => `<a href="/casos/${item.id}">${h(item.subject)}</a>${caseStatus(item)}`, 'Todavía no hay casos para este cliente.')}</section>`);
+  }
+  await render();
 }
 
 async function start() {
@@ -292,7 +439,7 @@ async function start() {
   }
   nav.hidden = account.hidden = false;
   document.querySelector('#identity').textContent = activePerson.name;
-  nav.querySelector(path === '/nuevo' ? 'a:last-child' : 'a:first-child').setAttribute('aria-current', 'page');
+  nav.querySelector(`a[href="${path}"]`)?.setAttribute('aria-current', 'page');
   const change = document.querySelector('#change-person');
   change.onclick = async () => {
     change.disabled = true;
@@ -302,6 +449,9 @@ async function start() {
   };
   if (path === '/nuevo') await newPage();
   else if (id) await detailPage();
+  else if (path === '/mis-pendientes') await pendingPage();
+  else if (path === '/abonados' || path === '/terceros') await clientsPage(path === '/abonados' ? 'Abonado' : 'Tercero');
+  else if (/^\/clientes\/\d+$/.test(path)) await clientPage(path.split('/').at(-1));
   else await casesPage();
 }
 

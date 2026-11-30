@@ -73,14 +73,21 @@ export function options(db) {
   return {
     clients: db.prepare('SELECT * FROM clients ORDER BY name COLLATE NOCASE').all(),
     users: db.prepare('SELECT id, name FROM users ORDER BY name, id').all(),
+    equipment: db.prepare(`
+      SELECT equipment.*, plants.client_id, plants.name AS plant
+      FROM equipment JOIN plants ON plants.id = equipment.plant_id
+      ORDER BY plants.name, equipment.name, equipment.id
+    `).all(),
   };
 }
 
 const caseQuery = `
   SELECT cases.*, clients.name AS client, clients.kind,
-         users.name AS owner
+         users.name AS owner, equipment.reference AS equipment_reference, plants.name AS equipment_plant
   FROM cases JOIN clients ON clients.id = cases.client_id
   LEFT JOIN users ON users.id = cases.owner_id
+  LEFT JOIN equipment ON equipment.id = cases.equipment_id
+  LEFT JOIN plants ON plants.id = equipment.plant_id
 `;
 
 export function listCases(db) {
@@ -99,12 +106,28 @@ export function getCase(db, id) {
   return row;
 }
 
-export function caseFields(db, data) {
+function caseEquipment(db, clientId, value) {
+  const id = Number(value);
+  const row = Number.isSafeInteger(id) && db.prepare(`
+    SELECT equipment.* FROM equipment JOIN plants ON plants.id = equipment.plant_id
+    WHERE equipment.id = ? AND plants.client_id = ?
+  `).get(id, clientId);
+  if (!row) throw new HttpError(400, 'Seleccioná un equipo de este cliente.');
+  return row;
+}
+
+function caseFields(db, data, previous) {
+  const client = linkedId(db, 'clients', data.client_id, 'un cliente');
+  const keepEquipment = data.equipment_id === undefined && previous?.client_id === client &&
+    (data.equipment === undefined || data.equipment === previous.equipment);
+  const selected = keepEquipment ? previous.equipment_id : data.equipment_id;
+  const equipment = selected ? caseEquipment(db, client, selected) : null;
   return [
-    linkedId(db, 'clients', data.client_id, 'un cliente'),
+    client,
     field(data.subject, 'asunto', 180, true),
-    field(data.equipment, 'equipo', 160),
+    equipment?.name ?? field(data.equipment, 'equipo', 160),
     linkedId(db, 'users', data.owner_id, 'un responsable', true),
+    equipment?.id ?? null,
   ];
 }
 
@@ -131,12 +154,13 @@ export function createCase(db, data, author) {
   return transaction(db, () => {
     const now = new Date().toISOString();
     const row = db.prepare(`
-      INSERT INTO cases (client_id, subject, equipment, owner_id, created_at, assigned_at)
-      VALUES (?, ?, ?, ?, ?, ?) RETURNING id
+      INSERT INTO cases (client_id, subject, equipment, owner_id, equipment_id, created_at, assigned_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id
     `).get(...caseFields(db, data), now, now);
     const saved = getCase(db, row.id);
+    const equipmentLabel = saved.equipment ? ' · Equipo ' + saved.equipment : '';
     const assignment = saved.owner ? ' · Responsable ' + saved.owner : '';
-    record(db, row.id, author, now, 'Caso abierto · ' + saved.client + ' · ' + saved.subject + assignment);
+    record(db, row.id, author, now, 'Caso abierto · ' + saved.client + ' · ' + saved.subject + equipmentLabel + assignment);
     return row;
   });
 }
@@ -188,15 +212,15 @@ export function updateCase(db, id, data, author) {
     const previous = getCase(db, id);
     ensureOpen(previous);
     checkVersion(previous, data);
-    const values = caseFields(db, data);
-    if (values.every((value, index) => value === previous[['client_id', 'subject', 'equipment', 'owner_id'][index]])) return previous;
+    const values = caseFields(db, data, previous);
+    if (values.every((value, index) => value === previous[['client_id', 'subject', 'equipment', 'owner_id', 'equipment_id'][index]])) return previous;
     const now = new Date().toISOString();
     const assigned = previous.owner_id === values[3] ? previous.assigned_at : now;
-    db.prepare('UPDATE cases SET client_id = ?, subject = ?, equipment = ?, owner_id = ?, assigned_at = ?, version = version + 1 WHERE id = ?')
+    db.prepare('UPDATE cases SET client_id = ?, subject = ?, equipment = ?, owner_id = ?, equipment_id = ?, assigned_at = ?, version = version + 1 WHERE id = ?')
       .run(...values, assigned, id);
     const row = getCase(db, id);
     const changes = changedFields(previous, row, {
-      client: 'Cliente', kind: 'Tipo', subject: 'Asunto', equipment: 'Equipo', owner: 'Responsable',
+      client: 'Cliente', kind: 'Tipo', subject: 'Asunto', equipment: 'Equipo', equipment_reference: 'Referencia de equipo', equipment_plant: 'Planta del equipo', owner: 'Responsable',
     });
     record(db, id, author, now, 'Datos del caso actualizados · ' + changes);
     return row;
@@ -258,4 +282,21 @@ export function nextAction(row, actions) {
   return actions.find(action => action.status === 'En curso') ??
     actions.find(action => action.status === 'Pendiente') ??
     (row.closed_at ? null : { kind: '', owner: row.owner, pending_since: row.assigned_at });
+}
+
+export function myPending(db, personId) {
+  return db.prepare(`
+    SELECT cases.id AS case_id, cases.subject, clients.name AS client,
+           NULL AS action_id, 'Responsable del caso' AS kind,
+           'Abierto' AS status, cases.assigned_at AS pending_since, '' AS due_date
+    FROM cases JOIN clients ON clients.id = cases.client_id
+    WHERE cases.closed_at IS NULL AND cases.owner_id = ?
+    UNION ALL
+    SELECT cases.id, cases.subject, clients.name, actions.id, actions.kind,
+           actions.status, actions.pending_since, actions.due_date
+    FROM actions JOIN cases ON cases.id = actions.case_id
+    JOIN clients ON clients.id = cases.client_id
+    WHERE cases.closed_at IS NULL AND actions.owner_id = ? AND actions.status != 'Completada'
+    ORDER BY pending_since, case_id, action_id
+  `).all(personId, personId);
 }

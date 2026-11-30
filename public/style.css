@@ -72,3 +72,14 @@ details[open] summary{margin-bottom:12px}
 .new-action{margin-bottom:14px}
 .timeline div{margin-top:4px;overflow-wrap:anywhere;white-space:pre-wrap}
 button:disabled{opacity:.65;cursor:wait}
+.client-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.client-grid>.panel{margin:0;min-width:0}
+.record-rows{margin-top:12px}
+.record-list{list-style:none;padding:0;margin:0}
+.record-list li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.record-list li>div,.record-list li>span{min-width:0}
+.record-list li>div>.muted{display:block;margin-top:4px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:760px){.client-grid{grid-template-columns:1fr}}
+nav{flex-wrap:wrap;gap:4px}
+.action-target{outline:2px solid #38a58f;outline-offset:3px;border-radius:5px}

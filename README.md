@@ -4,6 +4,8 @@ Aplicación interna para seguir los casos del área de Servicios desde el pedido
 
 ## Alcance y criterios de aceptación
 
+El [plan por secciones](PLAN.md) organiza las próximas entregas.
+
 - Casos, Nuevo caso y Detalle del caso, con listado compacto, búsqueda visible y acciones desde la ficha.
 - Alta y selección de clientes Abonados o Terceros. Cliente y asunto bastan para abrir un caso. Equipo y responsable son opcionales.
 - Múltiples acciones independientes con responsable, estado y fecha opcional. El recorrido admite análisis, cotización, aprobación, pedido, visita, resultado, referencia de factura y cierre.
@@ -13,7 +15,7 @@ Aplicación interna para seguir los casos del área de Servicios desde el pedido
 - La base de uso comienza vacía de clientes y casos. Las pruebas usan una base temporal independiente.
 - Sistemas puede ponerla en marcha, respaldarla y habilitar su acceso interno desde Chrome.
 
-Agenda, avisos, contratos y listados comerciales quedan para la siguiente etapa.
+Las siguientes etapas del plan incluyen cotizaciones, pedidos, agenda, solicitudes de facturación y avisos.
 
 ## Desarrollo local
 
@@ -41,6 +43,12 @@ La base predeterminada es `data/aercom.sqlite`. Se crea sin nombres, clientes ni
 4. La próxima acción es la primera en curso o, si todavía no hay ninguna en curso, la primera pendiente, en orden de alta. El tiempo se cuenta desde que se registró la acción o se asignó al responsable actual. Si todavía no hay acciones pendientes, la ficha muestra el responsable del caso y cuándo se lo asignó, si está definido.
 5. Para cerrar el caso, registrá o completá una acción de tipo **Cierre** después de completar las demás. La ficha cerrada conserva las acciones y el historial para consulta.
 6. El listado y la ficha activa consultan el servidor cada 2,5 segundos. Un editor abierto conserva su contenido. Si alguien guardó sobre el mismo caso o acción desde que lo abriste, el servidor rechaza tu guardado y muestra un aviso. Copiá el borrador si querés conservarlo, cerrá el editor y volvé a abrirlo sobre los datos actuales.
+
+## Clientes y pendientes
+
+- **Abonados** y **Terceros** tienen listados separados. Desde la ficha de un abonado se agregan plantas, equipos por planta, referencias de contratos y referencias de facturas mensuales. El filtro de facturas usa el período del abono. Esta ficha registra referencias para consulta.
+- **Nuevo caso** desde una ficha selecciona el cliente. **Abrir caso** desde un equipo también selecciona ese equipo. La clasificación se obtiene de la ficha al guardar. Los equipos anotados como texto en casos anteriores siguen disponibles.
+- **Mis pendientes** lista por separado los casos abiertos a tu cargo y cada acción pendiente o en curso que te asignaron. Muestra desde cuándo, la fecha prevista si existe y un enlace al caso. El listado se actualiza con las asignaciones y los cambios de estado. Los avisos quedan para la sección 5.
 
 ## Instalación para Sistemas
 
