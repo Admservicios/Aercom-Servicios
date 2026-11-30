@@ -21,7 +21,7 @@ test('base de casos vacía y alta mínima con clasificación del cliente', t => 
     const { id } = createCase(db, { client_id: client.id, subject: 'Visita' }, 1);
     const row = getCase(db, id);
     assert.equal(row.kind, kind);
-    assert.equal(row.owner_id, null);
+    assert.equal(row.owner_id, 1);
     assert.equal(row.equipment, '');
   }
   assert.throws(() => createClient(db, { name: 'abonado de prueba', kind: 'Tercero' }), { status: 409 });
@@ -36,7 +36,7 @@ test('abono directo a agenda y tercero con cotización, visita y facturación', 
   initializeCases(db);
   initializeClientRecords(db);
   const ana = addPerson(db, 'Ana');
-  const luis = addPerson(db, 'Luis');
+  const luis = addPerson(db, 'Luis', 'technician');
   const subscriber = createClient(db, { name: 'Abonado de prueba', kind: 'Abonado' });
   const third = createClient(db, { name: 'Tercero de prueba', kind: 'Tercero' });
   const first = createCase(db, { client_id: subscriber.id, subject: 'Servicio de abono' }, ana.id).id;

@@ -10,6 +10,6 @@
     "start": "node server.js",
     "test": "node --test",
     "backup": "node backup.js",
-    "person": "node person.js"
+    "admin": "node admin.js"
   }
 }

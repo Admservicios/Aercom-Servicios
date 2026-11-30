@@ -84,7 +84,7 @@ export function createClient(db, data) {
 export function options(db) {
   return {
     clients: db.prepare('SELECT * FROM clients ORDER BY name COLLATE NOCASE').all(),
-    users: db.prepare('SELECT id, name FROM users ORDER BY name, id').all(),
+    users: db.prepare('SELECT id, name, role FROM users ORDER BY name, id').all(),
     equipment: db.prepare(`
       SELECT equipment.*, plants.client_id, plants.name AS plant
       FROM equipment JOIN plants ON plants.id = equipment.plant_id
@@ -94,9 +94,11 @@ export function options(db) {
 }
 
 const caseQuery = `
-  SELECT cases.*, clients.name AS client, clients.kind,
-         users.name AS owner, equipment.reference AS equipment_reference, plants.name AS equipment_plant
-  FROM cases JOIN clients ON clients.id = cases.client_id
+  SELECT cases.*, COALESCE(clients.name, internal_equipment.category) AS client,
+         COALESCE(clients.kind, internal_equipment.category) AS kind,
+         users.name AS owner, COALESCE(equipment.reference, internal_equipment.reference) AS equipment_reference, COALESCE(plants.name, internal_equipment.location) AS equipment_plant
+  FROM cases LEFT JOIN clients ON clients.id = cases.client_id
+  LEFT JOIN internal_equipment ON internal_equipment.id = cases.internal_equipment_id
   LEFT JOIN users ON users.id = cases.owner_id
   LEFT JOIN equipment ON equipment.id = cases.equipment_id
   LEFT JOIN plants ON plants.id = equipment.plant_id
@@ -128,7 +130,18 @@ function caseEquipment(db, clientId, value) {
   return row;
 }
 
-function caseFields(db, data, previous) {
+function caseFields(db, data, previous, author) {
+  const owner = previous
+    ? data.owner_id === undefined ? previous.owner_id : linkedId(db, 'users', data.owner_id, 'un responsable', true)
+    : author;
+  const internalId = data.internal_equipment_id ?? previous?.internal_equipment_id;
+  if (internalId) {
+    if (data.client_id || data.equipment_id) throw new HttpError(400, 'Elegí un cliente o un equipo propio.');
+    const id = linkedId(db, 'internal_equipment', internalId, 'un equipo propio');
+    const unit = db.prepare('SELECT name FROM internal_equipment WHERE id = ?').get(id);
+    return [null, field(data.subject, 'asunto', 180, true), unit.name,
+      owner, null, id];
+  }
   const client = linkedId(db, 'clients', data.client_id, 'un cliente');
   const keepEquipment = data.equipment_id === undefined && previous?.client_id === client &&
     (data.equipment === undefined || data.equipment === previous.equipment);
@@ -138,8 +151,8 @@ function caseFields(db, data, previous) {
     client,
     field(data.subject, 'asunto', 180, true),
     equipment?.name ?? field(data.equipment, 'equipo', 160),
-    linkedId(db, 'users', data.owner_id, 'un responsable', true),
-    equipment?.id ?? null,
+    owner,
+    equipment?.id ?? null, null,
   ];
 }
 
@@ -166,9 +179,9 @@ export function createCase(db, data, author) {
   return transaction(db, () => {
     const now = new Date().toISOString();
     const row = db.prepare(`
-      INSERT INTO cases (client_id, subject, equipment, owner_id, equipment_id, created_at, assigned_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id
-    `).get(...caseFields(db, data), now, now);
+      INSERT INTO cases (client_id, subject, equipment, owner_id, equipment_id, internal_equipment_id, created_at, assigned_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+    `).get(...caseFields(db, data, null, author), now, now);
     const saved = getCase(db, row.id);
     const equipmentLabel = saved.equipment ? ' · Equipo ' + saved.equipment : '';
     const assignment = saved.owner ? ' · Responsable ' + saved.owner : '';
@@ -226,10 +239,10 @@ export function updateCase(db, id, data, author) {
     ensureOpen(previous);
     checkVersion(previous, data);
     const values = caseFields(db, data, previous);
-    if (values.every((value, index) => value === previous[['client_id', 'subject', 'equipment', 'owner_id', 'equipment_id'][index]])) return previous;
+    if (values.every((value, index) => value === previous[['client_id', 'subject', 'equipment', 'owner_id', 'equipment_id', 'internal_equipment_id'][index]])) return previous;
     const now = new Date().toISOString();
     const assigned = previous.owner_id === values[3] ? previous.assigned_at : now;
-    db.prepare('UPDATE cases SET client_id = ?, subject = ?, equipment = ?, owner_id = ?, equipment_id = ?, assigned_at = ?, version = version + 1 WHERE id = ?')
+    db.prepare('UPDATE cases SET client_id = ?, subject = ?, equipment = ?, owner_id = ?, equipment_id = ?, internal_equipment_id = ?, assigned_at = ?, version = version + 1 WHERE id = ?')
       .run(...values, assigned, id);
     const row = getCase(db, id);
     const changes = changedFields(previous, row, {
@@ -250,7 +263,11 @@ function actionFields(db, data, kind) {
       !Number.isFinite(Date.parse(due)) || new Date(due).toISOString().slice(0, 10) !== due)) {
     throw new HttpError(400, 'Ingresá una fecha válida.');
   }
-  return [linkedId(db, 'users', data.owner_id, 'un responsable'), data.status, due,
+  const owner = linkedId(db, 'users', data.owner_id, 'un responsable');
+  if (kind === 'Agendar visita' && db.prepare('SELECT role FROM users WHERE id = ?').get(owner).role !== 'technician') {
+    throw new HttpError(400, 'Seleccioná un técnico para la visita.');
+  }
+  return [owner, data.status, due,
     field(data.note, 'detalle', 3000, quickActions.includes(kind) && kind !== 'Agendar visita')];
 }
 
@@ -319,16 +336,18 @@ export function nextAction(row, actions) {
 
 export function myPending(db, personId) {
   return db.prepare(`
-    SELECT cases.id AS case_id, cases.subject, clients.name AS client,
+    SELECT cases.id AS case_id, cases.subject, COALESCE(clients.name, internal_equipment.category) AS client,
            NULL AS action_id, 'Responsable del caso' AS kind,
            'Abierto' AS status, cases.assigned_at AS pending_since, '' AS due_date
-    FROM cases JOIN clients ON clients.id = cases.client_id
+    FROM cases LEFT JOIN clients ON clients.id = cases.client_id
+  LEFT JOIN internal_equipment ON internal_equipment.id = cases.internal_equipment_id
     WHERE cases.closed_at IS NULL AND cases.owner_id = ?
     UNION ALL
-    SELECT cases.id, cases.subject, clients.name, actions.id, actions.kind,
+    SELECT cases.id, cases.subject, COALESCE(clients.name, internal_equipment.category), actions.id, actions.kind,
            actions.status, actions.pending_since, actions.due_date
     FROM actions JOIN cases ON cases.id = actions.case_id
-    JOIN clients ON clients.id = cases.client_id
+    LEFT JOIN clients ON clients.id = cases.client_id
+  LEFT JOIN internal_equipment ON internal_equipment.id = cases.internal_equipment_id
     WHERE cases.closed_at IS NULL AND actions.owner_id = ? AND actions.status != 'Completada'
     ORDER BY pending_since, case_id, action_id
   `).all(personId, personId);
@@ -337,11 +356,12 @@ export function myPending(db, personId) {
 export function actionQueue(db, kind, personId = null) {
   if (!quickActions.includes(kind)) throw new HttpError(400, 'Seleccioná un puesto válido.');
   return db.prepare(`
-    SELECT cases.id AS case_id, cases.subject, clients.name AS client, cases.equipment,
+    SELECT cases.id AS case_id, cases.subject, COALESCE(clients.name, internal_equipment.category) AS client, cases.equipment,
            actions.id AS action_id, actions.kind, actions.status, actions.due_date,
            actions.pending_since, actions.note, users.name AS owner
     FROM actions JOIN cases ON cases.id = actions.case_id
-    JOIN clients ON clients.id = cases.client_id JOIN users ON users.id = actions.owner_id
+    LEFT JOIN clients ON clients.id = cases.client_id
+  LEFT JOIN internal_equipment ON internal_equipment.id = cases.internal_equipment_id JOIN users ON users.id = actions.owner_id
     WHERE cases.closed_at IS NULL AND actions.kind = ? AND actions.status != 'Completada'
       AND (? IS NULL OR actions.owner_id = ?)
     ORDER BY NULLIF(actions.due_date, '') IS NULL, actions.due_date, actions.pending_since, actions.id
@@ -355,13 +375,15 @@ export function agendaVisits(db, week) {
     throw new HttpError(400, 'Elegí una fecha de inicio válida para la agenda.');
   }
   return db.prepare(`
-    SELECT actions.*, cases.subject, cases.equipment, clients.name AS client, users.name AS owner,
-           plants.name AS equipment_plant
+    SELECT actions.*, cases.subject, cases.equipment, cases.internal_equipment_id, COALESCE(clients.name, internal_equipment.category) AS client, users.name AS owner,
+           COALESCE(clients.kind, internal_equipment.category) AS origin,
+           COALESCE(plants.name, internal_equipment.location) AS equipment_plant
     FROM actions JOIN cases ON cases.id = actions.case_id
-    JOIN clients ON clients.id = cases.client_id JOIN users ON users.id = actions.owner_id
+    LEFT JOIN clients ON clients.id = cases.client_id
+  LEFT JOIN internal_equipment ON internal_equipment.id = cases.internal_equipment_id JOIN users ON users.id = actions.owner_id
     LEFT JOIN equipment ON equipment.id = cases.equipment_id
     LEFT JOIN plants ON plants.id = equipment.plant_id
-    WHERE actions.kind = 'Agendar visita' AND actions.due_date >= ? AND actions.due_date < date(?, '+7 days')
+    WHERE users.role = 'technician' AND actions.kind = 'Agendar visita' AND actions.due_date >= ? AND actions.due_date < date(?, '+7 days')
     ORDER BY actions.due_date, NULLIF(actions.start_time, '') IS NULL, actions.start_time, actions.id
   `).all(week, week);
 }

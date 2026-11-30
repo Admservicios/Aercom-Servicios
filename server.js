@@ -2,16 +2,22 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { initializePeople, openDatabase } from './db.js';
-import { sessionCookie, sessionUser, people, selectPerson, clearSelection } from './identity.js';
+import { authenticate, updatePassword, saveAccount } from './accounts.js';
+import { allows, requireAccess, canManageCases, canManageAction, actionViews, caseForAccount, authorizeAction } from './access.js';
+import { sessionCookie, sessionUser, clearSelection, profiles, profileFor } from './identity.js';
 
-import { HttpError, initializeCases, options, createClient, listCases, myPending, detail, createCase, updateCase, saveAction, quickActions, actionStatuses, actionQueue, agendaVisits } from './cases.js';
+import { HttpError, initializeCases, options, createClient, listCases, myPending, detail, createCase, updateCase, saveAction, quickActions, actionStatuses, actionQueue, agendaVisits, actionsFor } from './cases.js';
 
-import { initializeClientRecords, listClients, clientRecord, saveClientItem } from './client-records.js';
+import { initializeClientRecords, listClients, clientRecord, saveClientItem, internalEquipment, createInternalEquipment, contractDeadlines } from './client-records.js';
 
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
   ['/abonados', ['index.html', 'text/html']],
   ['/terceros', ['index.html', 'text/html']],
+  ['/equipos-internos', ['index.html', 'text/html']],
+  ['/mi-cuenta', ['index.html', 'text/html']],
+  ['/ajustes', ['index.html', 'text/html']],
+  ['/pantalla-oficina', ['index.html', 'text/html']],
   ['/agenda', ['index.html', 'text/html']],
   ['/pedidos', ['index.html', 'text/html']],
   ['/cotizaciones', ['index.html', 'text/html']],
@@ -47,6 +53,21 @@ export function createApp(path) {
   initializePeople(db);
   initializeCases(db);
   initializeClientRecords(db);
+  const attempts = new Map();
+  let authInProgress = 0;
+  async function protectedAuthentication(key, operation) {
+    const now = Date.now();
+    for (const [address, entry] of attempts) if (entry.expires <= now) attempts.delete(address);
+    const entry = attempts.get(key) ?? {count:0, expires:now + 60_000};
+    if (entry.count >= 12 || attempts.size >= 2048 && !attempts.has(key) || authInProgress >= 4) {
+      throw new HttpError(429, 'Demasiados intentos. Probá nuevamente en un minuto.');
+    }
+    entry.count++;
+    attempts.set(key, entry);
+    authInProgress++;
+    try { return await operation(); }
+    finally { authInProgress--; }
+  }
   const server = createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -65,46 +86,137 @@ export function createApp(path) {
       if (!pathname.startsWith('/api/')) throw new HttpError(404, 'Página no encontrada.');
       if (req.headers['sec-fetch-site'] === 'cross-site') throw new HttpError(403, 'Solicitud externa.');
       const token = req.headers.cookie?.match(/(?:^|;\s*)aercom_session=([a-f0-9]{64})(?:;|$)/)?.[1];
-      const user = token && sessionUser(db, token);
-      if (req.method === 'GET' && pathname === '/api/people') return json(200, people(db));
-      if (req.method === 'POST' && pathname === '/api/selection') {
+      const identity = token && sessionUser(db, token);
+      const user = identity && profileFor(db, identity.id);
+      const address = req.socket.remoteAddress;
+      if (req.method === 'POST' && pathname === '/api/login') {
         const data = await readJson(req);
-        const selected = selectPerson(db, data.person_id, token);
-        if (!selected) throw new HttpError(400, 'Elegí un nombre de la lista.');
-        res.setHeader('Set-Cookie', sessionCookie(selected.token));
-        return json(200, selected.person);
+        const signed = await protectedAuthentication('login:' + address, () => authenticate(db, data, token));
+        res.setHeader('Set-Cookie', sessionCookie(signed.token));
+        return json(200, profileFor(db, signed.person.id));
       }
-      if (!user) throw new HttpError(401, 'Elegí tu nombre para continuar.');
+      if (!user?.enabled || !user.username) throw new HttpError(401, 'Ingresá con tu usuario y contraseña.');
       if (req.method === 'GET' && pathname === '/api/me') return json(200, user);
-      if (req.method === 'POST' && pathname === '/api/clear-selection') {
-        await readJson(req);
+      if (req.method !== 'GET' && req.headers['x-aercom-person'] !== String(user.id)) {
+        throw new HttpError(409, 'La cuenta activa cambió en otra pestaña. Volvé a cargar antes de guardar.');
+      }
+      if (req.method === 'POST' && pathname === '/api/logout') {
         clearSelection(db, token);
         res.setHeader('Set-Cookie', sessionCookie(''));
         return json(200, {});
       }
-      if (req.method !== 'GET' && req.headers['x-aercom-person'] !== String(user.id)) {
-        throw new HttpError(409, 'El nombre activo cambió en otra pestaña. Verificá el nombre antes de guardar.');
+      if (req.method === 'POST' && pathname === '/api/password') {
+        const data = await readJson(req);
+        const signed = await protectedAuthentication('password:' + user.id, () => updatePassword(db, user, data, token));
+        res.setHeader('Set-Cookie', sessionCookie(signed.token));
+        return json(200, profileFor(db, user.id));
       }
-      if (req.method === 'GET' && pathname === '/api/options') return json(200, { ...options(db), quickActions, actionStatuses });
-      if (req.method === 'GET' && pathname === '/api/agenda') return json(200, agendaVisits(db, searchParams.get('week')));
-      if (req.method === 'GET' && pathname === '/api/queue') return json(200, actionQueue(db, searchParams.get('kind')));
-      if (req.method === 'GET' && pathname === '/api/my-visits') return json(200, actionQueue(db, 'Agendar visita', user.id));
-      if (req.method === 'GET' && pathname === '/api/my-pending') return json(200, myPending(db, user.id));
-      if (req.method === 'GET' && pathname === '/api/clients') return json(200, listClients(db));
+      requireAccess(!user.must_change);
+      if (pathname === '/api/profiles' || /^\/api\/profiles\/\d+$/.test(pathname)) {
+        requireAccess(user.is_admin);
+        if (req.method === 'GET' && pathname === '/api/profiles') return json(200, profiles(db));
+        const id = /^\/api\/profiles\/(\d+)$/.exec(pathname)?.[1];
+        if ((req.method === 'POST' && !id) || (req.method === 'PUT' && id)) {
+          const data = await readJson(req);
+          const profile = await protectedAuthentication('accounts:' + user.id, () => saveAccount(db, data, id ? Number(id) : undefined));
+          return json(id ? 200 : 201, profile);
+        }
+      }
+      if (pathname === '/api/internal-equipment') {
+        requireAccess(allows(user, '/equipos-internos'));
+        if (req.method === 'GET') return json(200, internalEquipment(db));
+        if (req.method === 'POST') return json(201, createInternalEquipment(db, await readJson(req)));
+      }
+      if (req.method === 'GET' && pathname === '/api/options') {
+        const data = options(db);
+        const catalogs = canManageCases(user) || allows(user, '/abonados') || allows(user, '/terceros');
+        return json(200, { ...data, clients:catalogs ? data.clients : [], equipment:catalogs ? data.equipment : [],
+          quickActions:quickActions.filter(kind => canManageAction(user, kind)), actionStatuses });
+      }
+      if (req.method === 'GET' && pathname === '/api/office-summary') {
+        requireAccess(allows(user, '/pantalla-oficina'));
+        const date = searchParams.get('date');
+        const kinds = ['Solicitar cotización','Pedir servicio','Solicitar facturación'];
+        return json(200, {
+          visits:agendaVisits(db, date).map(({note, observation, ...row}) => row),
+          contracts:contractDeadlines(db),
+          queues:kinds.map(kind => actionQueue(db, kind).map(({kind, client, due_date}) => ({kind, client, due_date}))),
+        });
+      }
+      if (req.method === 'GET' && pathname === '/api/contract-deadlines') {
+        requireAccess(allows(user, '/abonados'));
+        return json(200, contractDeadlines(db));
+      }
+      if (req.method === 'GET' && pathname === '/api/agenda') {
+        requireAccess(allows(user, '/agenda'));
+        return json(200, agendaVisits(db, searchParams.get('week')));
+      }
+      if (req.method === 'GET' && pathname === '/api/queue') {
+        const kind = searchParams.get('kind');
+        requireAccess(Object.hasOwn(actionViews, kind) && allows(user, actionViews[kind]));
+        return json(200, actionQueue(db, kind));
+      }
+      if (req.method === 'GET' && pathname === '/api/my-visits') {
+        requireAccess(allows(user, '/mis-visitas'));
+        return json(200, actionQueue(db, 'Agendar visita', user.id));
+      }
+      if (req.method === 'GET' && pathname === '/api/my-pending') {
+        requireAccess(allows(user, '/mis-pendientes'));
+        const rows = myPending(db, user.id);
+        return json(200, user.role === 'technician' ? rows.filter(row => row.kind === 'Agendar visita') : rows);
+      }
+      if (pathname === '/api/clients') {
+        if (req.method === 'GET') return json(200, listClients(db).filter(row =>
+          allows(user, row.kind === 'Abonado' ? '/abonados' : '/terceros')));
+        if (req.method === 'POST') {
+          const data = await readJson(req);
+          requireAccess(allows(user, data.kind === 'Abonado' ? '/abonados' : '/terceros'));
+          return json(201, createClient(db, data));
+        }
+      }
       const client = /^\/api\/clients\/(\d+)(?:\/(plants|equipment|contracts|billing))?$/.exec(pathname);
-      if (client && !client[2] && req.method === 'GET') return json(200, clientRecord(db, Number(client[1])));
-      if (client?.[2] && req.method === 'POST') return json(201, saveClientItem(db, Number(client[1]), client[2], await readJson(req)));
-      if (req.method === 'POST' && pathname === '/api/clients') return json(201, createClient(db, await readJson(req)));
+      if (client) {
+        const row = clientRecord(db, Number(client[1]));
+        requireAccess(allows(user, row.kind === 'Abonado' ? '/abonados' : '/terceros'));
+        if (!client[2] && req.method === 'GET') {
+          if (!allows(user, '/facturacion') && row.billing) row.billing = [];
+          return json(200, row);
+        }
+        if (client[2] && req.method === 'POST') {
+          if (client[2] === 'billing') requireAccess(allows(user, '/facturacion'));
+          return json(201, saveClientItem(db, row.id, client[2], await readJson(req)));
+        }
+      }
       if (pathname === '/api/cases') {
-        if (req.method === 'GET') return json(200, listCases(db));
-        if (req.method === 'POST') return json(201, createCase(db, await readJson(req), user.id));
+        if (req.method === 'GET') {
+          requireAccess(canManageCases(user) || allows(user, '/agenda'));
+          return json(200, listCases(db).map(row => ({
+            ...row, next:row.next?.kind && !canManageAction(user, row.next.kind) ? null : row.next,
+          })));
+        }
+        if (req.method === 'POST') {
+          requireAccess(canManageCases(user));
+          return json(201, createCase(db, await readJson(req), user.id));
+        }
       }
       const caseId = /^\/api\/cases\/(\d+)$/.exec(pathname)?.[1];
-      if (caseId && req.method === 'GET') return json(200, detail(db, Number(caseId)));
-      if (caseId && req.method === 'PUT') return json(200, updateCase(db, Number(caseId), await readJson(req), user.id));
+      if (caseId && req.method === 'GET') return json(200, caseForAccount(detail(db, Number(caseId)), user));
+      if (caseId && req.method === 'PUT') {
+        requireAccess(canManageCases(user));
+        return json(200, updateCase(db, Number(caseId), await readJson(req), user.id));
+      }
       const action = /^\/api\/cases\/(\d+)\/actions(?:\/(\d+))?$/.exec(pathname);
-      if (action && !action[2] && req.method === 'POST') return json(201, saveAction(db, Number(action[1]), await readJson(req), user.id));
-      if (action?.[2] && req.method === 'PUT') return json(200, saveAction(db, Number(action[1]), await readJson(req), user.id, Number(action[2])));
+      if (action && (req.method === 'POST' && !action[2] || req.method === 'PUT' && action[2])) {
+        const id = Number(action[1]);
+        const data = await readJson(req);
+        const actionId = action[2] ? Number(action[2]) : undefined;
+        const existing = actionId && actionsFor(db, id).find(row => row.id === actionId);
+        if (actionId && !existing) throw new HttpError(404, 'Acción no encontrada.');
+        const complete = data.complete === true;
+        authorizeAction(user, existing?.kind ?? data.kind, existing, complete);
+        const values = complete ? {complete:true, version:data.version, observation:data.observation} : data;
+        return json(actionId ? 200 : 201, saveAction(db, id, values, user.id, actionId));
+      }
       throw new HttpError(404, 'Recurso no encontrado.');
     } catch (error) {
       if (!(error instanceof HttpError)) console.error(error);

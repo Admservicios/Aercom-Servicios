@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { createApp } from '../server.js';
 import { openDatabase } from '../db.js';
 import { addPerson } from '../identity.js';
+import { credentials, enableTestAccounts } from '../test-support/accounts.js';
 
 test('API compartida, conflictos, reinicio y restauración de un respaldo', async t => {
   const dir = mkdtempSync('/tmp/aercom-http-');
@@ -22,8 +23,7 @@ test('API compartida, conflictos, reinicio y restauración de un respaldo', asyn
   t.after(async () => { await stop(); rmSync(dir, { recursive: true, force: true }); });
   await start();
   const db = openDatabase(path);
-  addPerson(db, 'Ana');
-  addPerson(db, 'Luis');
+  await enableTestAccounts(db, [addPerson(db, 'Ana'), addPerson(db, 'Luis')]);
   db.close();
 
   const selection = new Map();
@@ -33,23 +33,25 @@ test('API compartida, conflictos, reinicio y restauración de un respaldo', asyn
       body: data ? JSON.stringify(data) : undefined,
     });
     const issued = response.headers.get('set-cookie')?.split(';')[0];
-    if (issued && route === 'selection') selection.set(issued, data.person_id);
+    if (issued && route === 'login') selection.set(issued, Number(data.username.split('-').at(-1)));
     return { status: response.status, body: await response.json(), cookie: issued };
   }
 
   assert.equal((await request('cases')).status, 401);
-  const ana = (await request('selection', { method: 'POST', data: { person_id: 1 } })).cookie;
-  const luis = (await request('selection', { method: 'POST', data: { person_id: 2 } })).cookie;
-  assert.equal((await request('selection', { method: 'POST', data: { person_id: 999 } })).status, 400);
-  assert.deepEqual((await request('people')).body, [{ id: 1, name: 'Ana' }, { id: 2, name: 'Luis' }]);
+  const ana = (await request('login', { method: 'POST', data: credentials({id:1}) })).cookie;
+  const luis = (await request('login', { method: 'POST', data: credentials({id:2}) })).cookie;
+  assert.equal((await request('login', { method: 'POST', data: credentials({id:999}) })).status, 401);
+  assert.equal((await request('selection', {method:'POST', data:{person_id:1}})).status, 401);
   assert.equal((await request('clients', { method: 'POST', cookie: ana, person: 2, data: { name: 'Otra pestaña', kind: 'Tercero' } })).status, 409);
   const client = (await request('clients', { cookie: ana, method: 'POST', data: { name: 'Planta Norte', kind: 'Abonado' } })).body;
   const data = { client_id: client.id, subject: 'Bomba', owner_id: 2, author_id: 2 };
   const created = await request('cases', { cookie: ana, method: 'POST', data });
   assert.equal(created.status, 201);
+  assert.equal((await request('cases/' + created.body.id, {cookie:ana})).body.owner_id, 1);
   const route = 'cases/' + created.body.id;
   const saved = await request(route, { cookie: luis, method: 'PUT', data: { ...data, equipment: 'B-12', version: 1 } });
   assert.equal(saved.status, 200);
+  assert.equal(saved.body.owner_id, 2);
   assert.equal((await request(route, { cookie: ana, method: 'PUT', data: { ...data, equipment: 'Obsoleto', version: 1 } })).status, 409);
   const actionData = { kind: 'Resultado', owner_id: 2, status: 'Pendiente' };
   const action = await request(route + '/actions', { cookie: ana, method: 'POST', data: actionData });
@@ -78,7 +80,7 @@ test('API compartida, conflictos, reinicio y restauración de un respaldo', asyn
   copyFileSync(backupPath, restored);
   await stop();
   await start(restored);
-  const restoredLogin = await request('selection', { method: 'POST', data: { person_id: 1 } });
+  const restoredLogin = await request('login', { method: 'POST', data: credentials({id:1}) });
   assert.equal(restoredLogin.status, 200);
   assert.deepEqual((await request(route, { cookie: restoredLogin.cookie })).body, detail);
 });

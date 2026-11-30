@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { HttpError } from './cases.js';
 
 const hashToken = token => createHash('sha256').update(token).digest('hex');
 const duration = 12 * 60 * 60;
@@ -7,16 +8,69 @@ export function people(db) {
   return db.prepare('SELECT id, name FROM users ORDER BY name COLLATE NOCASE, id').all();
 }
 
-export function addPerson(db, name) {
-  name = name.trim().normalize('NFC');
-  if (!name || name.length > 120 || /[\p{Cc}]/u.test(name)) throw new Error('Ingresá un nombre de hasta 120 caracteres.');
+const menuViews = new Set(['/', '/mis-pendientes', '/cotizaciones', '/pedidos', '/agenda',
+  '/facturacion', '/pantalla-oficina', '/abonados', '/terceros', '/equipos-internos', '/mis-visitas']);
+
+function readProfile({menu_views, ...person}) {
+  return {...person, views:menu_views ? JSON.parse(menu_views) : null};
+}
+
+export function profiles(db) {
+  return db.prepare('SELECT id, name, role, menu_views, username, enabled, is_admin, must_change FROM users ORDER BY name COLLATE NOCASE, id').all().map(readProfile);
+}
+
+export function profileFor(db, id) {
+  const row = db.prepare('SELECT id, name, role, menu_views, username, enabled, is_admin, must_change FROM users WHERE id = ?').get(id);
+  return row && readProfile(row);
+}
+
+function profileName(name) {
+  name = typeof name === 'string' ? name.trim().normalize('NFC') : '';
+  if (!name || name.length > 120 || /[\p{Cc}]/u.test(name)) throw new HttpError(400, 'Ingresá un nombre de hasta 120 caracteres.');
+  return name;
+}
+
+function profileRole(role) {
+  if (!['office', 'technician'].includes(role)) throw new HttpError(400, 'Elegí Oficina o Técnico.');
+  return role;
+}
+
+export function addPerson(db, name, role = 'office', views = null) {
+  name = profileName(name);
+  role = profileRole(role);
   const row = db.prepare(`
-    INSERT INTO users (name) SELECT ? WHERE NOT EXISTS (
+    INSERT INTO users (name, role, menu_views) SELECT ?, ?, ? WHERE NOT EXISTS (
       SELECT 1 FROM users WHERE name = ? COLLATE NOCASE
     ) RETURNING id, name
-  `).get(name, name);
-  if (!row) throw new Error('Ese nombre ya figura en la lista. Usá un nombre distintivo.');
+  `).get(name, role, views, name);
+  if (!row) throw new HttpError(400, 'Ese nombre ya figura en la lista. Usá un nombre distintivo.');
   return row;
+}
+
+export function saveProfile(db, data, id) {
+  const name = profileName(data.name);
+  const role = profileRole(data.role);
+  let views = null;
+  if (data.views != null) {
+    if (!Array.isArray(data.views) || !data.views.length || data.views.length > menuViews.size ||
+        data.views.some(view => !menuViews.has(view))) throw new HttpError(400, 'Elegí al menos una pantalla válida.');
+    views = JSON.stringify([...new Set(data.views)]);
+  }
+  if (id === undefined) {
+    const person = addPerson(db, name, role, views);
+    return profileFor(db, person.id);
+  }
+  if (!db.prepare('SELECT 1 FROM users WHERE id = ?').get(id)) throw new HttpError(404, 'Perfil no encontrado.');
+  const row = db.prepare(`
+    UPDATE users SET name = ?, role = ?, menu_views = CASE WHEN ? THEN ? ELSE menu_views END
+    WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE name = ? COLLATE NOCASE AND id != ?)
+      AND (? = 'technician' OR NOT EXISTS (
+        SELECT 1 FROM actions WHERE owner_id = ? AND kind = 'Agendar visita' AND status != 'Completada'
+      ))
+    RETURNING id, name, role, menu_views
+  `).get(name, role, Object.hasOwn(data, 'views') ? 1 : 0, views, id, name, id, role, id);
+  if (!row) throw new HttpError(400, 'Revisá el nombre. Si el perfil tiene visitas pendientes, reasignalas antes de pasarlo a Oficina.');
+  return readProfile(row);
 }
 
 export function selectPerson(db, id, previousToken) {

@@ -12,14 +12,16 @@ export function openDatabase(path = databasePath()) {
 }
 
 const usersSchema = `CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY, name TEXT NOT NULL
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'office' CHECK(role IN ('office', 'technician'))
 )`;
 
 export function initializePeople(db) {
   db.exec('PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE');
   try {
     db.exec(usersSchema);
-    if (db.prepare("PRAGMA table_info('users')").all().some(column => column.name === 'password')) {
+    const existingColumns = db.prepare("PRAGMA table_info('users')").all();
+    const needsRoles = !existingColumns.some(column => column.name === 'role');
+    if (existingColumns.some(column => column.name === 'password')) {
       db.exec(`
         DROP TABLE IF EXISTS sessions;
         ${usersSchema.replace('EXISTS users', 'EXISTS people_migration')};
@@ -28,6 +30,28 @@ export function initializePeople(db) {
         ALTER TABLE people_migration RENAME TO users;
       `);
     }
+    if (needsRoles) {
+      if (!existingColumns.some(column => column.name === 'password')) {
+        db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'office' CHECK(role IN ('office', 'technician'))");
+      }
+      if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'actions'").get()) {
+        db.exec("UPDATE users SET role = 'technician' WHERE id IN (SELECT owner_id FROM actions WHERE kind = 'Agendar visita')");
+      }
+    }
+    if (!db.prepare("PRAGMA table_info('users')").all().some(column => column.name === 'menu_views')) {
+      db.exec('ALTER TABLE users ADD COLUMN menu_views TEXT');
+    }
+    if (!db.prepare("PRAGMA table_info('users')").all().some(column => column.name === 'username')) {
+      db.exec(`
+        ALTER TABLE users ADD COLUMN username TEXT;
+        ALTER TABLE users ADD COLUMN password_hash TEXT;
+        ALTER TABLE users ADD COLUMN enabled INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE users ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0;
+        DROP TABLE IF EXISTS sessions;
+      `);
+    }
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_username ON users(username)');
     db.exec(`
       CREATE TABLE IF NOT EXISTS sessions (
         token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),

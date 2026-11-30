@@ -1,0 +1,251 @@
+const demoPeople = [
+  {id:1,name:'Ana Coordinación'}, {id:2,name:'Luis Técnico'},
+  {id:3,name:'Eva Técnica'}, {id:4,name:'Marta Administración'},
+  {id:5,name:'Bruno Técnico'}, {id:6,name:'Vera Técnica de campo'},
+].map(person => ({...person, role:[2,5,6].includes(person.id) ? 'technician' : 'office'}));
+const demoQuickActions = ['Solicitar cotización','Pedir servicio','Agendar visita','Solicitar facturación'];
+const demoActionStatuses = ['Pendiente','En curso','Completada'];
+const demoKey = 'aercom-demo-unificada-v1';
+const demoPersonKey = demoKey + '-person';
+const demoTime = new Date().toISOString();
+const seedMonday = monday(new Date());
+const demoVisits = [
+  [1, 2, 0, '08:00', '10:00', 'Control periódico', 'Planta Norte · Sitio de prueba'],
+  [1, 5, 1, '07:00', '09:00', 'Mantenimiento preventivo', 'Planta Norte · Sitio de prueba'],
+  [1, 5, 1, '10:00', '11:30', 'Control de ingreso', 'Planta Norte · Depósito de prueba'],
+  [2, 6, 1, '13:00', '15:00', 'Mantenimiento correctivo', 'Taller Sur · Sitio de prueba'],
+  [2, 2, 3, '09:00', '11:00', 'Control periódico', 'Taller Sur · Sitio de prueba'],
+  [3, 5, 2, '08:00', '10:00', 'Control periódico', 'Base de alquiler'],
+  [4, 6, 2, '09:00', '11:00', 'Control periódico', 'Galpón'],
+].map(([caseId, owner_id, day, start_time, end_time, service, visit_location], index) => ({
+  caseId, id:index + 1, kind:'Agendar visita', owner_id, due_date:localDateKey(offsetDay(seedMonday, day)),
+  start_time, end_time, service, visit_location, status:'Pendiente', pending_since:demoTime, version:1,
+}));
+const demoSeed = {
+  plants: [{id:1,client_id:1,name:'Planta de prueba',address:'Ubicación ficticia'}],
+  equipment: [{id:1,plant_id:1,name:'Bomba de prueba BR-12',reference:'BR-12'}],
+  contracts: [{id:1,client_id:1,reference:'CONTRATO-DEMO',description:'Abono ficticio',expires_on:localDateKey(offsetDay(new Date(),3))}], billing: [],
+  clients: [{id:1,name:'Planta Norte (ficticia)',kind:'Abonado'}, {id:2,name:'Taller Sur (ficticio)',kind:'Tercero'}],
+  cases: [
+    {id:1,client_id:1,subject:'Mantenimiento de abono',equipment:'Bomba BR-12 de prueba'},
+    {id:2,client_id:2,subject:'Reparación de tercero',equipment:'Equipo TS-4 de prueba'},
+    {id:3,client_id:null,internal_equipment_id:1,subject:'Revisión de flota',equipment:'Grupo electrógeno de prueba'},
+    {id:4,client_id:null,internal_equipment_id:2,subject:'Preparación de stock',equipment:'Compresor de prueba'},
+  ].map(row => ({...row, version:1, created_at:demoTime, assigned_at:demoTime, owner_id:1, actions:[
+    ...demoVisits.filter(visit => visit.caseId === row.id),
+    ...[{caseId:3, id:8, kind:'Solicitar cotización', owner_id:3, due_date:localDateKey(offsetDay(new Date(), -1))},
+      {caseId:4, id:9, kind:'Solicitar facturación', owner_id:4, due_date:localDateKey(offsetDay(new Date(), 2))}]
+      .filter(action => action.caseId === row.id)
+      .map(action => ({...action, status:'Pendiente', pending_since:demoTime, version:1})),
+  ],
+    history:[{author:'Ana Coordinación',timestamp:demoTime,description:'Caso ficticio disponible para probar'}]})),
+};
+function demoEquipment(state) {
+  return state.equipment.map(item => {
+    const plant = state.plants.find(row => row.id === item.plant_id);
+    return {...item, client_id:plant.client_id, plant:plant.name};
+  });
+}
+const demoId = rows => Math.max(0, ...rows.map(row => row.id)) + 1;
+const demoError = (status,message) => Object.assign(new Error(message), {status});
+const demoLabel = (value) => String(value ?? '').trim();
+
+async function demoApi(path, method = 'GET', data = {}) {
+  const url = new URL('/' + path, 'https://demo.invalid');
+  const route = url.pathname.slice(1);
+  const state = JSON.parse(sessionStorage.getItem(demoKey)) || structuredClone(demoSeed);
+  state.internalUnits ??= [
+    {id:1,category:'Flota de alquiler',name:'Grupo electrógeno de prueba',reference:'FL-DEMO-01',location:'Base de alquiler'},
+    {id:2,category:'Stock para venta',name:'Compresor de prueba',reference:'ST-DEMO-01',location:'Galpón'},
+  ];
+  state.profiles ??= demoPeople.map(person => {
+    const assigned = state.cases.some(row => row.actions.some(action =>
+      action.kind === 'Agendar visita' && action.owner_id === person.id));
+    return {...person, role:assigned ? 'technician' : person.role};
+  });
+  const demoPerson = id => state.profiles.find(row => row.id === Number(id));
+  const user = demoPerson(sessionStorage.getItem(demoPersonKey));
+  const now = new Date().toISOString();
+  const save = result => { sessionStorage.setItem(demoKey, JSON.stringify(state)); return result; };
+  const view = row => {
+    const client = state.clients.find(client => client.id === row.client_id);
+    const actions = row.actions.map(action => ({...action,owner:demoPerson(action.owner_id)?.name}));
+    const next = actions.find(action => action.status === 'En curso') || actions.find(action => action.status === 'Pendiente') ||
+      (!actions.length ? {kind:'',owner:demoPerson(row.owner_id)?.name,pending_since:row.assigned_at} : null);
+    const equipment = demoEquipment(state).find(item => item.id === row.equipment_id);
+    const internal = state.internalUnits.find(item => item.id === row.internal_equipment_id);
+    return {...row,equipment_reference:equipment?.reference ?? internal?.reference,equipment_plant:equipment?.plant ?? internal?.location,client:client?.name ?? internal?.category,kind:client?.kind ?? internal?.category,owner:demoPerson(row.owner_id)?.name,actions,next};
+  };
+  const log = (row, description) => row.history.unshift({author:user.name,timestamp:now,description});
+  if (route === 'people') return state.profiles;
+  if (route === 'selection') {
+    const chosen = demoPerson(data.person_id);
+    if (!chosen) throw demoError(400,'Elegí un nombre de la lista.');
+    sessionStorage.setItem(demoPersonKey, String(chosen.id));
+    return chosen;
+  }
+  if (!user) throw demoError(401,'Elegí tu nombre para continuar.');
+  if (route === 'me') return user;
+  if (route === 'clear-selection') { sessionStorage.removeItem(demoPersonKey); return {}; }
+  if (route === 'profiles' && method === 'GET') return state.profiles;
+  const profileId = /^profiles\/(\d+)$/.exec(route)?.[1];
+  if ((route === 'profiles' && method === 'POST') || (profileId && method === 'PUT')) {
+    const name = demoLabel(data.name).normalize('NFC');
+    const role = data.role;
+    if (!name || name.length > 120 || /[\p{Cc}]/u.test(name)) throw demoError(400,'Ingresá un nombre de hasta 120 caracteres.');
+    if (!['office','technician'].includes(role)) throw demoError(400,'Elegí Oficina o Técnico.');
+    const previous = profileId ? demoPerson(profileId) : null;
+    if (profileId && !previous) throw demoError(404,'Perfil no encontrado.');
+    if (state.profiles.some(item => item.id !== previous?.id && item.name.toLowerCase() === name.toLowerCase())) {
+      throw demoError(400,'Ese nombre ya figura en la lista. Usá un nombre distintivo.');
+    }
+    const pending = previous && state.cases.some(row => row.actions.some(action =>
+      action.kind === 'Agendar visita' && action.owner_id === previous.id && action.status !== 'Completada'));
+    if (role !== 'technician' && pending) throw demoError(400,'Reasigná las visitas pendientes antes de cambiar el perfil a Oficina.');
+    const allowed = Object.keys(profileScreens);
+    if (data.views != null && (!Array.isArray(data.views) || !data.views.length || data.views.length > allowed.length ||
+        data.views.some(view => !allowed.includes(view)))) throw demoError(400,'Elegí al menos una pantalla válida.');
+    const views = data.views == null ? null : [...new Set(data.views)];
+    const profile = { id:previous?.id ?? demoId(state.profiles), name, role,
+      views:Object.hasOwn(data, 'views') ? views : previous?.views ?? null };
+    if (previous) Object.assign(previous, profile);
+    else state.profiles.push(profile);
+    return save(profile);
+  }
+  if (route === 'internal-equipment') {
+    if (method === 'GET') return state.internalUnits;
+    const {category} = data;
+    const [name, reference, location] = [data.name, data.reference, data.location].map(demoLabel);
+    if (!internalCategories.includes(category) || !name || !reference) throw demoError(400,'Completá el equipo y su código o serie.');
+    if (state.internalUnits.some(unit => unit.reference.toLowerCase() === reference.toLowerCase())) throw demoError(409,'Ya hay un equipo con ese código o serie.');
+    const unit = {id:demoId(state.internalUnits), category, name, reference, location};
+    state.internalUnits.push(unit);
+    return save(unit);
+  }
+  if (route === 'options') return {clients:state.clients,users:state.profiles,equipment:demoEquipment(state),quickActions:demoQuickActions,actionStatuses:demoActionStatuses};
+  if (route === 'clients' && method === 'GET') return state.clients;
+  const clientRoute = /^clients\/(\d+)(?:\/(plants|equipment|contracts|billing))?$/.exec(route);
+  if (clientRoute) {
+    const client = state.clients.find(item => item.id === Number(clientRoute[1]));
+    if (!client) throw demoError(404,'Cliente no encontrado.');
+    const kind = clientRoute[2];
+    const plants = state.plants.filter(item => item.client_id === client.id);
+    if (!kind && method === 'GET') return {...client, plants,
+      equipment:demoEquipment(state).filter(item => item.client_id === client.id),
+      contracts:state.contracts.filter(item => item.client_id === client.id),
+      billing:state.billing.filter(item => item.client_id === client.id),
+      cases:state.cases.filter(item => item.client_id === client.id).map(view),
+    };
+    if (method !== 'POST' || !kind || client.kind !== 'Abonado') throw demoError(400,'Revisá la ficha del abonado.');
+    const values = Object.fromEntries(Object.entries(data).map(([key,value]) => [key,demoLabel(value)]));
+    if (kind === 'equipment') {
+      values.plant_id = Number(values.plant_id);
+      if (!plants.some(item => item.id === values.plant_id)) throw demoError(400,'Seleccioná una planta del abonado.');
+    }
+    const row = {...values,id:demoId(state[kind]),client_id:client.id};
+    state[kind].push(row);
+    return save(row);
+  }
+  if (route === 'clients') {
+    const name = demoLabel(data.name);
+    if (!name || !['Abonado','Tercero'].includes(data.kind)) throw demoError(400,'Ingresá el nombre y tipo del cliente.');
+    if (state.clients.some(client => client.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw demoError(409,'Ese cliente ya existe.');
+    const client = {id:demoId(state.clients),name,kind:data.kind};
+    state.clients.push(client);
+    return save(client);
+  }
+  if (route === 'office-summary') {
+    const date = url.searchParams.get('date');
+    const [visits, contracts, ...queues] = await Promise.all([
+      demoApi('agenda?week=' + date), demoApi('contract-deadlines'),
+      ...tvQueueKinds.map(([kind]) => demoApi('queue?kind=' + encodeURIComponent(kind))),
+    ]);
+    return {visits, contracts, queues};
+  }
+  if (route === 'contract-deadlines') return state.contracts.filter(row => row.expires_on)
+    .map(row => ({due_date:row.expires_on,client:state.clients.find(client => client.id === row.client_id).name}));
+  if (route === 'agenda') return state.cases.flatMap(view).flatMap(row => row.actions
+    .filter(action => action.kind === 'Agendar visita' && demoPerson(action.owner_id)?.role === 'technician' && action.due_date >= url.searchParams.get('week') &&
+      action.due_date < localDateKey(offsetDay(new Date(url.searchParams.get('week') + 'T12:00:00'), 7)))
+    .map(action => ({...action, case_id: row.id, subject: row.subject, client: row.client, origin:row.kind, equipment: row.equipment, internal_equipment_id: row.internal_equipment_id, equipment_plant: row.equipment_plant})));
+  if (route === 'my-pending' || route === 'my-visits' || route === 'queue') {
+    const kind = route === 'my-visits' ? 'Agendar visita' : url.searchParams.get('kind');
+    return state.cases.flatMap(view).flatMap(row => {
+      const info = {case_id:row.id,subject:row.subject,client:row.client,equipment:row.equipment};
+      const open = row.actions.filter(action => action.status !== 'Completada' &&
+        (!kind || action.kind === kind) && (route === 'queue' || action.owner_id === user.id))
+        .map(action => ({...action,...info,action_id:action.id}));
+      if (route === 'my-pending' && row.owner_id === user.id) open.unshift({...info,kind:'Responsable del caso',
+        status:'Abierto',pending_since:row.assigned_at,due_date:''});
+      return open;
+    }).sort((a,b) => a.pending_since.localeCompare(b.pending_since));
+  }
+  if (route === 'cases' && method === 'GET') return state.cases.map(view).reverse();
+  const [,caseId,section,actionId] = route.split('/');
+  const row = state.cases.find(row => row.id === Number(caseId));
+  if (route === 'cases' || (row && !section && method === 'PUT')) {
+    const internalId = Number(data.internal_equipment_id ?? row?.internal_equipment_id);
+    const internal = state.internalUnits.find(item => item.id === internalId);
+    const client_id = Number(data.client_id) || null;
+    const subject = demoLabel(data.subject);
+    const owner_id = row ? data.owner_id === undefined ? row.owner_id : demoPerson(data.owner_id)?.id ?? null : user.id;
+    if (row && data.owner_id && !owner_id) throw demoError(400,'Seleccioná un responsable válido.');
+    if (!subject || (internalId && !internal) || (internal && (client_id || data.equipment_id)) ||
+        (!internal && !state.clients.some(client => client.id === client_id))) throw demoError(400,'Revisá el origen y el asunto.');
+    const equipment = demoEquipment(state).find(item => item.id === Number(data.equipment_id) && item.client_id === client_id);
+    const values = {client_id,subject,owner_id,internal_equipment_id:internal?.id ?? null,
+      equipment_id:equipment?.id ?? null,equipment:internal?.name ?? equipment?.name ?? demoLabel(data.equipment)};
+    if (row) {
+      if (row.version !== data.version) throw demoError(409,'Reabrí el editor para aplicar el cambio.');
+      const changedOwner = row.owner_id !== owner_id;
+      const previousOwner = demoPerson(row.owner_id)?.name || 'Sin asignar';
+      if (changedOwner) row.assigned_at = now;
+      Object.assign(row,values,{version:row.version + 1});
+      log(row, changedOwner ? 'Responsable: ' + previousOwner + ' → ' + (demoPerson(owner_id)?.name || 'Sin asignar') : 'Datos del caso actualizados');
+      return save(row);
+    }
+    const created = {...values,id:demoId(state.cases),version:1,created_at:now,assigned_at:now,actions:[],history:[]};
+    log(created,'Caso abierto · ' + subject);
+    state.cases.push(created);
+    return save(created);
+  }
+  if (!row) throw demoError(404,'Caso no encontrado.');
+  if (method === 'GET' && !section) return view(row);
+  if (section !== 'actions') throw demoError(404,'Acción no encontrada.');
+  const action = row.actions.find(item => item.id === Number(actionId));
+  if (actionId && !action) throw demoError(404,'Acción no encontrada.');
+  if (action && data.version !== action.version) throw demoError(409,'Reabrí el editor para aplicar el cambio.');
+  const kind = action?.kind ?? data.kind;
+  if (!demoQuickActions.includes(kind)) throw demoError(400,'Elegí una acción válida.');
+  const visit = kind === 'Agendar visita';
+  if (action && data.complete === true) {
+    if (visit && action.owner_id !== user.id) throw demoError(403,'La visita la marca como realizada el técnico asignado.');
+    Object.assign(action,{status:'Completada',completed_at:now,completed_by:user.name,
+      observation:demoLabel(data.observation),version:action.version + 1});
+    log(row,[kind,visit ? 'Realizado' : 'Listo',action.observation].filter(Boolean).join(' · '));
+    return save(action);
+  }
+  const owner = demoPerson(data.owner_id);
+  const note = demoLabel(data.note);
+  const due_date = demoLabel(data.due_date);
+  if (!owner || (visit && !due_date) || (!visit && !note)) throw demoError(400,'Completá los datos obligatorios de la acción.');
+  if (visit && owner.role !== 'technician') throw demoError(400,'Seleccioná un técnico para la visita.');
+  const start_time = demoLabel(data.start_time ?? action?.start_time);
+  const end_time = demoLabel(data.end_time ?? action?.end_time);
+  if (visit && ((start_time || end_time) && (!start_time || !end_time || end_time <= start_time))) {
+    throw demoError(400,'Ingresá ambos horarios. La hora de fin tiene que ser posterior al inicio.');
+  }
+  const visitDetails = visit ? {
+    start_time, end_time, service: demoLabel(data.service ?? action?.service),
+    visit_location: demoLabel(data.visit_location ?? action?.visit_location),
+    shift: demoLabel(data.shift ?? action?.shift),
+  } : {};
+  const updated = {...visitDetails,id:action?.id ?? demoId(row.actions),kind,owner_id:owner.id,note,due_date,
+    status:data.status === 'En curso' ? 'En curso' : 'Pendiente',
+    version:(action?.version ?? 0) + 1,pending_since:action?.owner_id === owner.id ? action.pending_since : now};
+  if (action) Object.assign(action,updated);
+  else row.actions.push(updated);
+  log(row,[action ? 'Acción actualizada' : 'Acción registrada',kind,owner.name,note].filter(Boolean).join(' · '));
+  return save(updated);
+}
+

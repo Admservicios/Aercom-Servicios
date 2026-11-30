@@ -57,3 +57,19 @@ test('conserva los nombres, referencias e historial de una base anterior', t => 
   assert.equal(db.prepare('SELECT author_name FROM history').get().author_name, 'Ana');
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });
+
+test('la agenda conserva el tipo de perfil de quienes ya tenían visitas asignadas', t => {
+  const dir = mkdtempSync('/tmp/aercom-agenda-roles-');
+  const db = openDatabase(dir + '/test.sqlite');
+  t.after(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
+  db.exec(`
+    CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+    CREATE TABLE actions (owner_id INTEGER REFERENCES users(id), kind TEXT NOT NULL);
+    INSERT INTO users VALUES (1, 'Coordinación'), (2, 'Campo');
+    INSERT INTO actions VALUES (1, 'Pedir servicio'), (2, 'Agendar visita');
+  `);
+  initializePeople(db);
+  assert.deepEqual(db.prepare('SELECT role FROM users ORDER BY id').all().map(row => row.role), ['office', 'technician']);
+  initializePeople(db);
+  assert.equal(db.prepare('SELECT role FROM users WHERE id = 2').get().role, 'technician');
+});

@@ -36,6 +36,43 @@ function bindForm(form, save) {
 
 const submit = text => `<p class="error" role="alert"></p><div class="buttons"><button class="primary" type="submit">${text}</button></div>`;
 
+const isDemo = false;
+
+function signInPage() {
+  page.innerHTML = `<section class="panel picker"><h1>Ingresar a Aercom Servicios</h1>
+    <form class="fields"><label>Usuario<input name="username" autocomplete="username" maxlength="40" required autofocus></label>
+    <label>Contraseña<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+    ${submit('Ingresar')}</form></section>`;
+  bindForm(page.querySelector('form'), async data => {
+    await api('login', 'POST', data);
+    location.reload();
+  });
+}
+
+async function logout() {
+  await api(isDemo ? 'clear-selection' : 'logout', 'POST', {});
+  location.reload();
+}
+
+function passwordPage() {
+  page.innerHTML = `<section class="panel picker"><h1>Cambiar contraseña</h1>
+    <p class="muted">${activePerson.must_change ? 'Elegí una contraseña propia para continuar.' : 'Elegí una nueva contraseña para tu cuenta.'}</p>
+    <form class="fields"><label>Contraseña actual<input name="current" type="password" autocomplete="current-password" maxlength="128" required></label>
+    <label>Contraseña nueva (mínimo 15 caracteres)<input name="password" type="password" autocomplete="new-password" minlength="15" maxlength="128" required></label>
+    <label>Confirmá la contraseña nueva<input name="confirmation" type="password" autocomplete="new-password" minlength="15" maxlength="128" required></label>
+    ${submit('Guardar contraseña')}<button type="button" id="password-exit">Cerrar sesión</button></form>
+    <p class="error" id="password-exit-error" role="alert"></p></section>`;
+  page.querySelector('#password-exit').onclick = () => logout().catch(error => {
+    page.querySelector('#password-exit-error').textContent = error.message;
+  });
+  bindForm(page.querySelector('form'), async ({current,password,confirmation}) => {
+    if (password !== confirmation) throw new Error('Las contraseñas nuevas deben coincidir.');
+    await api('password', 'POST', {current,password});
+    if (path === '/mi-cuenta') openProfileHome('/');
+    else location.reload();
+  });
+}
+
 async function choosePerson({ changing = false } = {}) {
   const people = await api('people');
   const picker = document.createElement('section');
@@ -79,7 +116,7 @@ async function choosePerson({ changing = false } = {}) {
 }
 
 function heading(title, subtitle, button = '') {
-  return `<div class="page-head"><div><h1>${title}</h1><p>${subtitle}</p></div>${button}</div>`;
+  return `<header class="page-head"><div><h1>${title}</h1><p>${subtitle}</p></div>${button}</header>`;
 }
 
 const h = escapeHtml;
@@ -100,7 +137,7 @@ function poll(refresh, status) {
       status.hidden = true;
     } catch (error) {
       status.textContent = error.status === 401
-        ? 'La selección venció. Elegí tu nombre en otra pestaña para conservar tu edición.'
+        ? 'La sesión venció. Volvé a ingresar antes de continuar.'
         : 'No se pudo actualizar. Reintentando…';
       status.hidden = false;
     } finally { running = false; }
@@ -109,21 +146,52 @@ function poll(refresh, status) {
 
 const syncNotice = '<p id="sync-notice" class="notice" role="status" hidden></p>';
 
+const searchText = value => String(value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es-AR').trim();
+const filterMatches = (query, ...values) => !query || searchText(values.join(' ')).includes(searchText(query));
+
+function matchesCase(row, filters) {
+  const responsible = row.next?.owner || row.owner || '';
+  return filterMatches(filters.query, '#' + row.id, row.subject, row.client, row.equipment) &&
+    (!filters.kind || row.kind === filters.kind) &&
+    (!filters.status || (row.closed_at ? 'closed' : 'open') === filters.status) &&
+    (!filters.owner || (filters.owner === 'unassigned' ? !responsible : responsible === filters.owner));
+}
+
+function bindFilters(form, render) {
+  form.addEventListener('submit', event => event.preventDefault());
+  for (const event of ['input','change']) form.addEventListener(event, render);
+  form.addEventListener('reset', () => queueMicrotask(render));
+}
+const resultText = (count, singular, plural) => count + ' ' + (count === 1 ? singular : plural);
+
 async function casesPage() {
   page.innerHTML = heading('Casos', 'Seguimiento de pedidos de Servicios', '<a class="button primary" href="/nuevo">+ Nuevo caso</a>') +
-    syncNotice + '<section class="panel"><div class="toolbar"><label>Buscar casos<input type="search" id="search" placeholder="Asunto, cliente o número de caso"></label></div><div id="case-list" class="table-area"></div></section>';
-  const search = page.querySelector('#search');
+    `<div class="work-links" aria-label="Accesos rápidos"><a href="/mis-pendientes">Mis pendientes <span aria-hidden="true">→</span></a>
+      <a href="/pedidos">Pedidos de servicio <span aria-hidden="true">→</span></a><a href="/agenda">Ver agenda <span aria-hidden="true">→</span></a></div>` +
+    syncNotice + `<section class="panel"><form class="filters" id="case-filters">
+      <label class="filter-search">Buscar casos<input type="search" name="query" placeholder="Cliente, asunto, equipo o número"></label>
+      <label>Tipo<select name="kind"><option value="">Todos</option><option>Abonado</option><option>Tercero</option><option>Flota de alquiler</option><option>Stock para venta</option></select></label>
+      <label>Estado<select name="status"><option value="">Todos</option><option value="open">Abiertos</option><option value="closed">Cerrados</option></select></label>
+      <label>Responsable<select name="owner" id="case-owner"><option value="">Todos</option><option value="unassigned">Sin asignar</option></select></label>
+      <button type="reset" class="reset-filter">Limpiar filtros</button>
+    </form><p class="result-count" id="case-count" role="status"></p><div id="case-list" class="table-area"></div></section>`;
+  const filters = page.querySelector('#case-filters');
+  const owner = page.querySelector('#case-owner');
   const list = page.querySelector('#case-list');
   let cases = [];
   let snapshot;
   function render() {
-    const query = search.value.trim().toLocaleLowerCase('es-AR');
-    const rows = cases.filter(row => `#${row.id} ${row.subject} ${row.client} ${row.equipment}`.toLocaleLowerCase('es-AR').includes(query));
-    list.innerHTML = rows.length ? `<table><thead><tr><th>Caso</th><th>Cliente</th><th>Tipo</th><th>Estado</th><th>Próxima acción</th><th>Desde</th></tr></thead>
-      <tbody>${rows.map(row => `<tr><td><a href="/casos/${row.id}">${h(row.subject)}</a><br><small class="muted">#${row.id}</small></td>
-      <td>${h(row.client)}</td><td><span class="badge">${h(row.kind)}</span></td>
-      <td>${caseStatus(row)}</td><td>${row.next ? `<strong>${h(row.next.kind || 'Por definir')}</strong><br><small>${h(row.next.owner || 'Sin asignar')}</small>` : '—'}</td><td>${displayDate(row.next?.pending_since)}</td></tr>`).join('')}</tbody></table>`
-      : `<p class="muted">${query ? 'No se encontraron casos.' : 'Todavía no hay casos.'}</p>`;
+    const values = formData(filters);
+    const rows = cases.filter(row => matchesCase(row, values));
+    const count = page.querySelector('#case-count');
+    const label = resultText(rows.length, 'caso', 'casos');
+    if (count.textContent !== label) count.textContent = label;
+    list.innerHTML = rows.length ? `<table class="work-table"><thead><tr><th>Caso</th><th>Cliente o equipo propio</th><th>Estado</th><th>Próxima acción</th></tr></thead>
+      <tbody>${rows.map(row => `<tr><td><a href="/casos/${row.id}">${h(row.subject)}</a><small class="row-meta">#${row.id}</small></td>
+      <td data-label="Cliente o equipo propio">${h(row.internal_equipment_id ? row.equipment : row.client)}<small class="row-meta">${h(row.kind)}</small></td><td data-label="Estado">${caseStatus(row)}</td>
+      <td data-label="Próxima acción">${row.next ? `<strong>${h(row.next.kind || 'Por definir')}</strong>
+      <small class="row-meta">${h(row.next.owner || row.owner || 'Sin asignar')}${row.next.pending_since ? ' · Desde ' + displayDate(row.next.pending_since) : ''}</small>` : '—'}</td></tr>`).join('')}</tbody></table>`
+      : `<p class="empty-state">${cases.length ? 'No hay casos que coincidan con los filtros.' : 'Todavía no hay casos. Podés crear el primero desde Nuevo caso.'}</p>`;
   }
   async function refresh() {
     const latest = await api('cases');
@@ -131,25 +199,40 @@ async function casesPage() {
     if (state === snapshot) return;
     cases = latest;
     snapshot = state;
+    const selected = owner.value;
+    const names = [...new Set(cases.map(row => row.next?.owner || row.owner).filter(Boolean))];
+    if (selected && selected !== 'unassigned' && !names.includes(selected)) names.push(selected);
+    names.sort((a,b) => a.localeCompare(b, 'es-AR'));
+    owner.innerHTML = '<option value="">Todos</option><option value="unassigned">Sin asignar</option>' +
+      names.map(name => `<option value="${h(name)}">${h(name)}</option>`).join('');
+    owner.value = selected;
     render();
   }
-  search.addEventListener('input', render);
+  bindFilters(filters, render);
   await refresh();
   poll(refresh, page.querySelector('#sync-notice'));
 }
 
 function caseInputs({ clients, users }, row = {}) {
+  const responsible = row.id
+    ? `<label>Responsable<select name="owner_id" required><option value="" disabled ${row.owner_id ? '' : 'selected'}>Elegir responsable</option>${userOptions(users, row.owner_id)}</select></label>`
+    : `<p class="muted wide owner-context">Responsable inicial: <strong>${h(activePerson.name)}</strong></p>`;
+  if (row.internal_equipment_id) return `<div class="wide unit-context"><strong>${h(row.equipment)}</strong><small>${h(row.kind)}</small></div>
+    <input type="hidden" name="internal_equipment_id" value="${row.internal_equipment_id}">
+    <label class="wide">Asunto<input name="subject" required maxlength="180" value="${h(row.subject)}"></label>
+    ${responsible}`;
   return `<label class="wide">Cliente<select name="client_id" required><option value="">Seleccionar cliente</option>${clientOptions(clients, row.client_id)}</select></label>
     <label class="wide">Asunto<input name="subject" required maxlength="180" value="${h(row.subject)}"></label>
     <label data-equipment hidden>Equipo registrado<select name="equipment_id"><option value="">Sin seleccionar</option></select></label>
     <label>Equipo (opcional)<input name="equipment" maxlength="160" value="${h(row.equipment_id ? '' : row.equipment)}"></label>
-    <label>Responsable (opcional)<select name="owner_id"><option value="">Sin asignar</option>${userOptions(users, row.owner_id)}</select></label>`;
+    ${responsible}`;
 }
 
 const equipmentLabel = row => [row.name, row.plant, row.reference].filter(Boolean).join(' · ');
 
 function bindEquipment(form, choices, selected) {
   const client = form.elements.client_id;
+  if (!client) return;
   const equipment = form.elements.equipment_id;
   const manual = form.elements.equipment;
   function toggleManual() {
@@ -172,40 +255,39 @@ async function newPage() {
     '<section class="panel narrow" id="new-case"></section>';
   const choices = await api('options');
   const params = new URLSearchParams(location.search);
+  const ownEquipment = params.get('equipo-propio');
+  const unit = ownEquipment && (await api('internal-equipment')).find(item => item.id === Number(ownEquipment));
+  if (ownEquipment && !unit) throw new Error('No se encontró el equipo propio.');
   const client = choices.clients.find(row => row.id === Number(params.get('cliente')));
   const equipment = choices.equipment.find(row => row.client_id === client?.id && row.id === Number(params.get('equipo')));
-  if (client) {
+  if (client || unit) {
     const back = document.createElement('p');
-    back.innerHTML = `<a href="/clientes/${client.id}">← Ficha de ${h(client.name)}</a>`;
+    back.innerHTML = unit ? '<a href="/equipos-internos">← Equipos propios</a>' :
+      `<a href="/clientes/${client.id}">← Ficha de ${h(client.name)}</a>`;
     page.prepend(back);
   }
   const panel = page.querySelector('#new-case');
-  panel.innerHTML = `<h2>Datos del caso</h2><form id="create-case" class="fields two">${caseInputs(choices, { client_id: client?.id })}
-    <div class="wide">${submit('Crear caso')}</div></form>
-    <details class="client-create"><summary>+ Dar de alta un cliente</summary>
-    <form id="create-client" class="fields two"><label>Nombre del cliente<input name="name" required maxlength="160"></label>
-    <label>Tipo de cliente<select name="kind"><option>Abonado</option><option>Tercero</option></select></label>
-    <div class="wide">${submit('Guardar cliente')}</div></form></details>`;
+  const selected = unit ? {internal_equipment_id:unit.id, equipment:unit.name, kind:unit.category} : {client_id:client?.id};
+  panel.innerHTML = `<div class="section-head"><h2>${unit ? 'Trabajo interno' : 'Datos del caso'}</h2>
+    ${unit ? '' : '<button type="button" id="new-case-client">+ Nuevo cliente</button>'}</div>
+    <form id="create-case" class="fields two">${caseInputs(choices, selected)}<div class="wide">${submit('Crear caso')}</div></form>`;
   const form = panel.querySelector('#create-case');
   bindEquipment(form, choices, equipment?.id);
   bindForm(form, async data => {
     const row = await api('cases', 'POST', data);
     location.assign('/casos/' + row.id);
   });
-  const clientForm = panel.querySelector('#create-client');
-  bindForm(clientForm, async data => {
-    const client = await api('clients', 'POST', data);
+  const createClient = panel.querySelector('#new-case-client');
+  if (createClient) createClient.onclick = () => openClientDialog('Abonado', created => {
     const select = form.elements.client_id;
-    select.add(new Option(client.name + ' · ' + client.kind, client.id));
-    select.value = client.id;
+    select.add(new Option(created.name + ' · ' + created.kind, created.id));
+    select.value = created.id;
     select.dispatchEvent(new Event('change'));
-    clientForm.reset();
-    clientForm.closest('details').open = false;
   });
 }
 
 function summary(row) {
-  const items = [['Cliente', row.client], ['Tipo', row.kind], ['Responsable', row.owner || 'Sin asignar'],
+  const items = [[row.internal_equipment_id ? 'Origen' : 'Cliente', row.client], ['Tipo', row.kind], ['Responsable', row.owner || 'Sin asignar'],
     ['Equipo', [row.equipment, row.equipment_plant, row.equipment_reference].filter(Boolean).join(' · ') || 'Sin registrar'], ['Alta', displayDate(row.created_at)]];
   return `<dl class="summary">${items.map(([label, value]) => `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>`;
 }
@@ -220,12 +302,7 @@ const quickActionDetails = {
   'Solicitar facturación': { owner: 'Responsable de Administración', note: 'Qué hay que facturar', description: 'Enviá el pedido a Administración.' },
 };
 
-const serviceStyles = {
-  'Control periódico': 'periodico',
-  'Mantenimiento preventivo': 'preventivo',
-  'Mantenimiento correctivo': 'correctivo',
-  'Control de ingreso': 'ingreso',
-};
+const serviceTypes = ['Control periódico', 'Mantenimiento preventivo', 'Mantenimiento correctivo', 'Control de ingreso'];
 const localDateKey = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2,'0'),
   String(date.getDate()).padStart(2,'0')].join('-');
 function monday(date) {
@@ -242,7 +319,7 @@ function offsetDay(date, offset) {
 function visitFields(action = {}) {
   return `<label>Hora de inicio<input type="time" name="start_time" value="${h(action.start_time)}"></label>
     <label>Hora de fin<input type="time" name="end_time" value="${h(action.end_time)}"></label>
-    <label>Servicio<select name="service"><option value="">Elegir</option>${Object.keys(serviceStyles).map(name =>
+    <label>Servicio<select name="service"><option value="">Elegir</option>${serviceTypes.map(name =>
       `<option ${name === action.service ? 'selected' : ''}>${h(name)}</option>`).join('')}</select></label>
     <label>Turno<input name="shift" maxlength="12" value="${h(action.shift)}"></label>
     <label class="wide">Ubicación<input name="visit_location" maxlength="180" value="${h(action.visit_location)}"></label>`;
@@ -251,9 +328,11 @@ function visitFields(action = {}) {
 function actionInputs(choices, action, kind = action?.kind) {
   const quick = quickActionDetails[kind];
   const visit = kind === 'Agendar visita';
+  const owners = visit ? techniciansOnly(choices.users) : choices.users;
   const states = choices.actionStatuses.filter(status => !quick || status !== 'Completada');
-  return `<label>${quick?.owner ?? 'Responsable'}<select name="owner_id" required><option value="">Seleccionar</option>${userOptions(choices.users, action?.owner_id)}</select></label>
+  return `<label>${quick?.owner ?? 'Responsable'}<select name="owner_id" required><option value="">Seleccionar</option>${userOptions(owners, action?.owner_id)}</select></label>
     <label>${visit ? 'Fecha de visita' : 'Fecha prevista (opcional)'}<input type="date" name="due_date" ${visit ? 'required' : ''} value="${h(action?.due_date)}"></label>
+    ${visit && !owners.length ? '<p class="wide muted">Agregá un perfil Técnico desde <a href="/ajustes">Ajustes</a>.</p>' : ''}
     ${visit ? visitFields(action || {}) : ''}
     <label class="wide">${quick?.note ?? 'Detalle'}<textarea name="note" rows="3" maxlength="3000" ${quick && !visit ? 'required' : ''}>${h(action?.note)}</textarea></label>
     ${action ? `<label>Estado<select name="status">${states.map(status => `<option ${status === action.status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>` : ''}`;
@@ -281,12 +360,12 @@ function actionCard(action, choices, closed) {
     ${action.note ? `<p data-action-note>${h(action.note)}</p>` : ''}
     ${action.observation ? `<p><strong>Observación</strong> ${h(action.observation)}</p>` : ''}</div>
     ${completion || ''}
-    ${closed || complete ? '' : `<details><summary>Editar acción</summary><form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
+    ${closed || complete || action.canEdit === false ? '' : `<details><summary>Editar acción</summary><form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
       <div class="wide">${submit('Guardar acción')}</div></form></details>`}</article>`;
 }
 
 function quickActionPanel(choices, closed) {
-  if (closed) return '';
+  if (closed || !choices.quickActions.length || (!isDemo && activePerson.role === 'technician')) return '';
   return `<div class="quick-actions">${choices.quickActions.map(kind =>
     `<button type="button" data-quick="${h(kind)}"><strong>${h(kind)}</strong><small>${quickActionDetails[kind].description}</small></button>`).join('')}</div>
     <details class="quick-editor" hidden><summary></summary><form class="fields two" id="new-action"></form></details>`;
@@ -314,13 +393,13 @@ async function detailPage() {
       : '<p>No quedan acciones pendientes.</p>';
     return `<div id="detail-heading">${heading(h(row.subject), 'Caso #' + row.id, caseStatus(row))}</div>
       <section class="panel"><div id="case-summary">${summary(row)}</div><div id="case-editor">
-      ${row.closed_at ? '' : `<details class="client-create"><summary>Editar datos del caso</summary>
+      ${row.closed_at || row.canEdit === false ? '' : `<details class="client-create"><summary>Editar datos del caso</summary>
         <form id="edit-case" data-version="${row.version}" class="fields two">${caseInputs(choices, row)}<div class="wide">${submit('Guardar datos')}</div></form></details>`}</div></section>
-      <div class="details"><section class="panel"><h2>Qué necesitás hacer</h2><div id="action-editor">
+      <div class="details case-layout"><section class="panel case-actions"><h2>Acciones del caso</h2><div id="action-editor">
       ${quickActionPanel(choices, row.closed_at)}</div>
-      <div id="actions">${row.actions.length ? row.actions.map(action => actionCard(action, choices, row.closed_at)).join('') : '<p class="muted">Todavía no hay acciones.</p>'}</div>
-      </section><aside><section class="panel next-panel"><h2>Próxima acción</h2><div id="next">${next}</div></section>
-      <section class="panel"><h2>Historial</h2><div id="history">${historyEntries(row.history)}</div></section></aside></div>`;
+      <div id="actions">${row.actions.length ? [...row.actions].sort((a,b) => Number(a.status === 'Completada') - Number(b.status === 'Completada')).map(action => actionCard(action, choices, row.closed_at)).join('') : '<p class="muted">Todavía no hay acciones.</p>'}</div>
+      </section><section class="panel next-panel"><h2>Próxima acción</h2><div id="next">${next}</div></section>
+      <details class="panel case-history"><summary>Historial</summary><div id="history">${row.history.length ? historyEntries(row.history) : '<p class="muted">Sin entradas para mostrar.</p>'}</div></details></div>`;
   }
 
   function bindEditors(container, row) {
@@ -430,30 +509,50 @@ async function pendingPage(mode = 'personal', view) {
   const title = team ? (view?.title ?? 'Pendientes por puesto') : visits ? 'Mis visitas' : 'Mis pendientes';
   page.innerHTML = heading(title, team ? (view?.description ?? 'Elegí un puesto para ver sus acciones abiertas') : 'A cargo de ' + h(activePerson.name)) +
     syncNotice + `<section class="panel">
-      ${team && !view ? `<div class="toolbar"><label>Puesto<select id="queue-kind">${Object.entries(queues).map(([label, kind]) =>
+      ${team && !view ? `<div class="toolbar"><label>Puesto<select id="queue-kind">${Object.entries(queues).filter(([,kind]) => isDemo || visibleViews(activePerson).includes(Object.keys(queueViews).find(route => queueViews[route].kind === kind) ?? '/agenda')).map(([label, kind]) =>
         `<option value="${h(kind)}">${h(label)}</option>`).join('')}</select></label></div>` : ''}
+      <form class="filters" id="pending-filters">
+        <label class="filter-search">Buscar<input name="query" type="search" placeholder="Cliente, caso o tarea"></label>
+        <label>Estado<select name="status"><option value="">Todos</option><option>Pendiente</option><option>En curso</option>
+        ${!team && !visits ? '<option>Abierto</option>' : ''}</select></label>
+        <button type="reset" class="reset-filter">Limpiar filtros</button>
+      </form><p class="result-count" id="pending-count" role="status"></p>
       <div class="table-area" id="pending-list"></div></section>`;
   const list = page.querySelector('#pending-list');
   const queue = page.querySelector('#queue-kind');
+  const filters = page.querySelector('#pending-filters');
+  let items = [];
   let snapshot;
   let request = 0;
+  function render() {
+    const {query, status} = formData(filters);
+    const rows = items.filter(row => (!status || status === row.status) &&
+      filterMatches(query, '#' + row.case_id, row.subject, row.client, row.kind, row.equipment, row.note, row.owner));
+    const count = page.querySelector('#pending-count');
+    const label = resultText(rows.length, 'pendiente', 'pendientes');
+    if (count.textContent !== label) count.textContent = label;
+    list.innerHTML = rows.length ? `<table class="work-table"><thead><tr><th>Caso</th><th>Acción</th>
+      ${team ? '<th>Responsable</th>' : ''}<th>Estado</th><th>${visits ? 'Visita' : 'Fechas'}</th>${view?.kind === 'Pedir servicio' ? '<th>Acción rápida</th>' : ''}</tr></thead><tbody>
+      ${rows.map(row => `<tr><td><a href="/casos/${row.case_id}${row.action_id ? '#accion-' + row.action_id : ''}">${h(row.subject)}</a>
+      <small class="row-meta">${h(row.client)} · #${row.case_id}</small></td>
+      <td data-label="Acción">${h(row.kind)}${row.note ? `<small class="row-meta clamp-note">${h(row.note)}</small>` : ''}</td>${team ? `<td data-label="Responsable">${h(row.owner)}</td>` : ''}
+      <td data-label="Estado"><span class="badge ${row.status === 'En curso' ? 'open' : ''}">${h(row.status)}</span></td>
+      <td data-label="Fechas">${plannedDate(row.due_date) || 'Sin fecha prevista'}<small class="row-meta">Desde ${displayDate(row.pending_since)}</small></td>${view?.kind === 'Pedir servicio'
+        ? `<td><a class="button row-button" href="/casos/${row.case_id}?pedido=${row.action_id}">Agendar visita</a></td>` : ''}</tr>`).join('')}</tbody></table>`
+      : `<p class="empty-state">${items.length ? 'No hay pendientes que coincidan con los filtros.' : 'No hay pendientes en este listado.'}</p>`;
+  }
   async function refresh() {
     const current = ++request;
     const endpoint = team ? 'queue?kind=' + encodeURIComponent(view?.kind ?? queue.value) : visits ? 'my-visits' : 'my-pending';
-    const rows = await api(endpoint);
-    const state = JSON.stringify(rows);
+    const latest = await api(endpoint);
+    const state = JSON.stringify(latest);
     if (current !== request || state === snapshot) return;
     snapshot = state;
-    list.innerHTML = rows.length ? `<table><thead><tr><th>Caso</th><th>Cliente</th><th>Acción</th>
-      ${team ? '<th>Responsable</th>' : ''}<th>Estado</th><th>Desde</th><th>${visits ? 'Fecha de visita' : 'Fecha prevista'}</th>${view?.kind === 'Pedir servicio' ? '<th>Acción rápida</th>' : ''}</tr></thead><tbody>
-      ${rows.map(row => `<tr><td><a href="/casos/${row.case_id}${row.action_id ? '#accion-' + row.action_id : ''}">${h(row.subject)}</a><br>
-      <small class="muted">#${row.case_id}</small></td><td>${h(row.client)}${row.equipment ? `<br><small>${h(row.equipment)}</small>` : ''}</td>
-      <td>${h(row.kind)}${row.note ? `<br><small>${h(row.note)}</small>` : ''}</td>${team ? `<td>${h(row.owner)}</td>` : ''}
-      <td><span class="badge ${row.status === 'En curso' ? 'open' : ''}">${h(row.status)}</span></td>
-      <td>${displayDate(row.pending_since)}</td><td>${plannedDate(row.due_date) || '—'}</td>${view?.kind === 'Pedir servicio'
-        ? `<td><a href="/casos/${row.case_id}?pedido=${row.action_id}">Agendar visita</a></td>` : ''}</tr>`).join('')}</tbody></table>`
-      : '<p class="muted">No hay pendientes en este listado.</p>';
+    items = latest;
+    render();
   }
+
+  bindFilters(filters, render);
   const notice = page.querySelector('#sync-notice');
   queue?.addEventListener('change', () => {
     refresh().catch(error => { notice.textContent = error.message; notice.hidden = false; });
@@ -464,28 +563,24 @@ async function pendingPage(mode = 'personal', view) {
 
 async function clientsPage(kind) {
   const title = kind === 'Abonado' ? 'Abonados' : 'Terceros';
-  page.innerHTML = heading(title, 'Clientes de Servicios') +
+  page.innerHTML = heading(title, 'Clientes de Servicios', '<button type="button" id="new-client" class="primary">+ Nuevo cliente</button>') +
     `<section class="panel"><div class="toolbar"><label>Buscar cliente<input type="search" placeholder="Nombre del cliente"></label></div>
-    <div class="table-area" id="client-list"></div>
-    <details class="client-create"><summary>+ Dar de alta un cliente</summary>
-    <form class="fields"><label>Nombre del cliente<input name="name" required maxlength="160"></label>${submit('Guardar cliente')}</form>
-    </details></section>`;
+    <div class="table-area" id="client-list"></div></section>`;
   const search = page.querySelector('input[type=search]');
   const list = page.querySelector('#client-list');
   const clients = (await api('clients')).filter(client => client.kind === kind);
   function render() {
-    const query = search.value.trim().toLocaleLowerCase('es-AR');
-    const matches = clients.filter(client => client.name.toLocaleLowerCase('es-AR').includes(query));
+    const query = search.value.trim();
+    const matches = clients.filter(client => filterMatches(query, client.name));
     list.innerHTML = matches.length
-      ? `<table><thead><tr><th>Cliente</th><th>Ficha</th></tr></thead><tbody>
+      ? `<table class="work-table"><thead><tr><th>Cliente</th><th>Ficha</th></tr></thead><tbody>
         ${matches.map(client => `<tr><td>${h(client.name)}</td><td><a href="/clientes/${client.id}">Ver ficha<span class="sr-only"> de ${h(client.name)}</span></a></td></tr>`).join('')}
         </tbody></table>`
       : `<p class="muted">${query ? 'No se encontraron clientes.' : 'Todavía no hay clientes en este listado.'}</p>`;
   }
   search.addEventListener('input', render);
   render();
-  bindForm(page.querySelector('form'), async data => {
-    const client = await api('clients', 'POST', { ...data, kind });
+  page.querySelector('#new-client').onclick = () => openClientDialog(kind, client => {
     location.assign('/clientes/' + client.id);
   });
 }
@@ -530,8 +625,8 @@ async function clientPage(clientId) {
           <label>Referencia<input name="reference" maxlength="120"></label>` : '',
           row.plants.length ? '' : '<p class="muted">Agregá una planta para registrar equipos.</p>')}
         ${recordPanel('Contratos', 'contracts', recordRows(row.contracts, item =>
-          `<strong>${h(item.reference)}</strong><span class="muted">${h(item.description)}</span>`, 'Todavía no hay contratos.'),
-          '<label>Referencia de contrato<input name="reference" maxlength="120" required></label><label>Descripción<textarea name="description" maxlength="1000" rows="2"></textarea></label>')}
+          `<strong>${h(item.reference)}</strong><span class="muted">${h(item.description)}${item.expires_on ? ` · Vence el ${plannedDate(item.expires_on)}` : ''}</span>`, 'Todavía no hay contratos.'),
+          '<label>Referencia de contrato<input name="reference" maxlength="120" required></label><label>Vencimiento (opcional)<input type="date" name="expires_on"></label><label>Descripción<textarea name="description" maxlength="1000" rows="2"></textarea></label>')}
         ${recordPanel('Facturación mensual', 'billing', billingRows(),
           '<label>Período<input type="month" name="period" required></label><label>Referencia de factura<input name="reference" maxlength="120" required></label>', filter)}
       </div>`);
@@ -553,6 +648,14 @@ async function clientPage(clientId) {
   await render();
 }
 
+const agendaOrigins = {
+  Abonado: 'abonado',
+  Tercero: 'tercero',
+  'Flota de alquiler': 'flota',
+  'Stock para venta': 'stock',
+};
+const originBadge = origin => agendaOrigins[origin]
+  ? `<small class="agenda-origin ${agendaOrigins[origin]}">${h(origin)}</small>` : '';
 const agendaDate = new Intl.DateTimeFormat('es-AR', {day:'numeric', month:'short'});
 const agendaDay = new Intl.DateTimeFormat('es-AR', {weekday:'short'});
 const workNumber = visit => '#' + visit.case_id + '-' + visit.id;
@@ -566,7 +669,8 @@ function visitHours(visit) {
 
 function agendaGrid(days, technicians, rows) {
   const today = localDateKey(new Date());
-  return `<table class="agenda-grid" aria-label="Agenda semanal">
+  return `<table class="agenda-grid" aria-label="Agenda semanal"><colgroup><col class="agenda-date-track">
+    ${technicians.map(() => '<col class="agenda-tech-track">').join('')}</colgroup>
     <thead><tr><th class="day-col" scope="col">Día</th>${technicians.map(person =>
       `<th scope="col">${h(person.name)}</th>`).join('')}</tr></thead>
     <tbody>${days.map(day => {
@@ -576,49 +680,77 @@ function agendaGrid(days, technicians, rows) {
         <strong>${day.getDate()}</strong>${h(agendaDay.format(day))} · ${h(new Intl.DateTimeFormat('es-AR',{month:'short'}).format(day))}</th>
         ${technicians.map(person => `<td><div class="agenda-slot">
           ${rows.filter(visit => visit.due_date === date && visit.owner_id === person.id).map(visit =>
-            `<a class="agenda-card ${serviceStyles[visit.service] ?? ''} ${visit.status === 'Completada' ? 'is-done' : ''}" href="${visitHref(visit)}">
-              <strong>${visit.status === 'Completada' ? '✓ ' : ''}${workNumber(visit)} · ${h(visit.client)}</strong>
-              <small>${h(visitRange(visit))} · ${h(visit.service || visit.subject)}</small></a>`).join('')}
+            `<a class="agenda-card ${agendaOrigins[visit.origin] ?? ''} ${visit.status === 'Completada' ? 'is-done' : ''}" href="${visitHref(visit)}">
+              <strong>${visit.status === 'Completada' ? '✓ ' : ''}${h(visit.internal_equipment_id ? visit.equipment : visit.client)}</strong>
+              <small>${h(visitRange(visit))} · ${h(visit.service || visit.subject)}</small>
+              <small class="agenda-card-meta">${h(visit.origin || '')} <span>${workNumber(visit)}</span></small></a>`).join('')}
           <button class="agenda-add" type="button" data-date="${date}" data-technician="${person.id}"
-            aria-label="Agendar visita el ${h(label)} para ${h(person.name)}">+ Agendar</button>
+            aria-label="Agendar visita el ${h(label)} para ${h(person.name)}">+</button>
           </div></td>`).join('')}</tr>`;
     }).join('')}</tbody></table>`;
 }
 
 function agendaList(rows) {
-  if (!rows.length) return '<p class="muted">No hay visitas en esta semana.</p>';
-  return `<table aria-label="Detalle de visitas"><thead><tr><th>Trabajo N.º</th><th>Técnico</th><th>Fecha</th><th>Turno</th>
-    <th>Inicio</th><th>Fin</th><th>Hs.</th><th>Cliente</th><th>Ubicación</th><th>Equipo</th><th>Servicio</th><th>Estado</th></tr></thead>
-    <tbody>${rows.map(visit => `<tr><td><a href="${visitHref(visit)}">${workNumber(visit)}</a></td>
-      <td>${h(visit.owner)}</td><td>${plannedDate(visit.due_date)}</td><td>${h(visit.shift || '—')}</td>
-      <td>${h(visit.start_time || '—')}</td><td>${h(visit.end_time || '—')}</td><td>${visitHours(visit)}</td>
-      <td>${h(visit.client)}</td><td>${h(visit.visit_location || visit.equipment_plant || '—')}</td><td>${h(visit.equipment || '—')}</td>
-      <td>${h(visit.service || visit.subject)}</td><td>${visit.status === 'Completada' ? '✓ Realizado' : h(visit.status)}</td></tr>`).join('')}</tbody></table>`;
+  if (!rows.length) return '<p class="empty-state">No hay visitas para mostrar con esta selección.</p>';
+  return `<table class="work-table" aria-label="Detalle de visitas"><thead><tr><th>Trabajo y cliente</th><th>Técnico</th><th>Fecha y horario</th><th>Servicio</th><th>Estado</th></tr></thead>
+    <tbody>${rows.map(visit => `<tr><td><a href="${visitHref(visit)}">${h(visit.internal_equipment_id ? visit.equipment : visit.client)}</a><small class="row-meta">Trabajo ${workNumber(visit)}</small>${originBadge(visit.origin)}</td>
+      <td data-label="Técnico">${h(visit.owner)}</td><td data-label="Horario">${plannedDate(visit.due_date)}<small class="row-meta">${h(visitRange(visit))}</small></td>
+      <td data-label="Servicio">${h(visit.service || visit.subject)}
+      <details class="visit-extra"><summary>Ver detalles</summary>
+        <dl><dt>Ubicación</dt><dd>${h(visit.visit_location || visit.equipment_plant || 'Sin registrar')}</dd>
+          <dt>Equipo</dt><dd>${h(visit.equipment || 'Sin registrar')}</dd><dt>Turno y horas</dt><dd>${h(visit.shift || '—')} · ${visitHours(visit)} h</dd></dl></details></td>
+      <td data-label="Estado"><span class="badge ${visit.status === 'Completada' ? 'open' : ''}">${visit.status === 'Completada' ? '✓ Realizado' : h(visit.status)}</span></td></tr>`).join('')}</tbody></table>`;
 }
 
 async function agendaPage() {
   const [choices, cases] = await Promise.all([api('options'), api('cases')]);
+  const roster = techniciansOnly(choices.users);
+  document.body.classList.add('agenda-page');
   let week = monday(new Date());
+  let selectedDay = localDateKey(new Date());
   let mode = 'grid';
   let visits = [];
   let request = 0;
   let snapshot;
-  page.innerHTML = heading('Agenda operativa', 'Servicios programados por día y técnico') + syncNotice +
-    `<div class="agenda-legend" aria-label="Tipos de servicio">${Object.entries(serviceStyles).map(([label, key]) =>
-      `<span class="badge ${key}">${h(label)}</span>`).join('')}</div>
-    <section class="panel"><div class="agenda-controls">
-      <div class="agenda-nav"><button type="button" data-week="-1" aria-label="Semana anterior">‹</button>
-        <button type="button" data-week="0">Esta semana</button>
-        <button type="button" data-week="1" aria-label="Semana siguiente">›</button><strong id="agenda-period"></strong></div>
-      <div class="agenda-tabs"><button type="button" data-view="grid" aria-pressed="true">Grilla</button>
+  page.innerHTML = heading('Agenda operativa', 'Servicios programados por día y técnico',
+    roster.length ? '<button type="button" class="primary" id="agenda-new">+ Agendar visita</button>' : '') + syncNotice +
+    '<p class="notice success-note" id="agenda-feedback" role="status" hidden></p>' +
+    `<section class="panel"><div class="agenda-controls">
+      <div class="agenda-nav" aria-label="Navegar por semana">
+        <button type="button" data-week="-1" aria-label="Semana anterior">‹</button>
+        <strong id="agenda-period"></strong>
+        <button type="button" data-week="1" aria-label="Semana siguiente">›</button>
+        <button class="week-current" type="button" data-week="0">Esta semana</button></div>
+      <div class="agenda-tabs" aria-label="Vista de la agenda">
+        <button type="button" data-view="grid" aria-pressed="true">Grilla</button>
+        <button type="button" data-view="day" aria-pressed="false">Por día</button>
         <button type="button" data-view="list" aria-pressed="false">Listado</button></div>
-      <label>Columnas<select id="agenda-person"><option value="">Todos</option>
-        ${userOptions(choices.users)}</select></label>
+    </div><div class="agenda-days" id="agenda-days" aria-label="Días de la semana" hidden></div><div class="agenda-filters">
+      <label>Técnico<select id="agenda-person"><option value="">Todos</option>
+        ${userOptions(roster)}</select></label>
+      <label>Estado<select id="agenda-status"><option value="">Todos</option><option value="pending">Pendientes</option><option value="done">Realizadas</option></select></label>
+      <label>Servicio<select id="agenda-service"><option value="">Todos</option>${serviceTypes.map(name => `<option>${h(name)}</option>`).join('')}</select></label>
+      <button type="button" id="agenda-reset" class="reset-filter">Limpiar filtros</button>
+    </div><div class="agenda-summary">
+      <p class="result-count" id="agenda-count" role="status"></p>
+      <details class="agenda-key"><summary>Colores por origen</summary>
+        <div class="agenda-legend">${Object.entries(agendaOrigins).map(([label, key]) =>
+          `<span class="badge ${key}">${h(label)}</span>`).join('')}</div></details>
     </div><div id="agenda-content" class="table-area agenda-board" tabindex="0" aria-label="Visitas de la semana"></div></section>
     <dialog id="agenda-dialog" aria-labelledby="agenda-dialog-title"></dialog>`;
   const content = page.querySelector('#agenda-content');
 
+  const dayPicker = page.querySelector('#agenda-days');
+  dayPicker.addEventListener('click', event => {
+    const button = event.target.closest('[data-agenda-day]');
+    if (!button) return;
+    selectedDay = button.dataset.agendaDay;
+    for (const day of dayPicker.querySelectorAll('button')) day.setAttribute('aria-pressed', String(day === button));
+    renderVisits();
+  });
   const filter = page.querySelector('#agenda-person');
+  const status = page.querySelector('#agenda-status');
+  const service = page.querySelector('#agenda-service');
   const notice = page.querySelector('#sync-notice');
   async function refresh() {
     const sequence = ++request;
@@ -635,23 +767,50 @@ async function agendaPage() {
     notice.textContent = error.message;
     notice.hidden = false;
   }
-  filter.addEventListener('change', render);
+  for (const field of [filter,status,service]) field.addEventListener('change', () => renderVisits());
+  page.querySelector('#agenda-reset').onclick = () => {
+    for (const field of [filter,status,service]) field.value = '';
+    render();
+  };
 
-  function render() {
-    const days = Array.from({length:7}, (_, index) => offsetDay(week, index));
+  function renderVisits(days = Array.from({length:7}, (_, index) => offsetDay(week, index))) {
     const lastDay = days.at(-1);
     const first = localDateKey(week);
     const last = localDateKey(lastDay);
-    const rows = visits.filter(visit => visit.due_date >= first && visit.due_date <= last && (!filter.value || visit.owner_id === Number(filter.value)))
+    const rows = visits.filter(visit => visit.due_date >= first && visit.due_date <= last &&
+      (mode !== 'day' || selectedDay === visit.due_date) && (!filter.value || visit.owner_id === Number(filter.value)) &&
+      (!status.value || (visit.status === 'Completada' ? 'done' : 'pending') === status.value) &&
+      (!service.value || visit.service === service.value))
       .sort((a,b) => a.due_date.localeCompare(b.due_date) || (a.start_time || '99').localeCompare(b.start_time || '99'));
     page.querySelector('#agenda-period').textContent = agendaDate.format(week) + ' – ' + agendaDate.format(lastDay);
-    const technicians = choices.users.filter(person => !filter.value || person.id === Number(filter.value));
-    content.innerHTML = mode === 'grid' ? agendaGrid(days, technicians, rows) : agendaList(rows);
+    const count = page.querySelector('#agenda-count');
+    const label = resultText(rows.length, 'visita', 'visitas');
+    if (count.textContent !== label) count.textContent = label;
+    const technicians = roster.filter(person => !filter.value || person.id === Number(filter.value));
+    content.innerHTML = !roster.length
+      ? '<p class="empty-state">Todavía no hay técnicos. <a href="/ajustes">Agregar desde Ajustes</a>.</p>'
+      : mode === 'grid' ? agendaGrid(days, technicians, rows) : agendaList(rows);
+  }
+
+  function render() {
+    const days = Array.from({length:7}, (_, index) => offsetDay(week, index));
+    dayPicker.hidden = mode !== 'day';
+    if (!dayPicker.hidden) {
+      dayPicker.innerHTML = days.map(day => {
+        const date = localDateKey(day);
+        return `<button type="button" data-agenda-day="${date}" aria-pressed="${date === selectedDay}">
+          ${h(agendaDay.format(day))} ${day.getDate()}</button>`;
+      }).join('');
+    }
+    renderVisits(days);
   }
 
   page.querySelectorAll('[data-week]').forEach(button => button.onclick = () => {
     const step = Number(button.dataset.week);
-    week = step ? offsetDay(week, step * 7) : monday(new Date());
+    const day = step ? offsetDay(new Date(selectedDay + 'T12:00:00'), step * 7) : new Date();
+    week = monday(day);
+    selectedDay = localDateKey(day);
+    render();
     refresh().catch(report);
   });
   page.querySelectorAll('[data-view]').forEach(button => button.onclick = () => {
@@ -659,42 +818,380 @@ async function agendaPage() {
     page.querySelectorAll('[data-view]').forEach(tab => tab.setAttribute('aria-pressed', String(tab === button)));
     render();
   });
-  content.addEventListener('click', event => {
-    const button = event.target.closest('[data-technician]');
-    if (!button) return;
+  function openSchedule(personId, date) {
     const dialog = page.querySelector('#agenda-dialog');
-    const person = choices.users.find(user => user.id === Number(button.dataset.technician));
-    const date = button.dataset.date;
     const available = cases.filter(row => !row.closed_at);
-    dialog.innerHTML = `<h2 id="agenda-dialog-title">Agendar visita</h2><p>${h(person.name)} · ${plannedDate(date)}</p>
-      <form class="fields two">
+    dialog.innerHTML = `<h2 id="agenda-dialog-title">Agendar visita</h2>
+      ${available.length ? `<form class="fields two">
         <label class="wide">Caso vinculado<select name="case_id" required><option value="">Seleccionar caso</option>
           ${selectOptions(available, null, row => row.subject + ' · ' + row.client)}</select></label>
+        <label>Técnico<select name="owner_id" required><option value="">Seleccionar técnico</option>${userOptions(roster, personId)}</select></label>
+        <label>Fecha<input type="date" name="due_date" required value="${h(date)}"></label>
         ${visitFields()}
         <label class="wide">Indicaciones para el técnico<textarea name="note" rows="2" maxlength="3000"></textarea></label>
         <div class="wide buttons"><p class="error" role="alert"></p><button type="submit" class="primary">Guardar visita</button>
           <button type="button" data-cancel>Cancelar</button></div>
-      </form>`;
+      </form>` : '<p>Creá un caso para poder vincular la visita.</p><div class="buttons"><a href="/nuevo" class="button primary">+ Nuevo caso</a><button type="button" data-cancel>Volver</button></div>'}`;
     dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
-    bindForm(dialog.querySelector('form'), async data => {
+    const form = dialog.querySelector('form');
+    if (form) bindForm(form, async data => {
       await api('cases/' + data.case_id + '/actions', 'POST', {
-        ...data, owner_id:person.id, due_date:date, kind:'Agendar visita', status:'Pendiente',
+        ...data, kind:'Agendar visita', status:'Pendiente',
       });
       dialog.close();
+      selectedDay = data.due_date;
+      week = monday(new Date(selectedDay + 'T12:00:00'));
+      if (filter.value && filter.value !== data.owner_id) filter.value = '';
+      if (status.value === 'done') status.value = '';
+      if (service.value && service.value !== data.service) service.value = '';
+      snapshot = undefined;
+      const feedback = page.querySelector('#agenda-feedback');
+      feedback.textContent = 'Visita agendada para el ' + plannedDate(data.due_date) + '.';
+      feedback.hidden = false;
       await refresh().catch(report);
     });
     dialog.showModal();
+  }
+
+  const schedule = page.querySelector('#agenda-new');
+  if (schedule) schedule.onclick = () => {
+    const today = new Date();
+    const date = localDateKey(monday(today)) === localDateKey(week) ? today : week;
+    openSchedule(filter.value, mode === 'day' ? selectedDay : localDateKey(date));
+  };
+  content.addEventListener('click', event => {
+    const button = event.target.closest('[data-technician]');
+    if (button) openSchedule(button.dataset.technician, button.dataset.date);
   });
   await refresh();
   poll(refresh, notice);
 }
 
+const profileRoles = {office: 'Oficina', technician: 'Técnico'};
+const techniciansOnly = users => users.filter(user => user.role === 'technician');
+
+const profileScreens = {
+  '/': 'Casos', '/mis-pendientes': 'Mis pendientes', '/cotizaciones': 'Solicitudes de cotización',
+  '/pedidos': 'Pedidos de servicio', '/agenda': 'Agenda', '/facturacion': 'Solicitudes de facturación',
+  '/pantalla-oficina': 'Pantalla de oficina', '/abonados': 'Abonados', '/terceros': 'Terceros',
+  '/equipos-internos': 'Equipos propios', '/mis-visitas': 'Mis visitas',
+};
+const defaultViews = role => role === 'technician'
+  ? ['/mis-visitas', '/mis-pendientes'] : Object.keys(profileScreens);
+const visibleViews = profile => profile.is_admin ? Object.keys(profileScreens) : profile.views ?? defaultViews(profile.role);
+const linkPath = link => link.getAttribute('href').replace(/^#/, '');
+const openProfileHome = destination => location.replace(destination);
+
+function applyProfileMenu() {
+  const views = visibleViews(activePerson);
+  for (const link of nav.querySelectorAll('a')) {
+    const route = linkPath(link);
+    link.hidden = route === '/ajustes' ? !activePerson.is_admin && !isDemo : !views.includes(route);
+  }
+  for (const group of nav.querySelectorAll('.nav-group')) {
+    let link = group.nextElementSibling;
+    group.hidden = true;
+    while (link?.matches('a')) {
+      if (!link.hidden) group.hidden = false;
+      link = link.nextElementSibling;
+    }
+  }
+  for (const link of page.querySelectorAll('.work-links a')) link.hidden = !views.includes(linkPath(link));
+}
+
+function profileChoices(profile) {
+  const views = visibleViews(profile);
+  return Object.entries(profileScreens).map(([route,label]) =>
+    `<label><input type="checkbox" value="${route}" ${views.includes(route) ? 'checked' : ''}>${label}</label>`).join('');
+}
+
+function profileFields(profile = {role:'office'}) {
+  return `<label>Nombre<input name="name" required maxlength="120" value="${h(profile.name)}"></label>
+    ${isDemo ? '' : `<label>Usuario<input name="username" maxlength="40" autocomplete="off" required value="${h(profile.username)}"></label>
+      <label class="checkbox-label"><input type="checkbox" name="enabled" ${profile.enabled || !profile.username ? 'checked' : ''}>Cuenta habilitada</label>
+      <label class="checkbox-label"><input type="checkbox" name="reset" ${!profile.username ? 'checked' : ''}>Generar contraseña temporal</label>`}
+    <label>Perfil<select name="role">${Object.entries(profileRoles).map(([key, label]) =>
+      `<option value="${key}" ${profile.role === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+    <fieldset class="profile-screens"><legend>Pantallas visibles</legend>
+      <div data-screen-options>${profileChoices(profile)}</div>
+      <button type="button" data-default-screens>Usar pantallas del tipo de perfil</button></fieldset>`;
+}
+
+function showTemporaryPassword(account) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'profile-dialog';
+  dialog.innerHTML = '<h2>Contraseña temporal</h2><p>Entregala a la persona por el canal interno acordado. Va a tener que cambiarla al ingresar.</p><p><code></code></p><button type="button">Cerrar</button>';
+  dialog.setAttribute('aria-label', 'Contraseña temporal');
+  dialog.querySelector('code').textContent = account.temporary;
+  dialog.querySelector('button').onclick = () => dialog.close();
+  dialog.addEventListener('close', () => dialog.remove(), {once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+async function settingsPage() {
+  page.innerHTML = heading('Ajustes', 'Administrá los perfiles del equipo.', '<button id="new-profile" class="primary" type="button">+ Nuevo perfil</button>') +
+    `<section class="panel"><h2>Perfiles</h2><p class="muted">Elegí qué pantallas aparecen en el menú de cada persona. Solo los técnicos pueden recibir visitas.</p>
+      <ul id="settings-profiles" class="record-list"></ul></section>
+      <p id="settings-feedback" class="notice" role="status" hidden></p>
+      <dialog id="profile-dialog" class="profile-dialog" aria-labelledby="profile-title"></dialog>`;
+  const dialog = page.querySelector('#profile-dialog');
+  const list = page.querySelector('#settings-profiles');
+  const feedback = page.querySelector('#settings-feedback');
+  let profiles = await api('profiles');
+
+  function render() {
+    list.innerHTML = profiles.map(profile => `<li><div><strong>${h(profile.name)}</strong>
+      <span class="muted">${profile.is_admin ? 'Administrador de Sistemas' : h(profileRoles[profile.role])} · ${resultText(visibleViews(profile).length, 'pantalla', 'pantallas')}
+      ${isDemo ? '' : ' · ' + (profile.username ? h(profile.username) + (profile.enabled ? '' : ' (desactivado)') : 'Sin cuenta')}</span></div>
+      ${profile.is_admin && !isDemo ? '' : `<button type="button" data-profile="${profile.id}" aria-label="Editar perfil de ${h(profile.name)}">Editar</button>`}</li>`).join('');
+  }
+
+  function edit(profile) {
+    dialog.innerHTML = `<h2 id="profile-title">${profile ? 'Editar perfil' : 'Nuevo perfil'}</h2>
+      <form class="fields">${profileFields(profile)}
+        <p class="error" role="alert"></p><div class="buttons">
+        <button class="primary" type="submit">Guardar perfil</button><button type="button" data-cancel>Cancelar</button></div>
+      </form>`;
+    dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
+    const form = dialog.querySelector('form');
+    const options = form.querySelector('[data-screen-options]');
+    const reset = () => { options.innerHTML = profileChoices({role:form.elements.role.value}); };
+    form.querySelector('[data-default-screens]').onclick = reset;
+    form.elements.role.addEventListener('change', reset);
+    bindForm(form, async data => {
+      const views = [...options.querySelectorAll('input:checked')].map(input => input.value);
+      if (!views.length) throw new Error('Elegí al menos una pantalla.');
+      const saved = await api(profile ? 'profiles/' + profile.id : 'profiles', profile ? 'PUT' : 'POST', {...data, views,
+        ...(isDemo ? {} : {enabled:form.elements.enabled.checked, reset:form.elements.reset.checked})});
+      if (saved.id === activePerson.id) {
+        activePerson = saved;
+        applyProfileMenu();
+        document.querySelector('#identity').textContent = saved.name;
+      }
+      const {temporary, ...savedProfile} = saved;
+      profiles = [...profiles.filter(item => item.id !== saved.id), savedProfile]
+        .sort((first, second) => first.name.localeCompare(second.name, 'es-AR'));
+      render();
+      dialog.close();
+      if (temporary) showTemporaryPassword(saved);
+      feedback.textContent = 'Perfil guardado.';
+      feedback.hidden = false;
+      (list.querySelector(`[data-profile="${saved.id}"]`) ?? page.querySelector('#new-profile')).focus();
+    });
+    dialog.showModal();
+  }
+
+  page.querySelector('#new-profile').onclick = () => edit();
+  list.addEventListener('click', event => {
+    const button = event.target.closest('[data-profile]');
+    if (button) edit(profiles.find(profile => profile.id === Number(button.dataset.profile)));
+  });
+  render();
+}
+
+const internalCategories = ['Flota de alquiler', 'Stock para venta'];
+
+function openRecordDialog(title, fields, saveText, save) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'profile-dialog';
+  dialog.setAttribute('aria-labelledby', 'record-dialog-title');
+  dialog.innerHTML = `<h2 id="record-dialog-title">${title}</h2><form class="fields">${fields}
+    <p class="error" role="alert"></p><div class="buttons">
+    <button type="submit" class="primary">${saveText}</button><button type="button" data-cancel>Cancelar</button></div></form>`;
+  document.body.append(dialog);
+  dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
+  dialog.addEventListener('close', () => dialog.remove(), {once:true});
+  bindForm(dialog.querySelector('form'), async data => {
+    await save(data);
+    dialog.close();
+  });
+  dialog.showModal();
+}
+
+function openClientDialog(kind, afterSave) {
+  openRecordDialog('Nuevo cliente', `
+    <label>Tipo de cliente<select name="kind">${['Abonado','Tercero'].map(type =>
+      `<option ${type === kind ? 'selected' : ''}>${type}</option>`).join('')}</select></label>
+    <label>Razón social o nombre<input name="name" required maxlength="160" autocomplete="organization"></label>
+  `, 'Guardar cliente', async data => afterSave(await api('clients', 'POST', data)));
+}
+
+async function internalEquipmentPage() {
+  const params = new URLSearchParams(location.search);
+  const category = internalCategories.find(item => item === params.get('categoria')) ?? internalCategories[0];
+  page.innerHTML = heading('Equipos propios', 'Flota de alquiler y equipos en stock.', '<button class="primary" type="button" id="new-unit">+ Nuevo equipo</button>') +
+    `<section class="panel"><div class="equipment-switch" role="group" aria-label="Categoría">
+      ${internalCategories.map(item => `<button type="button" data-category="${h(item)}" aria-pressed="${item === category}">${h(item)}</button>`).join('')}
+      </div><div class="toolbar"><label>Buscar equipo<input type="search" id="unit-query" placeholder="Nombre, código o ubicación"></label></div>
+      <div id="unit-list" class="table-area"></div></section>`;
+  const list = page.querySelector('#unit-list');
+  const search = page.querySelector('#unit-query');
+  let selected = category;
+  let units = await api('internal-equipment');
+  function render() {
+    const rows = units.filter(unit => unit.category === selected && filterMatches(search.value, unit.name, unit.reference, unit.location));
+    list.innerHTML = rows.length ? `<table class="work-table"><thead><tr><th>Equipo</th><th>Ubicación</th><th>Acción</th></tr></thead>
+      <tbody>${rows.map(unit => `<tr><td><strong>${h(unit.name)}</strong><small class="row-meta">${h(unit.reference)}</small></td>
+      <td data-label="Ubicación">${h(unit.location || 'Sin registrar')}</td><td><a class="button row-button" href="/nuevo?equipo-propio=${unit.id}">Abrir trabajo</a></td></tr>`).join('')}</tbody></table>`
+      : `<p class="empty-state">${search.value ? 'No se encontraron equipos.' : 'Todavía no hay equipos en esta categoría.'}</p>`;
+  }
+  const buttons = page.querySelectorAll('[data-category]');
+  function choose(category) {
+    selected = category;
+    for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.category === category));
+    render();
+  }
+  for (const button of buttons) button.onclick = () => choose(button.dataset.category);
+  search.addEventListener('input', render);
+  page.querySelector('#new-unit').onclick = () => {
+    openRecordDialog('Nuevo equipo propio', `
+      <label>Categoría<select name="category">${internalCategories.map(item =>
+        `<option ${item === selected ? 'selected' : ''}>${h(item)}</option>`).join('')}</select></label>
+      <label>Nombre del equipo<input name="name" required maxlength="160"></label>
+      <label>Código interno o número de serie<input name="reference" required maxlength="120"></label>
+      <label>Ubicación (opcional)<input name="location" maxlength="180" placeholder="Por ejemplo, Galpón"></label>
+    `, 'Guardar equipo', async data => {
+      const unit = await api('internal-equipment', 'POST', data);
+      units = await api('internal-equipment');
+      search.value = '';
+      choose(unit.category);
+    });
+  };
+  render();
+}
+
+const officeTimezone = 'America/Argentina/Buenos_Aires';
+const officeClock = new Intl.DateTimeFormat('es-AR', {timeZone:officeTimezone, hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
+const officeDay = new Intl.DateTimeFormat('es-AR', {weekday:'long', day:'numeric', month:'long'});
+const tvQueueKinds = [
+  ['Solicitar cotización','Cotizaciones'],
+  ['Pedir servicio','Pedidos de servicio'],
+  ['Solicitar facturación','Facturación'],
+];
+
+function officeDayKey(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone:officeTimezone, year:'numeric', month:'2-digit', day:'2-digit',
+  }).formatToParts(now);
+  const part = type => parts.find(item => item.type === type).value;
+  return part('year') + '-' + part('month') + '-' + part('day');
+}
+
+function officeOverview(today, tomorrow, until, visits, queues, contracts) {
+  const ordered = [...visits].sort((a,b) => (a.start_time || '99').localeCompare(b.start_time || '99'));
+  const days = [today,tomorrow].map(date => ordered.filter(visit => visit.due_date === date));
+  const tasks = queues.flat().filter(task => task.due_date && task.due_date <= until)
+    .map(task => ({...task, label:task.kind}));
+  const upcomingContracts = contracts.filter(contract => contract.due_date >= today && contract.due_date <= until)
+    .map(contract => ({...contract, label:'Vencimiento de contrato'}));
+  const deadlines = [...tasks,...upcomingContracts].sort((a,b) => a.due_date.localeCompare(b.due_date));
+  return {days, deadlines, late:tasks.filter(task => task.due_date < today).length,
+    completed:days[0].filter(visit => visit.status === 'Completada').length};
+}
+
+async function officeScreen() {
+  document.body.classList.add('office-screen');
+  page.innerHTML = `<header class="tv-heading"><div><p>Aercom Servicios</p><h1>Pantalla de oficina</h1></div>
+    <div class="tv-clock"><time id="tv-clock"></time><div id="tv-date"></div></div>
+    <div class="tv-controls"><button type="button" id="tv-fullscreen">Pantalla completa</button><a href="/" class="button">Volver</a></div>
+    </header><p id="tv-notice" class="notice" role="status" hidden></p><div id="tv-content"></div>
+    <footer id="tv-updated" class="tv-updated">Cargando información…</footer>`;
+  const clock = page.querySelector('#tv-clock');
+  const date = page.querySelector('#tv-date');
+  const content = page.querySelector('#tv-content');
+  const notice = page.querySelector('#tv-notice');
+  const fullscreen = page.querySelector('#tv-fullscreen');
+  let data;
+  let slide = 0;
+  let loading = false;
+  const size = 4;
+  const tick = () => {
+    const now = new Date();
+    clock.textContent = officeClock.format(now);
+    date.textContent = officeDay.format(new Date(officeDayKey(now) + 'T12:00:00'));
+  };
+
+  function render() {
+    if (!data) return;
+    const {today, overview, queues} = data;
+    const {days, deadlines, late, completed} = overview;
+    const stats = [[completed + ' / ' + days[0].length,'Visitas realizadas hoy'],
+      ...tvQueueKinds.map(([,label],index) => [queues[index].length,label + ' pendientes']),
+      [late,'Tareas vencidas']];
+    function section(title, rows, draw, empty) {
+      const pages = Math.max(1, Math.ceil(rows.length / size));
+      const index = slide % pages;
+      return `<section class="tv-panel"><header><h2>${title}</h2><span>${rows.length}${pages > 1 ? ' · ' + (index + 1) + '/' + pages : ''}</span></header>
+        ${rows.length ? '<ul>' + rows.slice(index * size, (index + 1) * size).map(draw).join('') + '</ul>' : `<p>${empty}</p>`}</section>`;
+    }
+    const visitRow = visit => `<li><time>${h(visitRange(visit))}</time><div><strong>${h(visit.internal_equipment_id ? visit.equipment : visit.client)}</strong>
+      <small>${h(visit.owner)} · ${h(visit.service || 'Visita')}${visit.status === 'Completada' ? ' · ✓ Realizada' : ''}</small></div>${originBadge(visit.origin)}</li>`;
+    const deadlineRow = task => `<li><time class="${task.due_date < today ? 'tv-late' : ''}">${plannedDate(task.due_date).slice(0,5)}</time>
+      <div><strong>${h(task.client)}</strong><small>${h(task.label)}${task.due_date < today ? ' · Vencida' : ''}</small></div></li>`;
+    content.innerHTML = `<div class="tv-stats">${stats.map(([value,label]) => `<div><strong>${value}</strong><span>${label}</span></div>`).join('')}</div>
+      <div class="tv-columns">${section('Agenda de hoy', days[0], visitRow, 'Hoy no hay visitas programadas.')}
+        ${section('Agenda de mañana', days[1], visitRow, 'Mañana no hay visitas programadas.')}
+        ${section('Vencimientos', deadlines, deadlineRow, 'Sin tareas vencidas ni vencimientos próximos.')}</div>`;
+  }
+
+  async function refresh() {
+    if (loading) return;
+    loading = true;
+    const today = officeDayKey();
+    const base = new Date(today + 'T12:00:00');
+    const tomorrow = localDateKey(offsetDay(base, 1));
+    const until = localDateKey(offsetDay(base, 7));
+    try {
+      const {visits, contracts, queues} = await api('office-summary?date=' + today);
+      const overview = officeOverview(today, tomorrow, until, visits, queues, contracts);
+      data = {today, overview, queues};
+      notice.hidden = true;
+      render();
+      page.querySelector('#tv-updated').textContent = 'Actualizado a las ' + officeClock.format(new Date()) + ' · Vencimientos de los próximos 7 días y tareas atrasadas';
+    } catch {
+      notice.textContent = 'No se pudo actualizar la pantalla. Se volverá a intentar en breve.';
+      notice.hidden = false;
+    } finally { loading = false; }
+  }
+
+  fullscreen.onclick = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      notice.textContent = 'Usá F11 para activar la pantalla completa en Chrome.';
+      notice.hidden = false;
+    }
+  };
+  document.addEventListener('fullscreenchange', () => {
+    fullscreen.textContent = document.fullscreenElement ? 'Salir de pantalla completa' : 'Pantalla completa';
+  });
+  tick();
+  setInterval(tick, 1000);
+  setInterval(() => { slide++; render(); }, 12000);
+  setInterval(refresh, 30000);
+  await refresh();
+}
+
 async function start() {
   try { activePerson = await api('me'); }
   catch (error) {
-    if (error.status === 401) return choosePerson();
+    if (error.status === 401) return isDemo ? choosePerson() : signInPage();
     throw error;
   }
+  if (!isDemo && (activePerson.must_change || path === '/mi-cuenta')) return passwordPage();
+  const views = visibleViews(activePerson);
+  if (!isDemo && path === '/ajustes' && !activePerson.is_admin) return openProfileHome(views[0]);
+  if (!isDemo && Object.hasOwn(profileScreens, path) && path !== '/' && !views.includes(path)) return openProfileHome(views[0]);
+  if (!isDemo && path === '/puestos' && !['/cotizaciones','/pedidos','/agenda','/facturacion'].some(view => views.includes(view))) return openProfileHome(views[0]);
+  if (!isDemo && path === '/nuevo' && (!views.includes('/') || activePerson.role === 'technician')) return openProfileHome(views[0]);
+  if (path === '/' && !views.includes('/')) {
+    const home = activePerson.role === 'technician' && views.includes('/mis-visitas') ? '/mis-visitas' : views[0];
+    return openProfileHome(home);
+  }
+  if (path === '/pantalla-oficina') return officeScreen();
+  applyProfileMenu();
   nav.hidden = account.hidden = false;
   const menu = document.querySelector('.menu-toggle');
   menu.hidden = false;
@@ -702,17 +1199,26 @@ async function start() {
     menu.setAttribute('aria-expanded', String(nav.toggleAttribute('data-expanded')));
   });
   document.querySelector('#identity').textContent = activePerson.name;
-  nav.querySelector(`a[href="${path}"]`)?.setAttribute('aria-current', 'page');
+  nav.querySelector(`a[href="${id || path === '/nuevo' ? '/' : path}"]`)?.setAttribute('aria-current', 'page');
   const change = document.querySelector('#change-person');
+  if (!isDemo) {
+    change.textContent = 'Cerrar sesión';
+    document.querySelector('#password-link').hidden = false;
+  }
   change.onclick = async () => {
     change.disabled = true;
-    try { await choosePerson({ changing: true }); }
+    try {
+      if (isDemo) await choosePerson({ changing: true });
+      else await logout();
+    }
     catch (error) { document.querySelector('#identity-error').textContent = error.message; }
     finally { change.disabled = false; }
   };
   if (path === '/nuevo') await newPage();
   else if (id) await detailPage();
   else if (path === '/mis-pendientes') await pendingPage();
+  else if (path === '/equipos-internos') await internalEquipmentPage();
+  else if (path === '/ajustes') await settingsPage();
   else if (path === '/agenda') await agendaPage();
   else if (queueViews[path]) await pendingPage('team', queueViews[path]);
   else if (path === '/puestos') await pendingPage('team');
@@ -720,6 +1226,7 @@ async function start() {
   else if (path === '/abonados' || path === '/terceros') await clientsPage(path === '/abonados' ? 'Abonado' : 'Tercero');
   else if (/^\/clientes\/\d+$/.test(path)) await clientPage(path.split('/').at(-1));
   else await casesPage();
+  applyProfileMenu();
 }
 
 start().catch(error => {
