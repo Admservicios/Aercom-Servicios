@@ -32,6 +32,12 @@ export function initializeCases(db) {
   `);
   db.exec('BEGIN IMMEDIATE');
   try {
+    const actionColumns = db.prepare("PRAGMA table_info('actions')").all();
+    for (const column of ['completed_at', 'completed_by', 'observation']) {
+      if (!actionColumns.some(item => item.name === column)) {
+        db.exec(`ALTER TABLE actions ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
+      }
+    }
     if (!db.prepare("PRAGMA table_info('history')").all().some(column => column.name === 'author_name')) {
       db.exec(`
         ALTER TABLE history ADD COLUMN author_name TEXT NOT NULL DEFAULT '';
@@ -92,7 +98,7 @@ const caseQuery = `
 
 export function listCases(db) {
   return readSnapshot(db, () => {
-    const actions = db.prepare("SELECT actions.*, users.name AS owner FROM actions JOIN users ON users.id = actions.owner_id WHERE status != 'Completada' ORDER BY actions.id").all();
+    const actions = db.prepare("SELECT actions.*, users.name AS owner FROM actions JOIN users ON users.id = actions.owner_id ORDER BY actions.id").all();
     const byCase = Map.groupBy(actions, action => action.case_id);
     return db.prepare(caseQuery + ' ORDER BY cases.id DESC').all().map(row => ({
       ...row, next: nextAction(row, byCase.get(row.id) ?? []),
@@ -165,7 +171,8 @@ export function createCase(db, data, author) {
   });
 }
 
-export const actionKinds = ['Análisis', 'Cotización', 'Aprobación', 'Pedido', 'Visita', 'Resultado', 'Factura', 'Cierre'];
+export const quickActions = ['Solicitar cotización', 'Pedir servicio', 'Agendar visita', 'Solicitar facturación'];
+const legacyActions = ['Análisis', 'Cotización', 'Aprobación', 'Pedido', 'Visita', 'Resultado', 'Factura', 'Cierre'];
 export const actionStatuses = ['Pendiente', 'En curso', 'Completada'];
 
 function readSnapshot(db, operation) {
@@ -228,24 +235,17 @@ export function updateCase(db, id, data, author) {
 }
 
 function actionFields(db, data, kind) {
-  if (!actionKinds.includes(kind) || !actionStatuses.includes(data.status)) {
+  if (![...quickActions, ...legacyActions].includes(kind) || !actionStatuses.includes(data.status)) {
     throw new HttpError(400, 'Seleccioná un tipo y un estado válidos.');
   }
   const due = field(data.due_date, 'fecha prevista', 10);
+  if (kind === 'Agendar visita' && !due) throw new HttpError(400, 'Elegí la fecha de la visita.');
   if (due && (!/^\d{4}-\d{2}-\d{2}$/.test(due) ||
       !Number.isFinite(Date.parse(due)) || new Date(due).toISOString().slice(0, 10) !== due)) {
     throw new HttpError(400, 'Ingresá una fecha válida.');
   }
   return [linkedId(db, 'users', data.owner_id, 'un responsable'), data.status, due,
-    field(data.note, kind === 'Factura' ? 'referencia de factura' : 'detalle', 3000,
-      kind === 'Factura' && data.status === 'Completada')];
-}
-
-function finishCase(db, caseId, kind, status, timestamp) {
-  if (kind !== 'Cierre' || status !== 'Completada') return;
-  const pending = db.prepare("SELECT id FROM actions WHERE case_id = ? AND status != 'Completada' LIMIT 1").get(caseId);
-  if (pending) throw new HttpError(409, 'Completá las demás acciones pendientes antes de cerrar el caso.');
-  db.prepare('UPDATE cases SET closed_at = ?, version = version + 1 WHERE id = ?').run(timestamp, caseId);
+    field(data.note, 'detalle', 3000, quickActions.includes(kind) && kind !== 'Agendar visita')];
 }
 
 export function saveAction(db, caseId, data, author, actionId) {
@@ -254,26 +254,38 @@ export function saveAction(db, caseId, data, author, actionId) {
     const previous = actionId && actionsFor(db, caseId).find(action => action.id === actionId);
     if (actionId && !previous) throw new HttpError(404, 'Acción no encontrada.');
     if (previous) checkVersion(previous, data);
+    if (previous && data.complete === true) {
+      data = { ...previous, status: 'Completada', observation: data.observation };
+    }
     const kind = previous ? previous.kind : data.kind;
+    if (!previous && kind === 'Cierre') throw new HttpError(400, 'El cierre administrativo quedó fuera del seguimiento.');
+    const completing = data.status === 'Completada' && previous?.status !== 'Completada';
+    if (completing && kind === 'Agendar visita' &&
+        (Number(data.owner_id) !== author || (previous && previous.owner_id !== author))) {
+      throw new HttpError(403, 'La visita la marca como realizada el técnico asignado.');
+    }
+    const observation = data.observation === undefined ? previous?.observation ?? '' : field(data.observation, 'observación', 3000);
     const values = actionFields(db, data, kind);
-    if (previous && values.every((value, index) => value === previous[['owner_id', 'status', 'due_date', 'note'][index]])) return previous;
+    if (previous && previous.observation === observation && values.every((value, index) => value === previous[['owner_id', 'status', 'due_date', 'note'][index]])) return previous;
     const timestamp = new Date().toISOString();
     const since = previous && previous.owner_id === values[0] && previous.status !== 'Completada'
       ? previous.pending_since : timestamp;
+    const completedAt = completing ? timestamp : data.status === 'Completada' ? previous?.completed_at ?? '' : '';
+    const completedBy = completing ? db.prepare('SELECT name FROM users WHERE id = ?').get(author).name
+      : data.status === 'Completada' ? previous?.completed_by ?? '' : '';
+    const completion = [completedAt, completedBy, data.status === 'Completada' ? observation : ''];
     const row = previous
-      ? db.prepare('UPDATE actions SET owner_id = ?, status = ?, due_date = ?, note = ?, pending_since = ?, version = version + 1 WHERE id = ? RETURNING *')
-        .get(...values, since, actionId)
-      : db.prepare('INSERT INTO actions (case_id, kind, owner_id, status, due_date, note, pending_since) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *')
-        .get(caseId, kind, ...values, since);
-    finishCase(db, caseId, kind, row.status, timestamp);
+      ? db.prepare('UPDATE actions SET owner_id = ?, status = ?, due_date = ?, note = ?, pending_since = ?, completed_at = ?, completed_by = ?, observation = ?, version = version + 1 WHERE id = ? RETURNING *')
+        .get(...values, since, ...completion, actionId)
+      : db.prepare('INSERT INTO actions (case_id, kind, owner_id, status, due_date, note, pending_since, completed_at, completed_by, observation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *')
+        .get(caseId, kind, ...values, since, ...completion);
     const owner = db.prepare('SELECT name FROM users WHERE id = ?').get(row.owner_id).name;
     const description = previous
       ? 'Acción actualizada · ' + kind + ' · ' + changedFields(previous, { ...row, owner }, {
-        status: 'Estado', owner: 'Responsable', due_date: 'Fecha prevista', note: 'Detalle',
+        status: 'Estado', owner: 'Responsable', due_date: 'Fecha prevista', note: 'Detalle', observation: 'Observación',
       })
       : ['Acción registrada', kind, row.status, owner, row.due_date, row.note].filter(Boolean).join(' · ');
-    record(db, caseId, author, timestamp,
-      kind === 'Cierre' && row.status === 'Completada' ? 'Caso cerrado · ' + description : description);
+    record(db, caseId, author, timestamp, description);
     return row;
   });
 }
@@ -281,7 +293,7 @@ export function saveAction(db, caseId, data, author, actionId) {
 export function nextAction(row, actions) {
   return actions.find(action => action.status === 'En curso') ??
     actions.find(action => action.status === 'Pendiente') ??
-    (row.closed_at ? null : { kind: '', owner: row.owner, pending_since: row.assigned_at });
+    (row.closed_at || actions.length ? null : { kind: '', owner: row.owner, pending_since: row.assigned_at });
 }
 
 export function myPending(db, personId) {
@@ -299,4 +311,18 @@ export function myPending(db, personId) {
     WHERE cases.closed_at IS NULL AND actions.owner_id = ? AND actions.status != 'Completada'
     ORDER BY pending_since, case_id, action_id
   `).all(personId, personId);
+}
+
+export function actionQueue(db, kind, personId = null) {
+  if (!quickActions.includes(kind)) throw new HttpError(400, 'Seleccioná un puesto válido.');
+  return db.prepare(`
+    SELECT cases.id AS case_id, cases.subject, clients.name AS client, cases.equipment,
+           actions.id AS action_id, actions.kind, actions.status, actions.due_date,
+           actions.pending_since, actions.note, users.name AS owner
+    FROM actions JOIN cases ON cases.id = actions.case_id
+    JOIN clients ON clients.id = cases.client_id JOIN users ON users.id = actions.owner_id
+    WHERE cases.closed_at IS NULL AND actions.kind = ? AND actions.status != 'Completada'
+      AND (? IS NULL OR actions.owner_id = ?)
+    ORDER BY NULLIF(actions.due_date, '') IS NULL, actions.due_date, actions.pending_since, actions.id
+  `).all(kind, personId, personId);
 }

@@ -213,22 +213,52 @@ function summary(row) {
 const caseStatus = row => `<span class="badge ${row.closed_at ? '' : 'open'}">${row.closed_at ? 'Cerrado' : 'Abierto'}</span>`;
 const plannedDate = date => date ? date.split('-').reverse().join('/') : '';
 
-function actionInputs(choices, action) {
-  return `${action ? '' : `<label>Tipo<select name="kind">${choices.actionKinds.map(kind => `<option>${kind}</option>`).join('')}</select></label>`}
-    <label>Responsable<select name="owner_id" required><option value="">Seleccionar responsable</option>${userOptions(choices.users, action?.owner_id)}</select></label>
-    <label>Estado<select name="status">${choices.actionStatuses.map(status => `<option ${status === action?.status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>
-    <label>Fecha prevista (opcional)<input type="date" name="due_date" value="${h(action?.due_date)}"></label>
-    <label class="wide">Detalle o referencia de factura<textarea name="note" rows="3" maxlength="3000">${h(action?.note)}</textarea></label>`;
+const quickActionDetails = {
+  'Solicitar cotización': { owner: 'Responsable', note: 'Qué hay que cotizar', description: 'Asigná qué hay que cotizar.' },
+  'Pedir servicio': { owner: 'Responsable de Coordinación', note: 'Qué servicio hay que hacer', description: 'Pasá el trabajo a Coordinación.' },
+  'Agendar visita': { owner: 'Técnico', note: 'Indicaciones para el técnico (opcional)', description: 'Elegí fecha y técnico.' },
+  'Solicitar facturación': { owner: 'Responsable de Administración', note: 'Qué hay que facturar', description: 'Enviá el pedido a Administración.' },
+};
+
+function actionInputs(choices, action, kind = action?.kind) {
+  const quick = quickActionDetails[kind];
+  const visit = kind === 'Agendar visita';
+  const states = choices.actionStatuses.filter(status => !quick || status !== 'Completada');
+  return `<label>${quick?.owner ?? 'Responsable'}<select name="owner_id" required><option value="">Seleccionar</option>${userOptions(choices.users, action?.owner_id)}</select></label>
+    <label>${visit ? 'Fecha de visita' : 'Fecha prevista (opcional)'}<input type="date" name="due_date" ${visit ? 'required' : ''} value="${h(action?.due_date)}"></label>
+    <label class="wide">${quick?.note ?? 'Detalle'}<textarea name="note" rows="3" maxlength="3000" ${quick && !visit ? 'required' : ''}>${h(action?.note)}</textarea></label>
+    ${action ? `<label>Estado<select name="status">${states.map(status => `<option ${status === action.status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>` : ''}`;
 }
 
 function actionCard(action, choices, closed) {
-  return `<article class="action${location.hash === `#accion-${action.id}` ? ' action-target' : ''}" id="accion-${action.id}" data-card="${action.id}"><div class="action-view"><div class="section-head">
-    <h3>${h(action.kind)}</h3><span class="badge ${action.status === 'En curso' ? 'open' : ''}">${h(action.status)}</span></div>
-    <div class="action-meta">${h(action.owner)}${action.due_date ? ' · Prevista ' + plannedDate(action.due_date) : ''}
-    ${action.status === 'Completada' ? '' : ' · Desde ' + displayDate(action.pending_since)}</div>
-    ${action.note ? `<p>${h(action.note)}</p>` : ''}</div>
-    ${closed ? '' : `<details><summary>Editar acción</summary><form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
+  const complete = action.status === 'Completada';
+  const visit = action.kind === 'Agendar visita';
+  const done = visit ? 'Realizado' : 'Listo';
+  const canComplete = !closed && !complete && (!visit || action.owner_id === activePerson.id);
+  const completion = canComplete && (visit
+    ? `<details><summary>Marcar realizado</summary><form class="fields" data-complete data-action="${action.id}" data-version="${action.version}">
+      <label>Observación si quedó algo pendiente<textarea name="observation" rows="3" maxlength="3000"></textarea></label>
+      ${submit('Registrar como realizado')}</form></details>`
+    : `<form class="complete-inline" data-complete data-action="${action.id}" data-version="${action.version}">
+      ${submit('Marcar listo')}</form>`);
+  return `<article class="action${location.hash === `#accion-${action.id}` ? ' action-target' : ''}" id="accion-${action.id}" data-card="${action.id}">
+    <div class="action-view"><div class="section-head">
+    <h3>${h(action.kind)}</h3><span class="badge ${complete || action.status === 'En curso' ? 'open' : ''}">${complete ? '✓ ' + done : h(action.status)}</span></div>
+    <div class="action-meta">${h(action.owner)}${action.due_date ? ' · ' + (visit ? 'Visita ' : 'Prevista ') + plannedDate(action.due_date) : ''}
+    ${complete ? '' : ' · Desde ' + displayDate(action.pending_since)}</div>
+    ${complete && action.completed_at ? `<p class="done-meta">${h(action.completed_by)} · ${displayDate(action.completed_at)}</p>` : ''}
+    ${action.note ? `<p>${h(action.note)}</p>` : ''}
+    ${action.observation ? `<p><strong>Observación</strong> ${h(action.observation)}</p>` : ''}</div>
+    ${completion || ''}
+    ${closed || complete ? '' : `<details><summary>Editar acción</summary><form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
       <div class="wide">${submit('Guardar acción')}</div></form></details>`}</article>`;
+}
+
+function quickActionPanel(choices, closed) {
+  if (closed) return '';
+  return `<div class="quick-actions">${choices.quickActions.map(kind =>
+    `<button type="button" data-quick="${h(kind)}"><strong>${h(kind)}</strong><small>${quickActionDetails[kind].description}</small></button>`).join('')}</div>
+    <details class="quick-editor" hidden><summary></summary><form class="fields two" id="new-action"></form></details>`;
 }
 
 function historyEntries(history) {
@@ -247,34 +277,56 @@ async function detailPage() {
   let applied = 0;
 
   function markup(row) {
-    const next = row.closed_at ? `<p>Cerrado el ${displayDate(row.closed_at)}</p>` :
-      `<h3>${h(row.next.kind || 'Por definir')}</h3><p>${h(row.next.owner || 'Sin asignar')}<br>
-      <span class="muted">Desde ${displayDate(row.next.pending_since)}</span></p>`;
+    const next = row.closed_at ? `<p>Cerrado el ${displayDate(row.closed_at)}</p>`
+      : row.next ? `<h3>${h(row.next.kind || 'Por definir')}</h3><p>${h(row.next.owner || 'Sin asignar')}<br>
+      <span class="muted">Desde ${displayDate(row.next.pending_since)}</span></p>`
+      : '<p>No quedan acciones pendientes.</p>';
     return `<div id="detail-heading">${heading(h(row.subject), 'Caso #' + row.id, caseStatus(row))}</div>
       <section class="panel"><div id="case-summary">${summary(row)}</div><div id="case-editor">
       ${row.closed_at ? '' : `<details class="client-create"><summary>Editar datos del caso</summary>
         <form id="edit-case" data-version="${row.version}" class="fields two">${caseInputs(choices, row)}<div class="wide">${submit('Guardar datos')}</div></form></details>`}</div></section>
       <div class="details"><section class="panel"><h2>Acciones</h2><div id="action-editor">
-      ${row.closed_at ? '' : `<details class="new-action"><summary>+ Registrar acción</summary>
-        <form id="new-action" class="fields two">${actionInputs(choices)}<div class="wide">${submit('Registrar acción')}</div></form></details>`}</div>
+      ${quickActionPanel(choices, row.closed_at)}</div>
       <div id="actions">${row.actions.length ? row.actions.map(action => actionCard(action, choices, row.closed_at)).join('') : '<p class="muted">Todavía no hay acciones.</p>'}</div>
       </section><aside><section class="panel"><h2>Próxima acción</h2><div id="next">${next}</div></section>
       <section class="panel"><h2>Historial</h2><div id="history">${historyEntries(row.history)}</div></section></aside></div>`;
   }
 
   function bindEditors(container, row) {
-    for (const form of container.querySelectorAll('form')) {
-      if (form.id === 'edit-case') bindEquipment(form, choices, row.equipment_id);
-      const target = form.id === 'edit-case' ? route : route + '/actions' + (form.dataset.action ? '/' + form.dataset.action : '');
-      const method = form.id === 'new-action' ? 'POST' : 'PUT';
-      const editor = form.closest('details');
+    const editor = container.querySelector('.quick-editor');
+    if (editor) {
+      const form = editor.querySelector('form');
+      for (const button of container.querySelectorAll('[data-quick]')) {
+        button.onclick = () => {
+          const kind = button.dataset.quick;
+          if (editor.open && form.dataset.kind === kind) return;
+          if (editor.open && [...new FormData(form).values()].some(Boolean) &&
+              !window.confirm('¿Cambiar de acción y descartar lo ingresado?')) return;
+          form.dataset.kind = kind;
+          editor.querySelector('summary').textContent = kind;
+          form.innerHTML = actionInputs(choices, null, kind) + `<div class="wide">${submit('Guardar acción')}</div>`;
+          editor.hidden = false;
+          editor.open = true;
+          form.elements.owner_id.focus();
+        };
+      }
       bindForm(form, async data => {
-        await api(target, method, { ...data, version: Number(form.dataset.version) });
+        await api(route + '/actions', 'POST', { ...data, kind: form.dataset.kind, status: 'Pendiente' });
         editor.open = false;
         await refresh(true);
       });
-      editor.addEventListener('toggle', () => {
-        if (!editor.open && editor.isConnected) refresh(true).catch(() => {});
+    }
+    for (const form of container.querySelectorAll('form:not(#new-action)')) {
+      if (form.id === 'edit-case') bindEquipment(form, choices, row.equipment_id);
+      const target = form.id === 'edit-case' ? route : route + '/actions/' + form.dataset.action;
+      const details = form.closest('details');
+      bindForm(form, async data => {
+        await api(target, 'PUT', { ...data, version: Number(form.dataset.version), complete: 'complete' in form.dataset });
+        if (details) details.open = false;
+        await refresh(true);
+      });
+      details?.addEventListener('toggle', () => {
+        if (!details.open && details.isConnected) refresh(true).catch(() => {});
       });
     }
   }
@@ -318,26 +370,48 @@ async function detailPage() {
   poll(refresh, page.querySelector('#sync-notice'));
 }
 
-async function pendingPage() {
-  page.innerHTML = heading('Mis pendientes', 'Casos y acciones a cargo de ' + h(activePerson.name)) +
-    syncNotice + '<section class="panel table-area" id="pending-list"></section>';
+const queues = {
+  'Técnica · Cotizaciones': 'Solicitar cotización',
+  'Coordinación · Pedidos de servicio': 'Pedir servicio',
+  'Coordinación · Visitas': 'Agendar visita',
+  'Administración · Facturación': 'Solicitar facturación',
+};
+
+async function pendingPage(mode = 'personal') {
+  const visits = mode === 'visits';
+  const team = mode === 'team';
+  const title = team ? 'Pendientes por puesto' : visits ? 'Mis visitas' : 'Mis pendientes';
+  page.innerHTML = heading(title, team ? 'Elegí un puesto para ver sus acciones abiertas' : 'A cargo de ' + h(activePerson.name)) +
+    syncNotice + `<section class="panel">
+      ${team ? `<div class="toolbar"><label>Puesto<select id="queue-kind">${Object.entries(queues).map(([label, kind]) =>
+        `<option value="${h(kind)}">${h(label)}</option>`).join('')}</select></label></div>` : ''}
+      <div class="table-area" id="pending-list"></div></section>`;
   const list = page.querySelector('#pending-list');
+  const queue = page.querySelector('#queue-kind');
   let snapshot;
+  let request = 0;
   async function refresh() {
-    const rows = await api('my-pending');
+    const current = ++request;
+    const endpoint = team ? 'queue?kind=' + encodeURIComponent(queue.value) : visits ? 'my-visits' : 'my-pending';
+    const rows = await api(endpoint);
     const state = JSON.stringify(rows);
-    if (state === snapshot) return;
+    if (current !== request || state === snapshot) return;
     snapshot = state;
-    list.innerHTML = rows.length ? `<table><thead><tr><th>Caso</th><th>Cliente</th><th>A cargo</th>
-      <th>Estado</th><th>Desde</th><th>Fecha prevista</th></tr></thead><tbody>
+    list.innerHTML = rows.length ? `<table><thead><tr><th>Caso</th><th>Cliente</th><th>Acción</th>
+      ${team ? '<th>Responsable</th>' : ''}<th>Estado</th><th>Desde</th><th>${visits ? 'Fecha de visita' : 'Fecha prevista'}</th></tr></thead><tbody>
       ${rows.map(row => `<tr><td><a href="/casos/${row.case_id}${row.action_id ? '#accion-' + row.action_id : ''}">${h(row.subject)}</a><br>
-      <small class="muted">#${row.case_id}</small></td><td>${h(row.client)}</td><td>${h(row.kind)}</td>
+      <small class="muted">#${row.case_id}</small></td><td>${h(row.client)}${row.equipment ? `<br><small>${h(row.equipment)}</small>` : ''}</td>
+      <td>${h(row.kind)}${row.note ? `<br><small>${h(row.note)}</small>` : ''}</td>${team ? `<td>${h(row.owner)}</td>` : ''}
       <td><span class="badge ${row.status === 'En curso' ? 'open' : ''}">${h(row.status)}</span></td>
       <td>${displayDate(row.pending_since)}</td><td>${plannedDate(row.due_date) || '—'}</td></tr>`).join('')}</tbody></table>`
-      : '<p class="muted">No tenés casos ni acciones pendientes a cargo.</p>';
+      : '<p class="muted">No hay pendientes en este listado.</p>';
   }
+  const notice = page.querySelector('#sync-notice');
+  queue?.addEventListener('change', () => {
+    refresh().catch(error => { notice.textContent = error.message; notice.hidden = false; });
+  });
   await refresh();
-  poll(refresh, page.querySelector('#sync-notice'));
+  poll(refresh, notice);
 }
 
 async function clientsPage(kind) {
@@ -450,6 +524,8 @@ async function start() {
   if (path === '/nuevo') await newPage();
   else if (id) await detailPage();
   else if (path === '/mis-pendientes') await pendingPage();
+  else if (path === '/puestos') await pendingPage('team');
+  else if (path === '/mis-visitas') await pendingPage('visits');
   else if (path === '/abonados' || path === '/terceros') await clientsPage(path === '/abonados' ? 'Abonado' : 'Tercero');
   else if (/^\/clientes\/\d+$/.test(path)) await clientPage(path.split('/').at(-1));
   else await casesPage();

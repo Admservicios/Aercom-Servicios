@@ -1,21 +1,21 @@
 # Aercom Servicios
 
-Aplicación interna para seguir los casos del área de Servicios desde el pedido hasta el cierre. La ficha muestra qué pasó, qué queda pendiente, quién tiene la próxima acción y desde cuándo.
+Aplicación interna para seguir los casos del área de Servicios desde el pedido hasta la realización de las acciones. La ficha muestra qué pasó, qué queda pendiente, quién tiene la próxima acción y desde cuándo.
 
 ## Alcance y criterios de aceptación
 
-El [plan por secciones](PLAN.md) organiza las próximas entregas.
+El [plan vigente](PLAN.md) describe las acciones de coordinación y seguimiento.
 
 - Casos, Nuevo caso y Detalle del caso, con listado compacto, búsqueda visible y acciones desde la ficha.
 - Alta y selección de clientes Abonados o Terceros. Cliente y asunto bastan para abrir un caso. Equipo y responsable son opcionales.
-- Múltiples acciones independientes con responsable, estado y fecha opcional. El recorrido admite análisis, cotización, aprobación, pedido, visita, resultado, referencia de factura y cierre.
+- Accesos rápidos para solicitar cotización, pedir servicio, agendar visita y solicitar facturación. Cada acción tiene responsable, estado y fecha prevista opcional, salvo la visita, que requiere fecha.
 - Selección de nombre al entrar, opción para cambiarlo y cambios con nombre y fecha. SQLite en el servidor conserva los datos y el historial al reiniciar.
 - Listado y ficha se actualizan en segundos. Los formularios conservan la edición y el servidor detecta cambios concurrentes antes de sobrescribir.
 - Dos sesiones con nombres distintos verifican el recorrido. Una crea y asigna el caso, la otra registra un resultado y la primera ve el cambio con autor.
 - La base de uso comienza vacía de clientes y casos. Las pruebas usan una base temporal independiente.
 - Sistemas puede ponerla en marcha, respaldarla y habilitar su acceso interno desde Chrome.
 
-Las siguientes etapas del plan incluyen cotizaciones, pedidos, agenda, solicitudes de facturación y avisos.
+La aplicación acompaña el seguimiento interno. La gestión de la factura se realiza en SAP.
 
 ## Desarrollo local
 
@@ -39,16 +39,16 @@ La base predeterminada es `data/aercom.sqlite`. Se crea sin nombres, clientes ni
 
 1. Tocá tu nombre para entrar. Arriba vas a ver el nombre activo y **Cambiar nombre**. El nombre seleccionado queda guardado con cada cambio. Cualquiera con acceso al sitio puede elegir un nombre de la lista, por lo que el historial refleja la selección y no una identidad verificada.
 2. En **Nuevo caso**, seleccioná un cliente o usá **Dar de alta un cliente** para guardarlo como Abonado o Tercero. Ingresá el asunto y guardá. Podés editar el equipo y responsable desde la ficha.
-3. En **Detalle del caso**, registrá cada acción con su propio responsable, estado y fecha prevista si corresponde. Para completarla, abrí **Editar acción** y seleccioná **Completada**. Al registrar una factura completada, ingresá su referencia en el detalle.
+3. En **Detalle del caso**, elegí uno de los cuatro accesos rápidos y completá los datos de la acción. Podés agendar una visita directamente desde el caso. Las acciones son independientes y se pueden crear en cualquier orden.
 4. La próxima acción es la primera en curso o, si todavía no hay ninguna en curso, la primera pendiente, en orden de alta. El tiempo se cuenta desde que se registró la acción o se asignó al responsable actual. Si todavía no hay acciones pendientes, la ficha muestra el responsable del caso y cuándo se lo asignó, si está definido.
-5. Para cerrar el caso, registrá o completá una acción de tipo **Cierre** después de completar las demás. La ficha cerrada conserva las acciones y el historial para consulta.
+5. Usá **Marcar listo** al terminar una acción. El técnico asignado puede abrir la visita desde **Mis visitas** y marcarla **Realizado**, con una observación opcional. El check de cada acción completada registra el nombre elegido y la fecha. **Puestos** reúne las acciones abiertas por tarea de Técnica, Coordinación y Administración.
 6. El listado y la ficha activa consultan el servidor cada 2,5 segundos. Un editor abierto conserva su contenido. Si alguien guardó sobre el mismo caso o acción desde que lo abriste, el servidor rechaza tu guardado y muestra un aviso. Copiá el borrador si querés conservarlo, cerrá el editor y volvé a abrirlo sobre los datos actuales.
 
 ## Clientes y pendientes
 
 - **Abonados** y **Terceros** tienen listados separados. Desde la ficha de un abonado se agregan plantas, equipos por planta, referencias de contratos y referencias de facturas mensuales. El filtro de facturas usa el período del abono. Esta ficha registra referencias para consulta.
 - **Nuevo caso** desde una ficha selecciona el cliente. **Abrir caso** desde un equipo también selecciona ese equipo. La clasificación se obtiene de la ficha al guardar. Los equipos anotados como texto en casos anteriores siguen disponibles.
-- **Mis pendientes** lista por separado los casos abiertos a tu cargo y cada acción pendiente o en curso que te asignaron. Muestra desde cuándo, la fecha prevista si existe y un enlace al caso. El listado se actualiza con las asignaciones y los cambios de estado. Los avisos quedan para la sección 5.
+- **Mis pendientes** lista por separado los casos abiertos a tu cargo y cada acción pendiente o en curso que te asignaron. Muestra desde cuándo, la fecha prevista si existe y un enlace al caso. El listado se actualiza con las asignaciones y los cambios de estado.
 
 ## Instalación para Sistemas
 

@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { initializePeople, openDatabase } from './db.js';
 import { sessionCookie, sessionUser, people, selectPerson, clearSelection } from './identity.js';
 
-import { HttpError, initializeCases, options, createClient, listCases, myPending, detail, createCase, updateCase, saveAction, actionKinds, actionStatuses } from './cases.js';
+import { HttpError, initializeCases, options, createClient, listCases, myPending, detail, createCase, updateCase, saveAction, quickActions, actionStatuses, actionQueue } from './cases.js';
 
 import { initializeClientRecords, listClients, clientRecord, saveClientItem } from './client-records.js';
 
@@ -12,6 +12,8 @@ const assets = new Map([
   ['/', ['index.html', 'text/html']],
   ['/abonados', ['index.html', 'text/html']],
   ['/terceros', ['index.html', 'text/html']],
+  ['/puestos', ['index.html', 'text/html']],
+  ['/mis-visitas', ['index.html', 'text/html']],
   ['/mis-pendientes', ['index.html', 'text/html']],
   ['/nuevo', ['index.html', 'text/html']],
   ['/app.js', ['app.js', 'text/javascript']],
@@ -50,7 +52,7 @@ export function createApp(path) {
       res.end(JSON.stringify(data));
     };
     try {
-      const { pathname } = new URL(req.url, 'http://localhost');
+      const { pathname, searchParams } = new URL(req.url, 'http://localhost');
       const asset = assets.get(pathname) ?? (/^\/(casos|clientes)\/\d+$/.test(pathname) ? assets.get('/') : null);
       if (req.method === 'GET' && asset) {
         res.writeHead(200, { 'Content-Type': asset[1] + '; charset=utf-8' });
@@ -79,7 +81,9 @@ export function createApp(path) {
       if (req.method !== 'GET' && req.headers['x-aercom-person'] !== String(user.id)) {
         throw new HttpError(409, 'El nombre activo cambió en otra pestaña. Verificá el nombre antes de guardar.');
       }
-      if (req.method === 'GET' && pathname === '/api/options') return json(200, { ...options(db), actionKinds, actionStatuses });
+      if (req.method === 'GET' && pathname === '/api/options') return json(200, { ...options(db), quickActions, actionStatuses });
+      if (req.method === 'GET' && pathname === '/api/queue') return json(200, actionQueue(db, searchParams.get('kind')));
+      if (req.method === 'GET' && pathname === '/api/my-visits') return json(200, actionQueue(db, 'Agendar visita', user.id));
       if (req.method === 'GET' && pathname === '/api/my-pending') return json(200, myPending(db, user.id));
       if (req.method === 'GET' && pathname === '/api/clients') return json(200, listClients(db));
       const client = /^\/api\/clients\/(\d+)(?:\/(plants|equipment|contracts|billing))?$/.exec(pathname);
