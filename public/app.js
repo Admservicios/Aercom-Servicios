@@ -220,12 +220,41 @@ const quickActionDetails = {
   'Solicitar facturación': { owner: 'Responsable de Administración', note: 'Qué hay que facturar', description: 'Enviá el pedido a Administración.' },
 };
 
+const serviceStyles = {
+  'Control periódico': 'periodico',
+  'Mantenimiento preventivo': 'preventivo',
+  'Mantenimiento correctivo': 'correctivo',
+  'Control de ingreso': 'ingreso',
+};
+const localDateKey = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2,'0'),
+  String(date.getDate()).padStart(2,'0')].join('-');
+function monday(date) {
+  const copy = new Date(date);
+  copy.setHours(12, 0, 0, 0);
+  copy.setDate(copy.getDate() - (copy.getDay() + 6) % 7);
+  return copy;
+}
+function offsetDay(date, offset) {
+  const copy = new Date(date);
+  copy.setDate(copy.getDate() + offset);
+  return copy;
+}
+function visitFields(action = {}) {
+  return `<label>Hora de inicio<input type="time" name="start_time" value="${h(action.start_time)}"></label>
+    <label>Hora de fin<input type="time" name="end_time" value="${h(action.end_time)}"></label>
+    <label>Servicio<select name="service"><option value="">Elegir</option>${Object.keys(serviceStyles).map(name =>
+      `<option ${name === action.service ? 'selected' : ''}>${h(name)}</option>`).join('')}</select></label>
+    <label>Turno<input name="shift" maxlength="12" value="${h(action.shift)}"></label>
+    <label class="wide">Ubicación<input name="visit_location" maxlength="180" value="${h(action.visit_location)}"></label>`;
+}
+
 function actionInputs(choices, action, kind = action?.kind) {
   const quick = quickActionDetails[kind];
   const visit = kind === 'Agendar visita';
   const states = choices.actionStatuses.filter(status => !quick || status !== 'Completada');
   return `<label>${quick?.owner ?? 'Responsable'}<select name="owner_id" required><option value="">Seleccionar</option>${userOptions(choices.users, action?.owner_id)}</select></label>
     <label>${visit ? 'Fecha de visita' : 'Fecha prevista (opcional)'}<input type="date" name="due_date" ${visit ? 'required' : ''} value="${h(action?.due_date)}"></label>
+    ${visit ? visitFields(action || {}) : ''}
     <label class="wide">${quick?.note ?? 'Detalle'}<textarea name="note" rows="3" maxlength="3000" ${quick && !visit ? 'required' : ''}>${h(action?.note)}</textarea></label>
     ${action ? `<label>Estado<select name="status">${states.map(status => `<option ${status === action.status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>` : ''}`;
 }
@@ -245,9 +274,11 @@ function actionCard(action, choices, closed) {
     <div class="action-view"><div class="section-head">
     <h3>${h(action.kind)}</h3><span class="badge ${complete || action.status === 'En curso' ? 'open' : ''}">${complete ? '✓ ' + done : h(action.status)}</span></div>
     <div class="action-meta">${h(action.owner)}${action.due_date ? ' · ' + (visit ? 'Visita ' : 'Prevista ') + plannedDate(action.due_date) : ''}
+    ${visit && action.start_time ? ' · ' + h(visitRange(action)) : ''}
+    ${visit && action.visit_location ? ' · ' + h(action.visit_location) : ''}
     ${complete ? '' : ' · Desde ' + displayDate(action.pending_since)}</div>
     ${complete && action.completed_at ? `<p class="done-meta">${h(action.completed_by)} · ${displayDate(action.completed_at)}</p>` : ''}
-    ${action.note ? `<p>${h(action.note)}</p>` : ''}
+    ${action.note ? `<p data-action-note>${h(action.note)}</p>` : ''}
     ${action.observation ? `<p><strong>Observación</strong> ${h(action.observation)}</p>` : ''}</div>
     ${completion || ''}
     ${closed || complete ? '' : `<details><summary>Editar acción</summary><form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
@@ -285,10 +316,10 @@ async function detailPage() {
       <section class="panel"><div id="case-summary">${summary(row)}</div><div id="case-editor">
       ${row.closed_at ? '' : `<details class="client-create"><summary>Editar datos del caso</summary>
         <form id="edit-case" data-version="${row.version}" class="fields two">${caseInputs(choices, row)}<div class="wide">${submit('Guardar datos')}</div></form></details>`}</div></section>
-      <div class="details"><section class="panel"><h2>Acciones</h2><div id="action-editor">
+      <div class="details"><section class="panel"><h2>Qué necesitás hacer</h2><div id="action-editor">
       ${quickActionPanel(choices, row.closed_at)}</div>
       <div id="actions">${row.actions.length ? row.actions.map(action => actionCard(action, choices, row.closed_at)).join('') : '<p class="muted">Todavía no hay acciones.</p>'}</div>
-      </section><aside><section class="panel"><h2>Próxima acción</h2><div id="next">${next}</div></section>
+      </section><aside><section class="panel next-panel"><h2>Próxima acción</h2><div id="next">${next}</div></section>
       <section class="panel"><h2>Historial</h2><div id="history">${historyEntries(row.history)}</div></section></aside></div>`;
   }
 
@@ -366,7 +397,17 @@ async function detailPage() {
     render(row);
   }
   await refresh();
-  if (/^#accion-\d+$/.test(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  const serviceRequest = new URLSearchParams(location.search).get('pedido');
+  if (serviceRequest && /^\d+$/.test(serviceRequest)) {
+    const request = region.querySelector('#accion-' + serviceRequest);
+    if (request?.querySelector('h3')?.textContent === 'Pedir servicio') {
+      const schedule = region.querySelector('[data-quick="Agendar visita"]');
+      schedule?.click();
+      const note = region.querySelector('#new-action textarea[name="note"]');
+      if (note) note.value = request.querySelector('[data-action-note]')?.textContent || '';
+    }
+  }
+  if (!serviceRequest && /^#accion-\d+$/.test(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   poll(refresh, page.querySelector('#sync-notice'));
 }
 
@@ -377,13 +418,19 @@ const queues = {
   'Administración · Facturación': 'Solicitar facturación',
 };
 
-async function pendingPage(mode = 'personal') {
+const queueViews = {
+  '/cotizaciones': { title: 'Solicitudes de cotización', kind: 'Solicitar cotización', description: 'Pedidos de presupuesto pendientes de preparar.' },
+  '/pedidos': { title: 'Pedidos de servicio', kind: 'Pedir servicio', description: 'Trabajos pendientes de coordinar.' },
+  '/facturacion': { title: 'Solicitudes de facturación', kind: 'Solicitar facturación', description: 'Pedidos pendientes de gestionar en Administración.' },
+};
+
+async function pendingPage(mode = 'personal', view) {
   const visits = mode === 'visits';
   const team = mode === 'team';
-  const title = team ? 'Pendientes por puesto' : visits ? 'Mis visitas' : 'Mis pendientes';
-  page.innerHTML = heading(title, team ? 'Elegí un puesto para ver sus acciones abiertas' : 'A cargo de ' + h(activePerson.name)) +
+  const title = team ? (view?.title ?? 'Pendientes por puesto') : visits ? 'Mis visitas' : 'Mis pendientes';
+  page.innerHTML = heading(title, team ? (view?.description ?? 'Elegí un puesto para ver sus acciones abiertas') : 'A cargo de ' + h(activePerson.name)) +
     syncNotice + `<section class="panel">
-      ${team ? `<div class="toolbar"><label>Puesto<select id="queue-kind">${Object.entries(queues).map(([label, kind]) =>
+      ${team && !view ? `<div class="toolbar"><label>Puesto<select id="queue-kind">${Object.entries(queues).map(([label, kind]) =>
         `<option value="${h(kind)}">${h(label)}</option>`).join('')}</select></label></div>` : ''}
       <div class="table-area" id="pending-list"></div></section>`;
   const list = page.querySelector('#pending-list');
@@ -392,18 +439,19 @@ async function pendingPage(mode = 'personal') {
   let request = 0;
   async function refresh() {
     const current = ++request;
-    const endpoint = team ? 'queue?kind=' + encodeURIComponent(queue.value) : visits ? 'my-visits' : 'my-pending';
+    const endpoint = team ? 'queue?kind=' + encodeURIComponent(view?.kind ?? queue.value) : visits ? 'my-visits' : 'my-pending';
     const rows = await api(endpoint);
     const state = JSON.stringify(rows);
     if (current !== request || state === snapshot) return;
     snapshot = state;
     list.innerHTML = rows.length ? `<table><thead><tr><th>Caso</th><th>Cliente</th><th>Acción</th>
-      ${team ? '<th>Responsable</th>' : ''}<th>Estado</th><th>Desde</th><th>${visits ? 'Fecha de visita' : 'Fecha prevista'}</th></tr></thead><tbody>
+      ${team ? '<th>Responsable</th>' : ''}<th>Estado</th><th>Desde</th><th>${visits ? 'Fecha de visita' : 'Fecha prevista'}</th>${view?.kind === 'Pedir servicio' ? '<th>Acción rápida</th>' : ''}</tr></thead><tbody>
       ${rows.map(row => `<tr><td><a href="/casos/${row.case_id}${row.action_id ? '#accion-' + row.action_id : ''}">${h(row.subject)}</a><br>
       <small class="muted">#${row.case_id}</small></td><td>${h(row.client)}${row.equipment ? `<br><small>${h(row.equipment)}</small>` : ''}</td>
       <td>${h(row.kind)}${row.note ? `<br><small>${h(row.note)}</small>` : ''}</td>${team ? `<td>${h(row.owner)}</td>` : ''}
       <td><span class="badge ${row.status === 'En curso' ? 'open' : ''}">${h(row.status)}</span></td>
-      <td>${displayDate(row.pending_since)}</td><td>${plannedDate(row.due_date) || '—'}</td></tr>`).join('')}</tbody></table>`
+      <td>${displayDate(row.pending_since)}</td><td>${plannedDate(row.due_date) || '—'}</td>${view?.kind === 'Pedir servicio'
+        ? `<td><a href="/casos/${row.case_id}?pedido=${row.action_id}">Agendar visita</a></td>` : ''}</tr>`).join('')}</tbody></table>`
       : '<p class="muted">No hay pendientes en este listado.</p>';
   }
   const notice = page.querySelector('#sync-notice');
@@ -505,6 +553,142 @@ async function clientPage(clientId) {
   await render();
 }
 
+const agendaDate = new Intl.DateTimeFormat('es-AR', {day:'numeric', month:'short'});
+const agendaDay = new Intl.DateTimeFormat('es-AR', {weekday:'short'});
+const workNumber = visit => '#' + visit.case_id + '-' + visit.id;
+const visitHref = visit => '/casos/' + visit.case_id + '#accion-' + visit.id;
+const visitRange = visit => visit.start_time ? visit.start_time + '–' + visit.end_time : 'Sin horario';
+function visitHours(visit) {
+  if (!visit.start_time || !visit.end_time) return '—';
+  const minutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+  return ((minutes(visit.end_time) - minutes(visit.start_time)) / 60).toLocaleString('es-AR');
+}
+
+function agendaGrid(days, technicians, rows) {
+  const today = localDateKey(new Date());
+  return `<table class="agenda-grid" aria-label="Agenda semanal">
+    <thead><tr><th class="day-col" scope="col">Día</th>${technicians.map(person =>
+      `<th scope="col">${h(person.name)}</th>`).join('')}</tr></thead>
+    <tbody>${days.map(day => {
+      const date = localDateKey(day);
+      const label = agendaDay.format(day) + ' ' + agendaDate.format(day);
+      return `<tr><th scope="row" class="day-col ${today === date ? 'today' : ''}">
+        <strong>${day.getDate()}</strong>${h(agendaDay.format(day))} · ${h(new Intl.DateTimeFormat('es-AR',{month:'short'}).format(day))}</th>
+        ${technicians.map(person => `<td><div class="agenda-slot">
+          ${rows.filter(visit => visit.due_date === date && visit.owner_id === person.id).map(visit =>
+            `<a class="agenda-card ${serviceStyles[visit.service] ?? ''} ${visit.status === 'Completada' ? 'is-done' : ''}" href="${visitHref(visit)}">
+              <strong>${visit.status === 'Completada' ? '✓ ' : ''}${workNumber(visit)} · ${h(visit.client)}</strong>
+              <small>${h(visitRange(visit))} · ${h(visit.service || visit.subject)}</small></a>`).join('')}
+          <button class="agenda-add" type="button" data-date="${date}" data-technician="${person.id}"
+            aria-label="Agendar visita el ${h(label)} para ${h(person.name)}">+ Agendar</button>
+          </div></td>`).join('')}</tr>`;
+    }).join('')}</tbody></table>`;
+}
+
+function agendaList(rows) {
+  if (!rows.length) return '<p class="muted">No hay visitas en esta semana.</p>';
+  return `<table aria-label="Detalle de visitas"><thead><tr><th>Trabajo N.º</th><th>Técnico</th><th>Fecha</th><th>Turno</th>
+    <th>Inicio</th><th>Fin</th><th>Hs.</th><th>Cliente</th><th>Ubicación</th><th>Equipo</th><th>Servicio</th><th>Estado</th></tr></thead>
+    <tbody>${rows.map(visit => `<tr><td><a href="${visitHref(visit)}">${workNumber(visit)}</a></td>
+      <td>${h(visit.owner)}</td><td>${plannedDate(visit.due_date)}</td><td>${h(visit.shift || '—')}</td>
+      <td>${h(visit.start_time || '—')}</td><td>${h(visit.end_time || '—')}</td><td>${visitHours(visit)}</td>
+      <td>${h(visit.client)}</td><td>${h(visit.visit_location || visit.equipment_plant || '—')}</td><td>${h(visit.equipment || '—')}</td>
+      <td>${h(visit.service || visit.subject)}</td><td>${visit.status === 'Completada' ? '✓ Realizado' : h(visit.status)}</td></tr>`).join('')}</tbody></table>`;
+}
+
+async function agendaPage() {
+  const [choices, cases] = await Promise.all([api('options'), api('cases')]);
+  let week = monday(new Date());
+  let mode = 'grid';
+  let visits = [];
+  let request = 0;
+  let snapshot;
+  page.innerHTML = heading('Agenda operativa', 'Servicios programados por día y técnico') + syncNotice +
+    `<div class="agenda-legend" aria-label="Tipos de servicio">${Object.entries(serviceStyles).map(([label, key]) =>
+      `<span class="badge ${key}">${h(label)}</span>`).join('')}</div>
+    <section class="panel"><div class="agenda-controls">
+      <div class="agenda-nav"><button type="button" data-week="-1" aria-label="Semana anterior">‹</button>
+        <button type="button" data-week="0">Esta semana</button>
+        <button type="button" data-week="1" aria-label="Semana siguiente">›</button><strong id="agenda-period"></strong></div>
+      <div class="agenda-tabs"><button type="button" data-view="grid" aria-pressed="true">Grilla</button>
+        <button type="button" data-view="list" aria-pressed="false">Listado</button></div>
+      <label>Columnas<select id="agenda-person"><option value="">Todos</option>
+        ${userOptions(choices.users)}</select></label>
+    </div><div id="agenda-content" class="table-area agenda-board" tabindex="0" aria-label="Visitas de la semana"></div></section>
+    <dialog id="agenda-dialog" aria-labelledby="agenda-dialog-title"></dialog>`;
+  const content = page.querySelector('#agenda-content');
+
+  const filter = page.querySelector('#agenda-person');
+  const notice = page.querySelector('#sync-notice');
+  async function refresh() {
+    const sequence = ++request;
+    const date = localDateKey(week);
+    const rows = await api('agenda?week=' + encodeURIComponent(date));
+    if (sequence !== request) return;
+    const state = JSON.stringify([date, rows]);
+    if (state === snapshot) return;
+    snapshot = state;
+    visits = rows;
+    render();
+  }
+  function report(error) {
+    notice.textContent = error.message;
+    notice.hidden = false;
+  }
+  filter.addEventListener('change', render);
+
+  function render() {
+    const days = Array.from({length:7}, (_, index) => offsetDay(week, index));
+    const lastDay = days.at(-1);
+    const first = localDateKey(week);
+    const last = localDateKey(lastDay);
+    const rows = visits.filter(visit => visit.due_date >= first && visit.due_date <= last && (!filter.value || visit.owner_id === Number(filter.value)))
+      .sort((a,b) => a.due_date.localeCompare(b.due_date) || (a.start_time || '99').localeCompare(b.start_time || '99'));
+    page.querySelector('#agenda-period').textContent = agendaDate.format(week) + ' – ' + agendaDate.format(lastDay);
+    const technicians = choices.users.filter(person => !filter.value || person.id === Number(filter.value));
+    content.innerHTML = mode === 'grid' ? agendaGrid(days, technicians, rows) : agendaList(rows);
+  }
+
+  page.querySelectorAll('[data-week]').forEach(button => button.onclick = () => {
+    const step = Number(button.dataset.week);
+    week = step ? offsetDay(week, step * 7) : monday(new Date());
+    refresh().catch(report);
+  });
+  page.querySelectorAll('[data-view]').forEach(button => button.onclick = () => {
+    mode = button.dataset.view;
+    page.querySelectorAll('[data-view]').forEach(tab => tab.setAttribute('aria-pressed', String(tab === button)));
+    render();
+  });
+  content.addEventListener('click', event => {
+    const button = event.target.closest('[data-technician]');
+    if (!button) return;
+    const dialog = page.querySelector('#agenda-dialog');
+    const person = choices.users.find(user => user.id === Number(button.dataset.technician));
+    const date = button.dataset.date;
+    const available = cases.filter(row => !row.closed_at);
+    dialog.innerHTML = `<h2 id="agenda-dialog-title">Agendar visita</h2><p>${h(person.name)} · ${plannedDate(date)}</p>
+      <form class="fields two">
+        <label class="wide">Caso vinculado<select name="case_id" required><option value="">Seleccionar caso</option>
+          ${selectOptions(available, null, row => row.subject + ' · ' + row.client)}</select></label>
+        ${visitFields()}
+        <label class="wide">Indicaciones para el técnico<textarea name="note" rows="2" maxlength="3000"></textarea></label>
+        <div class="wide buttons"><p class="error" role="alert"></p><button type="submit" class="primary">Guardar visita</button>
+          <button type="button" data-cancel>Cancelar</button></div>
+      </form>`;
+    dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
+    bindForm(dialog.querySelector('form'), async data => {
+      await api('cases/' + data.case_id + '/actions', 'POST', {
+        ...data, owner_id:person.id, due_date:date, kind:'Agendar visita', status:'Pendiente',
+      });
+      dialog.close();
+      await refresh().catch(report);
+    });
+    dialog.showModal();
+  });
+  await refresh();
+  poll(refresh, notice);
+}
+
 async function start() {
   try { activePerson = await api('me'); }
   catch (error) {
@@ -512,6 +696,11 @@ async function start() {
     throw error;
   }
   nav.hidden = account.hidden = false;
+  const menu = document.querySelector('.menu-toggle');
+  menu.hidden = false;
+  menu.addEventListener('click', () => {
+    menu.setAttribute('aria-expanded', String(nav.toggleAttribute('data-expanded')));
+  });
   document.querySelector('#identity').textContent = activePerson.name;
   nav.querySelector(`a[href="${path}"]`)?.setAttribute('aria-current', 'page');
   const change = document.querySelector('#change-person');
@@ -524,6 +713,8 @@ async function start() {
   if (path === '/nuevo') await newPage();
   else if (id) await detailPage();
   else if (path === '/mis-pendientes') await pendingPage();
+  else if (path === '/agenda') await agendaPage();
+  else if (queueViews[path]) await pendingPage('team', queueViews[path]);
   else if (path === '/puestos') await pendingPage('team');
   else if (path === '/mis-visitas') await pendingPage('visits');
   else if (path === '/abonados' || path === '/terceros') await clientsPage(path === '/abonados' ? 'Abonado' : 'Tercero');

@@ -5,6 +5,12 @@ export class HttpError extends Error {
   }
 }
 
+const visitLabels = {
+  start_time: 'hora de inicio', end_time: 'hora de fin', service: 'servicio',
+  visit_location: 'ubicación', shift: 'turno',
+};
+const visitColumns = Object.keys(visitLabels);
+
 export function initializeCases(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS clients (
@@ -33,7 +39,7 @@ export function initializeCases(db) {
   db.exec('BEGIN IMMEDIATE');
   try {
     const actionColumns = db.prepare("PRAGMA table_info('actions')").all();
-    for (const column of ['completed_at', 'completed_by', 'observation']) {
+    for (const column of ['completed_at', 'completed_by', 'observation', ...visitColumns]) {
       if (!actionColumns.some(item => item.name === column)) {
         db.exec(`ALTER TABLE actions ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
       }
@@ -248,6 +254,21 @@ function actionFields(db, data, kind) {
     field(data.note, 'detalle', 3000, quickActions.includes(kind) && kind !== 'Agendar visita')];
 }
 
+function visitFields(data, previous, kind) {
+  if (kind !== 'Agendar visita') return visitColumns.map(() => '');
+  const limits = [5, 5, 80, 180, 12];
+  const values = visitColumns.map((key, index) => field(
+    Object.hasOwn(data, key) ? data[key] : previous?.[key],
+    visitLabels[key], limits[index],
+  ));
+  const [start, end] = values;
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if ((start || end) && (!time.test(start) || !time.test(end) || end <= start)) {
+    throw new HttpError(400, 'Ingresá ambos horarios. La hora de fin tiene que ser posterior al inicio.');
+  }
+  return values;
+}
+
 export function saveAction(db, caseId, data, author, actionId) {
   return transaction(db, () => {
     ensureOpen(getCase(db, caseId));
@@ -265,8 +286,8 @@ export function saveAction(db, caseId, data, author, actionId) {
       throw new HttpError(403, 'La visita la marca como realizada el técnico asignado.');
     }
     const observation = data.observation === undefined ? previous?.observation ?? '' : field(data.observation, 'observación', 3000);
-    const values = actionFields(db, data, kind);
-    if (previous && previous.observation === observation && values.every((value, index) => value === previous[['owner_id', 'status', 'due_date', 'note'][index]])) return previous;
+    const values = [...actionFields(db, data, kind), ...visitFields(data, previous, kind)];
+    if (previous && previous.observation === observation && values.every((value, index) => value === previous[['owner_id', 'status', 'due_date', 'note', ...visitColumns][index]])) return previous;
     const timestamp = new Date().toISOString();
     const since = previous && previous.owner_id === values[0] && previous.status !== 'Completada'
       ? previous.pending_since : timestamp;
@@ -275,14 +296,14 @@ export function saveAction(db, caseId, data, author, actionId) {
       : data.status === 'Completada' ? previous?.completed_by ?? '' : '';
     const completion = [completedAt, completedBy, data.status === 'Completada' ? observation : ''];
     const row = previous
-      ? db.prepare('UPDATE actions SET owner_id = ?, status = ?, due_date = ?, note = ?, pending_since = ?, completed_at = ?, completed_by = ?, observation = ?, version = version + 1 WHERE id = ? RETURNING *')
+      ? db.prepare('UPDATE actions SET owner_id = ?, status = ?, due_date = ?, note = ?, start_time = ?, end_time = ?, service = ?, visit_location = ?, shift = ?, pending_since = ?, completed_at = ?, completed_by = ?, observation = ?, version = version + 1 WHERE id = ? RETURNING *')
         .get(...values, since, ...completion, actionId)
-      : db.prepare('INSERT INTO actions (case_id, kind, owner_id, status, due_date, note, pending_since, completed_at, completed_by, observation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *')
+      : db.prepare('INSERT INTO actions (case_id, kind, owner_id, status, due_date, note, start_time, end_time, service, visit_location, shift, pending_since, completed_at, completed_by, observation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *')
         .get(caseId, kind, ...values, since, ...completion);
     const owner = db.prepare('SELECT name FROM users WHERE id = ?').get(row.owner_id).name;
     const description = previous
       ? 'Acción actualizada · ' + kind + ' · ' + changedFields(previous, { ...row, owner }, {
-        status: 'Estado', owner: 'Responsable', due_date: 'Fecha prevista', note: 'Detalle', observation: 'Observación',
+        status: 'Estado', owner: 'Responsable', due_date: 'Fecha prevista', note: 'Detalle', observation: 'Observación', ...visitLabels,
       })
       : ['Acción registrada', kind, row.status, owner, row.due_date, row.note].filter(Boolean).join(' · ');
     record(db, caseId, author, timestamp, description);
@@ -325,4 +346,22 @@ export function actionQueue(db, kind, personId = null) {
       AND (? IS NULL OR actions.owner_id = ?)
     ORDER BY NULLIF(actions.due_date, '') IS NULL, actions.due_date, actions.pending_since, actions.id
   `).all(kind, personId, personId);
+}
+
+
+export function agendaVisits(db, week) {
+  if (!week || !/^\d{4}-\d{2}-\d{2}$/.test(week) || !Number.isFinite(Date.parse(week)) ||
+      new Date(week).toISOString().slice(0, 10) !== week) {
+    throw new HttpError(400, 'Elegí una fecha de inicio válida para la agenda.');
+  }
+  return db.prepare(`
+    SELECT actions.*, cases.subject, cases.equipment, clients.name AS client, users.name AS owner,
+           plants.name AS equipment_plant
+    FROM actions JOIN cases ON cases.id = actions.case_id
+    JOIN clients ON clients.id = cases.client_id JOIN users ON users.id = actions.owner_id
+    LEFT JOIN equipment ON equipment.id = cases.equipment_id
+    LEFT JOIN plants ON plants.id = equipment.plant_id
+    WHERE actions.kind = 'Agendar visita' AND actions.due_date >= ? AND actions.due_date < date(?, '+7 days')
+    ORDER BY actions.due_date, NULLIF(actions.start_time, '') IS NULL, actions.start_time, actions.id
+  `).all(week, week);
 }

@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { initializePeople, openDatabase } from './db.js';
 import { sessionCookie, sessionUser, people, selectPerson, clearSelection } from './identity.js';
 
-import { HttpError, initializeCases, options, createClient, listCases, myPending, detail, createCase, updateCase, saveAction, quickActions, actionStatuses, actionQueue } from './cases.js';
+import { HttpError, initializeCases, options, createClient, listCases, myPending, detail, createCase, updateCase, saveAction, quickActions, actionStatuses, actionQueue, agendaVisits } from './cases.js';
 
 import { initializeClientRecords, listClients, clientRecord, saveClientItem } from './client-records.js';
 
@@ -12,6 +12,10 @@ const assets = new Map([
   ['/', ['index.html', 'text/html']],
   ['/abonados', ['index.html', 'text/html']],
   ['/terceros', ['index.html', 'text/html']],
+  ['/agenda', ['index.html', 'text/html']],
+  ['/pedidos', ['index.html', 'text/html']],
+  ['/cotizaciones', ['index.html', 'text/html']],
+  ['/facturacion', ['index.html', 'text/html']],
   ['/puestos', ['index.html', 'text/html']],
   ['/mis-visitas', ['index.html', 'text/html']],
   ['/mis-pendientes', ['index.html', 'text/html']],
@@ -82,6 +86,7 @@ export function createApp(path) {
         throw new HttpError(409, 'El nombre activo cambió en otra pestaña. Verificá el nombre antes de guardar.');
       }
       if (req.method === 'GET' && pathname === '/api/options') return json(200, { ...options(db), quickActions, actionStatuses });
+      if (req.method === 'GET' && pathname === '/api/agenda') return json(200, agendaVisits(db, searchParams.get('week')));
       if (req.method === 'GET' && pathname === '/api/queue') return json(200, actionQueue(db, searchParams.get('kind')));
       if (req.method === 'GET' && pathname === '/api/my-visits') return json(200, actionQueue(db, 'Agendar visita', user.id));
       if (req.method === 'GET' && pathname === '/api/my-pending') return json(200, myPending(db, user.id));

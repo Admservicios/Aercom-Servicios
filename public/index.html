@@ -9,10 +9,24 @@
 </head>
 <body>
   <header class="top"><div class="top-inner">
-    <a class="brand" href="/"><span class="mark" aria-hidden="true">A</span> Aercom <span>Servicios</span></a>
-    <nav id="nav" aria-label="Principal" hidden><a href="/">Casos</a><a href="/nuevo">Nuevo caso</a><a href="/abonados">Abonados</a><a href="/terceros">Terceros</a><a href="/mis-pendientes">Mis pendientes</a><a href="/puestos">Puestos</a><a href="/mis-visitas">Mis visitas</a></nav>
+    <div class="shell-title"><a class="brand" href="/"><span class="mark" aria-hidden="true">A</span> Aercom <span>Servicios</span></a>
+    <button class="menu-toggle" type="button" aria-controls="nav" aria-expanded="false" hidden>Menú</button></div>
+    <nav id="nav" aria-label="Principal" hidden>
+      <a href="/"><span class="menu-icon" aria-hidden="true">▤</span>Casos</a>
+      <a href="/mis-pendientes"><span class="menu-icon" aria-hidden="true">✓</span>Mis pendientes</a>
+      <p class="nav-group">Oficina</p>
+      <a href="/cotizaciones"><span class="menu-icon" aria-hidden="true">▧</span>Solicitudes de cotización</a>
+      <a href="/pedidos"><span class="menu-icon" aria-hidden="true">▤</span>Pedidos de servicio</a>
+      <a href="/agenda"><span class="menu-icon" aria-hidden="true">▦</span>Agenda</a>
+      <a href="/facturacion"><span class="menu-icon" aria-hidden="true">▧</span>Solicitudes de facturación</a>
+      <p class="nav-group">Clientes</p>
+      <a href="/abonados">Abonados</a>
+      <a href="/terceros">Terceros</a>
+      <p class="nav-group">Técnicos</p>
+      <a href="/mis-visitas"><span class="menu-icon" aria-hidden="true">▦</span>Mis visitas</a>
+    </nav>
     <div id="account" class="account" hidden><span id="identity"></span><button id="change-person" class="quiet" type="button">Cambiar nombre</button><span id="identity-error" role="alert"></span></div>
   </div></header>
-  <main id="page"></main>
+  <div class="workspace"><main id="page"></main></div>
 </body>
 </html>
