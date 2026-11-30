@@ -31,7 +31,14 @@ h3{font-size:15px;margin-bottom:6px}
 .page-head p{margin:0}
 .panel{background:#fff;border:1px solid var(--line);border-radius:11px;padding:20px;margin-bottom:16px}
 .narrow{max-width:710px}
-.login{max-width:410px;margin:36px auto}
+.picker{max-width:485px;margin:36px auto;padding:26px}
+.person-list{display:grid;gap:8px;margin:18px 0}
+.person-list button{justify-content:space-between;text-align:left;padding:12px 14px;background:#f5faf8}
+.person-list button span{color:var(--accent)}
+.picker-controls{margin-top:14px}
+dialog{width:min(485px,calc(100vw - 28px));padding:0;border:0;border-radius:11px}
+dialog .picker{margin:0}
+dialog::backdrop{background:#12343e90}
 label{display:grid;gap:6px;font-weight:650;align-self:start}
 input,select,textarea,button,.button{font:inherit;border-radius:6px;border:1px solid #aebec3;padding:9px 11px}
 input,select,textarea{width:100%;background:#fff;color:#202e37;min-width:0}
@@ -71,95 +78,159 @@ details[open] summary{margin-bottom:12px}
 .new-action{margin-bottom:14px}
 .timeline div{margin-top:4px;overflow-wrap:anywhere;white-space:pre-wrap}
 button:disabled{opacity:.65;cursor:wait}
+.client-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.client-grid>.panel{margin:0;min-width:0}
+.record-rows{margin-top:12px}
+.record-list{list-style:none;padding:0;margin:0}
+.record-list li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.record-list li>div,.record-list li>span{min-width:0}
+.record-list li>div>.muted{display:block;margin-top:4px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:760px){.client-grid{grid-template-columns:1fr}}
+nav{flex-wrap:wrap;gap:4px}
+.action-target{outline:2px solid #38a58f;outline-offset:3px;border-radius:5px}
+.quick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.quick-actions button{display:grid;text-align:left;justify-content:start;justify-items:start;gap:4px;background:#f5faf8;border-color:#c8ded8;padding:11px}
+.quick-actions small,.done-meta{color:var(--muted);font-weight:500}
+.quick-editor{border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:14px}
+.action details,.complete-inline{margin-top:8px}
+@media(max-width:420px){.quick-actions{grid-template-columns:1fr}}
 </style>
 
 </head>
 <body>
   <header class="top"><div class="top-inner">
     <a class="brand" href="#/"><span class="mark" aria-hidden="true">A</span> Aercom <span>Servicios</span></a>
-    <nav id="nav" aria-label="Principal" hidden><a href="#/">Casos</a><a href="#/nuevo">Nuevo caso</a></nav>
-    <div id="account" class="account" hidden><span id="identity" hidden></span>
-<label>Cuenta ficticia<select id="demo-user"><option value="1">Ana Torres</option><option value="2">Luis Vega</option></select></label>
-<button id="logout" hidden>Salir</button></div>
+    <nav id="nav" aria-label="Principal" hidden><a href="#/">Casos</a><a href="#/nuevo">Nuevo caso</a><a href="#/mis-pendientes">Mis pendientes</a><a href="#/puestos">Puestos</a><a href="#/mis-visitas">Mis visitas</a></nav>
+    <div id="account" class="account" hidden><span id="identity"></span><button id="change-person" class="quiet" type="button">Cambiar nombre</button><span id="identity-error" role="alert"></span></div>
   </div></header>
-  <div class="notice" style="max-width:1216px;margin:14px auto 0">Demo local con datos ficticios. Podés crear y cerrar casos y cambiar de cuenta para ver la autoría. Los cambios duran mientras esta pestaña esté abierta. La demo no se conecta al servidor.</div>
+  <div class="notice" style="max-width:1216px;margin:14px auto 0">Demo de coordinación · Datos ficticios. Abrí un caso de ejemplo, probá sus cuatro accesos y cambiá de nombre si querés actuar como técnico. Los cambios quedan en esta pestaña.</div>
 <main id="page"></main>
 <script>const page = document.querySelector('#page');
 const nav = document.querySelector('#nav');
 const account = document.querySelector('#account');
-const path = location.hash.slice(1) || '/';
+let activePerson;
+const routeLocation = new URL(location.hash.slice(1) || '/', 'https://demo.invalid');
+const path = routeLocation.pathname;
 const id = /^\/casos\/(\d+)$/.exec(path)?.[1];
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
-const demoUsers = [{id:1, name:'Ana Torres', username:'ana'}, {id:2, name:'Luis Vega', username:'luis'}];
-const seedTime = new Date(Date.now() - 2 * 3600000).toISOString();
-const actionKinds = ['Análisis','Cotización','Aprobación','Pedido','Visita','Resultado','Factura','Cierre'];
+const demoPeople = [
+  {id:1,name:'Ana Coordinación'}, {id:2,name:'Luis Técnico'},
+  {id:3,name:'Eva Técnica'}, {id:4,name:'Marta Administración'},
+];
+const quickActions = ['Solicitar cotización','Pedir servicio','Agendar visita','Solicitar facturación'];
 const actionStatuses = ['Pendiente','En curso','Completada'];
-const key = 'aercom-demo-v1';
-const seed = {
-  clients: [{id:1, name:'Planta Norte (ficticia)', kind:'Abonado'}],
-  cases: [{id:1, client_id:1, owner_id:2, equipment:'Bomba BR-12', subject:'Bomba de refrigeración con baja presión',
-    created_at:seedTime, version:1, actions:[{id:1, kind:'Visita', owner_id:2, status:'En curso', note:'Revisar el filtro y medir la presión.',
-    due_date:'', pending_since:seedTime, version:1}], history:[{author:'Ana Torres', username:'ana', timestamp:seedTime, description:'Caso abierto y asignado a Luis Vega'}]}]
+const demoKey = 'aercom-demo-coordinacion-v1';
+const demoPersonKey = demoKey + '-person';
+const demoTime = new Date().toISOString();
+const demoSeed = {
+  clients: [{id:1,name:'Planta Norte (ficticia)',kind:'Abonado'}, {id:2,name:'Taller Sur (ficticio)',kind:'Tercero'}],
+  cases: [
+    {id:1,client_id:1,subject:'Mantenimiento de abono',equipment:'Bomba BR-12 de prueba'},
+    {id:2,client_id:2,subject:'Reparación de tercero',equipment:'Equipo TS-4 de prueba'},
+  ].map(row => ({...row, version:1, created_at:demoTime, assigned_at:demoTime, owner_id:null, actions:[],
+    history:[{author:'Ana Coordinación',timestamp:demoTime,description:'Caso ficticio disponible para probar'}]})),
 };
 const demoId = rows => Math.max(0, ...rows.map(row => row.id)) + 1;
-const who = id => demoUsers.find(user => user.id === Number(id));
-function go(path) {
-  location.hash = path;
-}
-async function api(route, method = 'GET', data = {}) {
-  const state = JSON.parse(sessionStorage.getItem(key)) || structuredClone(seed);
-  const user = who(document.querySelector('#demo-user').value);
+const demoPerson = id => demoPeople.find(row => row.id === Number(id));
+const demoError = (status,message) => Object.assign(new Error(message), {status});
+const demoLabel = (value) => String(value ?? '').trim();
+
+async function api(path, method = 'GET', data = {}) {
+  const url = new URL('/' + path, 'https://demo.invalid');
+  const route = url.pathname.slice(1);
+  const state = JSON.parse(sessionStorage.getItem(demoKey)) || structuredClone(demoSeed);
+  const user = demoPerson(sessionStorage.getItem(demoPersonKey));
   const now = new Date().toISOString();
-  const save = result => { sessionStorage.setItem(key, JSON.stringify(state)); return result; };
+  const save = result => { sessionStorage.setItem(demoKey, JSON.stringify(state)); return result; };
   const view = row => {
-    const client = state.clients.find(client => client.id === Number(row.client_id));
-    const actions = row.actions.map(action => ({...action, owner:who(action.owner_id)?.name}));
-    const next = row.closed_at ? null : actions.find(action => action.status === 'En curso') ||
-      actions.find(action => action.status === 'Pendiente') || {owner:who(row.owner_id)?.name, pending_since:row.assigned_at || row.created_at};
-    return {...row, client:client.name, kind:client.kind, owner:who(row.owner_id)?.name, actions, next};
+    const client = state.clients.find(client => client.id === row.client_id);
+    const actions = row.actions.map(action => ({...action,owner:demoPerson(action.owner_id)?.name}));
+    const next = actions.find(action => action.status === 'En curso') || actions.find(action => action.status === 'Pendiente') ||
+      (!actions.length ? {kind:'',owner:demoPerson(row.owner_id)?.name,pending_since:row.assigned_at} : null);
+    return {...row,client:client.name,kind:client.kind,owner:demoPerson(row.owner_id)?.name,actions,next};
   };
-  const log = (row, description) => row.history.unshift({author:user.name, username:user.username, timestamp:now, description});
+  const log = (row, description) => row.history.unshift({author:user.name,timestamp:now,description});
+  if (route === 'people') return demoPeople;
+  if (route === 'selection') {
+    const chosen = demoPerson(data.person_id);
+    if (!chosen) throw demoError(400,'Elegí un nombre de la lista.');
+    sessionStorage.setItem(demoPersonKey, String(chosen.id));
+    return chosen;
+  }
+  if (!user) throw demoError(401,'Elegí tu nombre para continuar.');
   if (route === 'me') return user;
-  if (route === 'options') return {clients:state.clients, users:demoUsers, actionKinds, actionStatuses};
+  if (route === 'clear-selection') { sessionStorage.removeItem(demoPersonKey); return {}; }
+  if (route === 'options') return {clients:state.clients,users:demoPeople,equipment:[],quickActions,actionStatuses};
   if (route === 'clients') {
-    const client = {id:demoId(state.clients), name:data.name.trim(), kind:data.kind};
-    if (!client.name) throw new Error('Ingresá el nombre del cliente.');
+    const name = demoLabel(data.name);
+    if (!name || !['Abonado','Tercero'].includes(data.kind)) throw demoError(400,'Ingresá el nombre y tipo del cliente.');
+    if (state.clients.some(client => client.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw demoError(409,'Ese cliente ya existe.');
+    const client = {id:demoId(state.clients),name,kind:data.kind};
     state.clients.push(client);
     return save(client);
   }
-  if (route === 'cases') {
-    if (method === 'GET') return state.cases.map(view).reverse();
-    const row = {...data, id:demoId(state.cases), created_at:now, assigned_at:now, version:1, actions:[], history:[]};
-    log(row, 'Caso abierto · ' + row.subject);
-    state.cases.push(row);
-    return save(row);
+  if (route === 'my-pending' || route === 'my-visits' || route === 'queue') {
+    const kind = route === 'my-visits' ? 'Agendar visita' : url.searchParams.get('kind');
+    return state.cases.flatMap(view).flatMap(row => {
+      const info = {case_id:row.id,subject:row.subject,client:row.client,equipment:row.equipment};
+      const open = row.actions.filter(action => action.status !== 'Completada' &&
+        (!kind || action.kind === kind) && (route === 'queue' || action.owner_id === user.id))
+        .map(action => ({...action,...info,action_id:action.id}));
+      if (route === 'my-pending' && row.owner_id === user.id) open.unshift({...info,kind:'Responsable del caso',
+        status:'Abierto',pending_since:row.assigned_at,due_date:''});
+      return open;
+    }).sort((a,b) => a.pending_since.localeCompare(b.pending_since));
   }
+  if (route === 'cases' && method === 'GET') return state.cases.map(view).reverse();
   const [,caseId,section,actionId] = route.split('/');
   const row = state.cases.find(row => row.id === Number(caseId));
-  if (!row) throw new Error('Caso no encontrado.');
-  if (method === 'GET') return view(row);
-  if (row.closed_at) throw new Error('El caso está cerrado.');
-  if (!section) {
-    if (row.owner_id !== data.owner_id) row.assigned_at = now;
-    Object.assign(row, data, {version:row.version + 1});
-    log(row, 'Datos del caso actualizados');
-    return save(row);
+  if (route === 'cases' || (row && !section && method === 'PUT')) {
+    const client_id = Number(data.client_id);
+    const subject = demoLabel(data.subject);
+    const owner_id = demoPerson(data.owner_id)?.id ?? null;
+    if (!subject || !state.clients.some(client => client.id === client_id)) throw demoError(400,'Elegí un cliente e ingresá el asunto.');
+    const values = {client_id,subject,owner_id,equipment:demoLabel(data.equipment)};
+    if (row) {
+      if (row.version !== data.version) throw demoError(409,'Reabrí el editor para aplicar el cambio.');
+      if (row.owner_id !== owner_id) row.assigned_at = now;
+      Object.assign(row,values,{version:row.version + 1});
+      log(row,'Datos del caso actualizados');
+      return save(row);
+    }
+    const created = {...values,id:demoId(state.cases),version:1,created_at:now,assigned_at:now,actions:[],history:[]};
+    log(created,'Caso abierto · ' + subject);
+    state.cases.push(created);
+    return save(created);
   }
-  const action = row.actions.find(action => action.id === Number(actionId));
-  const kind = action?.kind || data.kind;
-  if (kind === 'Factura' && data.status === 'Completada' && !data.note.trim()) throw new Error('Ingresá la referencia de factura.');
-  const closes = kind === 'Cierre' && data.status === 'Completada';
-  if (closes && row.actions.some(other => other !== action && other.status !== 'Completada')) {
-    throw new Error('Completá las demás acciones antes de cerrar el caso.');
+  if (!row) throw demoError(404,'Caso no encontrado.');
+  if (method === 'GET' && !section) return view(row);
+  if (section !== 'actions') throw demoError(404,'Acción no encontrada.');
+  const action = row.actions.find(item => item.id === Number(actionId));
+  if (actionId && !action) throw demoError(404,'Acción no encontrada.');
+  if (action && data.version !== action.version) throw demoError(409,'Reabrí el editor para aplicar el cambio.');
+  const kind = action?.kind ?? data.kind;
+  if (!quickActions.includes(kind)) throw demoError(400,'Elegí una acción válida.');
+  const visit = kind === 'Agendar visita';
+  if (action && data.complete === true) {
+    if (visit && action.owner_id !== user.id) throw demoError(403,'La visita la marca como realizada el técnico asignado.');
+    Object.assign(action,{status:'Completada',completed_at:now,completed_by:user.name,
+      observation:demoLabel(data.observation),version:action.version + 1});
+    log(row,[kind,visit ? 'Realizado' : 'Listo',action.observation].filter(Boolean).join(' · '));
+    return save(action);
   }
-  const updated = {...action, ...data, kind, id:action?.id || demoId(row.actions),
-    version:(action?.version || 0) + 1, pending_since:action?.owner_id == data.owner_id ? action.pending_since : now};
-  if (action) Object.assign(action, updated);
+  const owner = demoPerson(data.owner_id);
+  const note = demoLabel(data.note);
+  const due_date = demoLabel(data.due_date);
+  if (!owner || (visit && !due_date) || (!visit && !note)) throw demoError(400,'Completá los datos obligatorios de la acción.');
+  const updated = {id:action?.id ?? demoId(row.actions),kind,owner_id:owner.id,note,due_date,
+    status:data.status === 'En curso' ? 'En curso' : 'Pendiente',
+    version:(action?.version ?? 0) + 1,pending_since:action?.owner_id === owner.id ? action.pending_since : now};
+  if (action) Object.assign(action,updated);
   else row.actions.push(updated);
-  if (closes) row.closed_at = now;
-  log(row, [closes ? 'Caso cerrado' : kind, data.status, data.note].filter(Boolean).join(' · '));
+  log(row,[action ? 'Acción actualizada' : 'Acción registrada',kind,owner.name,note].filter(Boolean).join(' · '));
   return save(updated);
 }
 
@@ -182,15 +253,46 @@ function bindForm(form, save) {
 
 const submit = text => `<p class="error" role="alert"></p><div class="buttons"><button class="primary" type="submit">${text}</button></div>`;
 
-function login() {
-  page.innerHTML = `<section class="panel login"><h1>Ingresar</h1>
-    <form class="fields"><label>Usuario<input name="username" autocomplete="username" required></label>
-    <label>Contraseña<input type="password" name="password" autocomplete="current-password" required></label>
-    ${submit('Ingresar')}</form></section>`;
-  bindForm(page.querySelector('form'), async data => {
-    await api('login', 'POST', data);
-    location.reload();
-  });
+async function choosePerson({ changing = false } = {}) {
+  const people = await api('people');
+  const picker = document.createElement('section');
+  picker.className = 'panel picker';
+  picker.innerHTML = `<h1>${changing ? 'Cambiar nombre' : 'Elegí tu nombre'}</h1>
+    <p class="muted">${people.length ? 'El historial registra los cambios con el nombre que elijas.' :
+      'La lista está vacía. Pedile a Sistemas que cargue los nombres del equipo.'}</p>
+    <div class="person-list">${people.map(person => `<button type="button" data-person="${person.id}"
+      ${person.id === activePerson?.id ? 'disabled' : ''}>${escapeHtml(person.name)}
+      ${person.id === activePerson?.id ? '<small>Activo</small>' : '<span aria-hidden="true">→</span>'}</button>`).join('')}</div>
+    <p class="error" role="alert"></p>
+    ${changing ? '<div class="buttons picker-controls"><button type="button" data-cancel>Cancelar</button><button type="button" data-clear>Quitar selección</button></div>' : ''}`;
+  function bind(button, route, data) {
+    button.onclick = async () => {
+      const enabled = [...picker.querySelectorAll('button:not(:disabled)')];
+      enabled.forEach(control => { control.disabled = true; });
+      try {
+        await api(route, 'POST', data);
+        location.reload();
+      } catch (error) {
+        picker.querySelector('.error').textContent = error.message;
+        enabled.forEach(control => { control.disabled = false; });
+      }
+    };
+  }
+  for (const button of picker.querySelectorAll('[data-person]')) {
+    bind(button, 'selection', { person_id: Number(button.dataset.person) });
+  }
+  if (changing) {
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('aria-label', 'Cambiar nombre');
+    dialog.append(picker);
+    picker.querySelector('[data-cancel]').onclick = () => dialog.close();
+    bind(picker.querySelector('[data-clear]'), 'clear-selection', {});
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  } else {
+    page.replaceChildren(picker);
+  }
 }
 
 function heading(title, subtitle, button = '') {
@@ -202,7 +304,7 @@ const formatter = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeSty
 const displayDate = date => date ? formatter.format(new Date(date)) : '—';
 const selectOptions = (rows, value, label) => rows.map(row =>
   `<option value="${row.id}" ${row.id === Number(value) ? 'selected' : ''}>${h(label(row))}</option>`).join('');
-const userOptions = (users, value) => selectOptions(users, value, row => `${row.name} (@${row.username})`);
+const userOptions = (users, value) => selectOptions(users, value, row => row.name);
 const clientOptions = (clients, value) => selectOptions(clients, value, row => `${row.name} · ${row.kind}`);
 
 function poll(refresh, status) {
@@ -215,7 +317,7 @@ function poll(refresh, status) {
       status.hidden = true;
     } catch (error) {
       status.textContent = error.status === 401
-        ? 'La sesión venció. Volvé a ingresar en otra pestaña para conservar tu edición.'
+        ? 'La selección venció. Elegí tu nombre en otra pestaña para conservar tu edición.'
         : 'No se pudo actualizar. Reintentando…';
       status.hidden = false;
     } finally { running = false; }
@@ -256,25 +358,51 @@ async function casesPage() {
 function caseInputs({ clients, users }, row = {}) {
   return `<label class="wide">Cliente<select name="client_id" required><option value="">Seleccionar cliente</option>${clientOptions(clients, row.client_id)}</select></label>
     <label class="wide">Asunto<input name="subject" required maxlength="180" value="${h(row.subject)}"></label>
-    <label>Equipo (opcional)<input name="equipment" maxlength="160" value="${h(row.equipment)}"></label>
+    <label data-equipment hidden>Equipo registrado<select name="equipment_id"><option value="">Sin seleccionar</option></select></label>
+    <label>Equipo (opcional)<input name="equipment" maxlength="160" value="${h(row.equipment_id ? '' : row.equipment)}"></label>
     <label>Responsable (opcional)<select name="owner_id"><option value="">Sin asignar</option>${userOptions(users, row.owner_id)}</select></label>`;
+}
+
+const equipmentLabel = row => [row.name, row.plant, row.reference].filter(Boolean).join(' · ');
+
+function bindEquipment(form, choices, selected) {
+  const client = form.elements.client_id;
+  const equipment = form.elements.equipment_id;
+  const manual = form.elements.equipment;
+  function toggleManual() {
+    manual.disabled = Boolean(equipment.value);
+    manual.closest('label').hidden = manual.disabled;
+  }
+  function populate(value) {
+    const rows = choices.equipment.filter(row => row.client_id === Number(client.value));
+    equipment.innerHTML = '<option value="">Sin seleccionar</option>' + selectOptions(rows, value, equipmentLabel);
+    equipment.closest('label').hidden = rows.length === 0;
+    toggleManual();
+  }
+  client.addEventListener('change', () => populate(null));
+  equipment.addEventListener('change', toggleManual);
+  populate(selected);
 }
 
 async function newPage() {
   page.innerHTML = heading('Nuevo caso', 'Registrá un pedido de Servicios') +
     '<section class="panel narrow" id="new-case"></section>';
   const choices = await api('options');
+  const params = new URLSearchParams(routeLocation.search);
+  const client = choices.clients.find(row => row.id === Number(params.get('cliente')));
+  const equipment = choices.equipment.find(row => row.client_id === client?.id && row.id === Number(params.get('equipo')));
   const panel = page.querySelector('#new-case');
-  panel.innerHTML = `<h2>Datos del caso</h2><form id="create-case" class="fields two">${caseInputs(choices)}
+  panel.innerHTML = `<h2>Datos del caso</h2><form id="create-case" class="fields two">${caseInputs(choices, { client_id: client?.id })}
     <div class="wide">${submit('Crear caso')}</div></form>
     <details class="client-create"><summary>+ Dar de alta un cliente</summary>
     <form id="create-client" class="fields two"><label>Nombre del cliente<input name="name" required maxlength="160"></label>
     <label>Tipo de cliente<select name="kind"><option>Abonado</option><option>Tercero</option></select></label>
     <div class="wide">${submit('Guardar cliente')}</div></form></details>`;
   const form = panel.querySelector('#create-case');
+  bindEquipment(form, choices, equipment?.id);
   bindForm(form, async data => {
     const row = await api('cases', 'POST', data);
-    go('/casos/' + row.id);
+    location.hash = '/casos/' + row.id;
   });
   const clientForm = panel.querySelector('#create-client');
   bindForm(clientForm, async data => {
@@ -282,6 +410,7 @@ async function newPage() {
     const select = form.elements.client_id;
     select.add(new Option(client.name + ' · ' + client.kind, client.id));
     select.value = client.id;
+    select.dispatchEvent(new Event('change'));
     clientForm.reset();
     clientForm.closest('details').open = false;
   });
@@ -289,34 +418,64 @@ async function newPage() {
 
 function summary(row) {
   const items = [['Cliente', row.client], ['Tipo', row.kind], ['Responsable', row.owner || 'Sin asignar'],
-    ['Equipo', row.equipment || 'Sin registrar'], ['Alta', displayDate(row.created_at)]];
+    ['Equipo', [row.equipment, row.equipment_plant, row.equipment_reference].filter(Boolean).join(' · ') || 'Sin registrar'], ['Alta', displayDate(row.created_at)]];
   return `<dl class="summary">${items.map(([label, value]) => `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>`;
 }
 
 const caseStatus = row => `<span class="badge ${row.closed_at ? '' : 'open'}">${row.closed_at ? 'Cerrado' : 'Abierto'}</span>`;
 const plannedDate = date => date ? date.split('-').reverse().join('/') : '';
 
-function actionInputs(choices, action) {
-  return `${action ? '' : `<label>Tipo<select name="kind">${choices.actionKinds.map(kind => `<option>${kind}</option>`).join('')}</select></label>`}
-    <label>Responsable<select name="owner_id" required><option value="">Seleccionar responsable</option>${userOptions(choices.users, action?.owner_id)}</select></label>
-    <label>Estado<select name="status">${choices.actionStatuses.map(status => `<option ${status === action?.status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>
-    <label>Fecha prevista (opcional)<input type="date" name="due_date" value="${h(action?.due_date)}"></label>
-    <label class="wide">Detalle o referencia de factura<textarea name="note" rows="3" maxlength="3000">${h(action?.note)}</textarea></label>`;
+const quickActionDetails = {
+  'Solicitar cotización': { owner: 'Responsable', note: 'Qué hay que cotizar', description: 'Asigná qué hay que cotizar.' },
+  'Pedir servicio': { owner: 'Responsable de Coordinación', note: 'Qué servicio hay que hacer', description: 'Pasá el trabajo a Coordinación.' },
+  'Agendar visita': { owner: 'Técnico', note: 'Indicaciones para el técnico (opcional)', description: 'Elegí fecha y técnico.' },
+  'Solicitar facturación': { owner: 'Responsable de Administración', note: 'Qué hay que facturar', description: 'Enviá el pedido a Administración.' },
+};
+
+function actionInputs(choices, action, kind = action?.kind) {
+  const quick = quickActionDetails[kind];
+  const visit = kind === 'Agendar visita';
+  const states = choices.actionStatuses.filter(status => !quick || status !== 'Completada');
+  return `<label>${quick?.owner ?? 'Responsable'}<select name="owner_id" required><option value="">Seleccionar</option>${userOptions(choices.users, action?.owner_id)}</select></label>
+    <label>${visit ? 'Fecha de visita' : 'Fecha prevista (opcional)'}<input type="date" name="due_date" ${visit ? 'required' : ''} value="${h(action?.due_date)}"></label>
+    <label class="wide">${quick?.note ?? 'Detalle'}<textarea name="note" rows="3" maxlength="3000" ${quick && !visit ? 'required' : ''}>${h(action?.note)}</textarea></label>
+    ${action ? `<label>Estado<select name="status">${states.map(status => `<option ${status === action.status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>` : ''}`;
 }
 
 function actionCard(action, choices, closed) {
-  return `<article class="action" data-card="${action.id}"><div class="action-view"><div class="section-head">
-    <h3>${h(action.kind)}</h3><span class="badge ${action.status === 'En curso' ? 'open' : ''}">${h(action.status)}</span></div>
-    <div class="action-meta">${h(action.owner)}${action.due_date ? ' · Prevista ' + plannedDate(action.due_date) : ''}
-    ${action.status === 'Completada' ? '' : ' · Desde ' + displayDate(action.pending_since)}</div>
-    ${action.note ? `<p>${h(action.note)}</p>` : ''}</div>
-    ${closed ? '' : `<details><summary>Editar acción</summary><form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
+  const complete = action.status === 'Completada';
+  const visit = action.kind === 'Agendar visita';
+  const done = visit ? 'Realizado' : 'Listo';
+  const canComplete = !closed && !complete && (!visit || action.owner_id === activePerson.id);
+  const completion = canComplete && (visit
+    ? `<details><summary>Marcar realizado</summary><form class="fields" data-complete data-action="${action.id}" data-version="${action.version}">
+      <label>Observación si quedó algo pendiente<textarea name="observation" rows="3" maxlength="3000"></textarea></label>
+      ${submit('Registrar como realizado')}</form></details>`
+    : `<form class="complete-inline" data-complete data-action="${action.id}" data-version="${action.version}">
+      ${submit('Marcar listo')}</form>`);
+  return `<article class="action${routeLocation.hash === `#accion-${action.id}` ? ' action-target' : ''}" id="accion-${action.id}" data-card="${action.id}">
+    <div class="action-view"><div class="section-head">
+    <h3>${h(action.kind)}</h3><span class="badge ${complete || action.status === 'En curso' ? 'open' : ''}">${complete ? '✓ ' + done : h(action.status)}</span></div>
+    <div class="action-meta">${h(action.owner)}${action.due_date ? ' · ' + (visit ? 'Visita ' : 'Prevista ') + plannedDate(action.due_date) : ''}
+    ${complete ? '' : ' · Desde ' + displayDate(action.pending_since)}</div>
+    ${complete && action.completed_at ? `<p class="done-meta">${h(action.completed_by)} · ${displayDate(action.completed_at)}</p>` : ''}
+    ${action.note ? `<p>${h(action.note)}</p>` : ''}
+    ${action.observation ? `<p><strong>Observación</strong> ${h(action.observation)}</p>` : ''}</div>
+    ${completion || ''}
+    ${closed || complete ? '' : `<details><summary>Editar acción</summary><form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
       <div class="wide">${submit('Guardar acción')}</div></form></details>`}</article>`;
+}
+
+function quickActionPanel(choices, closed) {
+  if (closed) return '';
+  return `<div class="quick-actions">${choices.quickActions.map(kind =>
+    `<button type="button" data-quick="${h(kind)}"><strong>${h(kind)}</strong><small>${quickActionDetails[kind].description}</small></button>`).join('')}</div>
+    <details class="quick-editor" hidden><summary></summary><form class="fields two" id="new-action"></form></details>`;
 }
 
 function historyEntries(history) {
   return `<ol class="timeline">${history.map(entry => `<li>
-    <strong>${h(entry.author)}</strong> <small>@${h(entry.username)} · ${displayDate(entry.timestamp)}</small>
+    <strong>${h(entry.author)}</strong> <small>${displayDate(entry.timestamp)}</small>
     <div>${h(entry.description)}</div></li>`).join('')}</ol>`;
 }
 
@@ -330,33 +489,56 @@ async function detailPage() {
   let applied = 0;
 
   function markup(row) {
-    const next = row.closed_at ? `<p>Cerrado el ${displayDate(row.closed_at)}</p>` :
-      `<h3>${h(row.next.kind || 'Por definir')}</h3><p>${h(row.next.owner || 'Sin asignar')}<br>
-      <span class="muted">Desde ${displayDate(row.next.pending_since)}</span></p>`;
+    const next = row.closed_at ? `<p>Cerrado el ${displayDate(row.closed_at)}</p>`
+      : row.next ? `<h3>${h(row.next.kind || 'Por definir')}</h3><p>${h(row.next.owner || 'Sin asignar')}<br>
+      <span class="muted">Desde ${displayDate(row.next.pending_since)}</span></p>`
+      : '<p>No quedan acciones pendientes.</p>';
     return `<div id="detail-heading">${heading(h(row.subject), 'Caso #' + row.id, caseStatus(row))}</div>
       <section class="panel"><div id="case-summary">${summary(row)}</div><div id="case-editor">
       ${row.closed_at ? '' : `<details class="client-create"><summary>Editar datos del caso</summary>
         <form id="edit-case" data-version="${row.version}" class="fields two">${caseInputs(choices, row)}<div class="wide">${submit('Guardar datos')}</div></form></details>`}</div></section>
       <div class="details"><section class="panel"><h2>Acciones</h2><div id="action-editor">
-      ${row.closed_at ? '' : `<details class="new-action"><summary>+ Registrar acción</summary>
-        <form id="new-action" class="fields two">${actionInputs(choices)}<div class="wide">${submit('Registrar acción')}</div></form></details>`}</div>
+      ${quickActionPanel(choices, row.closed_at)}</div>
       <div id="actions">${row.actions.length ? row.actions.map(action => actionCard(action, choices, row.closed_at)).join('') : '<p class="muted">Todavía no hay acciones.</p>'}</div>
       </section><aside><section class="panel"><h2>Próxima acción</h2><div id="next">${next}</div></section>
       <section class="panel"><h2>Historial</h2><div id="history">${historyEntries(row.history)}</div></section></aside></div>`;
   }
 
-  function bindEditors(container) {
-    for (const form of container.querySelectorAll('form')) {
-      const target = form.id === 'edit-case' ? route : route + '/actions' + (form.dataset.action ? '/' + form.dataset.action : '');
-      const method = form.id === 'new-action' ? 'POST' : 'PUT';
-      const editor = form.closest('details');
+  function bindEditors(container, row) {
+    const editor = container.querySelector('.quick-editor');
+    if (editor) {
+      const form = editor.querySelector('form');
+      for (const button of container.querySelectorAll('[data-quick]')) {
+        button.onclick = () => {
+          const kind = button.dataset.quick;
+          if (editor.open && form.dataset.kind === kind) return;
+          if (editor.open && [...new FormData(form).values()].some(Boolean) &&
+              !window.confirm('¿Cambiar de acción y descartar lo ingresado?')) return;
+          form.dataset.kind = kind;
+          editor.querySelector('summary').textContent = kind;
+          form.innerHTML = actionInputs(choices, null, kind) + `<div class="wide">${submit('Guardar acción')}</div>`;
+          editor.hidden = false;
+          editor.open = true;
+          form.elements.owner_id.focus();
+        };
+      }
       bindForm(form, async data => {
-        await api(target, method, { ...data, version: Number(form.dataset.version) });
+        await api(route + '/actions', 'POST', { ...data, kind: form.dataset.kind, status: 'Pendiente' });
         editor.open = false;
         await refresh(true);
       });
-      editor.addEventListener('toggle', () => {
-        if (!editor.open && editor.isConnected) refresh(true).catch(() => {});
+    }
+    for (const form of container.querySelectorAll('form:not(#new-action)')) {
+      if (form.id === 'edit-case') bindEquipment(form, choices, row.equipment_id);
+      const target = form.id === 'edit-case' ? route : route + '/actions/' + form.dataset.action;
+      const details = form.closest('details');
+      bindForm(form, async data => {
+        await api(target, 'PUT', { ...data, version: Number(form.dataset.version), complete: 'complete' in form.dataset });
+        if (details) details.open = false;
+        await refresh(true);
+      });
+      details?.addEventListener('toggle', () => {
+        if (!details.open && details.isConnected) refresh(true).catch(() => {});
       });
     }
   }
@@ -364,7 +546,7 @@ async function detailPage() {
   function render(row) {
     const next = document.createElement('div');
     next.innerHTML = markup(row);
-    bindEditors(next);
+    bindEditors(next, row);
     if (!region.querySelector('details[open]')) {
       region.replaceChildren(...next.childNodes);
       return;
@@ -396,30 +578,78 @@ async function detailPage() {
     render(row);
   }
   await refresh();
+  if (/^#accion-\d+$/.test(routeLocation.hash)) document.getElementById(routeLocation.hash.slice(1))?.scrollIntoView();
   poll(refresh, page.querySelector('#sync-notice'));
 }
 
+const queues = {
+  'Técnica · Cotizaciones': 'Solicitar cotización',
+  'Coordinación · Pedidos de servicio': 'Pedir servicio',
+  'Coordinación · Visitas': 'Agendar visita',
+  'Administración · Facturación': 'Solicitar facturación',
+};
+
+async function pendingPage(mode = 'personal') {
+  const visits = mode === 'visits';
+  const team = mode === 'team';
+  const title = team ? 'Pendientes por puesto' : visits ? 'Mis visitas' : 'Mis pendientes';
+  page.innerHTML = heading(title, team ? 'Elegí un puesto para ver sus acciones abiertas' : 'A cargo de ' + h(activePerson.name)) +
+    syncNotice + `<section class="panel">
+      ${team ? `<div class="toolbar"><label>Puesto<select id="queue-kind">${Object.entries(queues).map(([label, kind]) =>
+        `<option value="${h(kind)}">${h(label)}</option>`).join('')}</select></label></div>` : ''}
+      <div class="table-area" id="pending-list"></div></section>`;
+  const list = page.querySelector('#pending-list');
+  const queue = page.querySelector('#queue-kind');
+  let snapshot;
+  let request = 0;
+  async function refresh() {
+    const current = ++request;
+    const endpoint = team ? 'queue?kind=' + encodeURIComponent(queue.value) : visits ? 'my-visits' : 'my-pending';
+    const rows = await api(endpoint);
+    const state = JSON.stringify(rows);
+    if (current !== request || state === snapshot) return;
+    snapshot = state;
+    list.innerHTML = rows.length ? `<table><thead><tr><th>Caso</th><th>Cliente</th><th>Acción</th>
+      ${team ? '<th>Responsable</th>' : ''}<th>Estado</th><th>Desde</th><th>${visits ? 'Fecha de visita' : 'Fecha prevista'}</th></tr></thead><tbody>
+      ${rows.map(row => `<tr><td><a href="#/casos/${row.case_id}${row.action_id ? '#accion-' + row.action_id : ''}">${h(row.subject)}</a><br>
+      <small class="muted">#${row.case_id}</small></td><td>${h(row.client)}${row.equipment ? `<br><small>${h(row.equipment)}</small>` : ''}</td>
+      <td>${h(row.kind)}${row.note ? `<br><small>${h(row.note)}</small>` : ''}</td>${team ? `<td>${h(row.owner)}</td>` : ''}
+      <td><span class="badge ${row.status === 'En curso' ? 'open' : ''}">${h(row.status)}</span></td>
+      <td>${displayDate(row.pending_since)}</td><td>${plannedDate(row.due_date) || '—'}</td></tr>`).join('')}</tbody></table>`
+      : '<p class="muted">No hay pendientes en este listado.</p>';
+  }
+  const notice = page.querySelector('#sync-notice');
+  queue?.addEventListener('change', () => {
+    refresh().catch(error => { notice.textContent = error.message; notice.hidden = false; });
+  });
+  await refresh();
+  poll(refresh, notice);
+}
+
 async function start() {
-  let user;
-  try { user = await api('me'); }
+  try { activePerson = await api('me'); }
   catch (error) {
-    if (error.status === 401) return login();
+    if (error.status === 401) return choosePerson();
     throw error;
   }
   nav.hidden = account.hidden = false;
-  document.querySelector('#identity').textContent = user.name;
-  nav.querySelector(path === '/nuevo' ? 'a:last-child' : 'a:first-child').setAttribute('aria-current', 'page');
-  document.querySelector('#logout').onclick = async () => { await api('logout', 'POST', {}); location.reload(); };
+  document.querySelector('#identity').textContent = activePerson.name;
+  nav.querySelector(`a[href="#${path}"]`)?.setAttribute('aria-current', 'page');
+  const change = document.querySelector('#change-person');
+  change.onclick = async () => {
+    change.disabled = true;
+    try { await choosePerson({ changing: true }); }
+    catch (error) { document.querySelector('#identity-error').textContent = error.message; }
+    finally { change.disabled = false; }
+  };
   if (path === '/nuevo') await newPage();
   else if (id) await detailPage();
+  else if (path === '/mis-pendientes') await pendingPage();
+  else if (path === '/puestos') await pendingPage('team');
+  else if (path === '/mis-visitas') await pendingPage('visits');
   else await casesPage();
 }
 
-document.querySelector('#demo-user').value = sessionStorage.getItem('demo-user') || '1';
-document.querySelector('#demo-user').onchange = event => {
-  sessionStorage.setItem('demo-user', event.target.value);
-  location.reload();
-};
 window.addEventListener('hashchange', () => location.reload());
 start().catch(error => {
   const status = document.createElement('p');
