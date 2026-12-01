@@ -47,6 +47,10 @@ export function initializeCases(db) {
         db.exec(`ALTER TABLE actions ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
       }
     }
+    if (!actionColumns.some(column => column.name === 'service_order_id')) {
+      db.exec('ALTER TABLE actions ADD COLUMN service_order_id INTEGER REFERENCES actions(id)');
+    }
+    db.exec('CREATE INDEX IF NOT EXISTS visit_service_order ON actions(service_order_id) WHERE service_order_id IS NOT NULL');
     if (!db.prepare("PRAGMA table_info('history')").all().some(column => column.name === 'author_name')) {
       db.exec(`
         ALTER TABLE history ADD COLUMN author_name TEXT NOT NULL DEFAULT '';
@@ -112,7 +116,7 @@ export function listCases(db) {
     const actions = db.prepare("SELECT actions.*, users.name AS owner FROM actions JOIN users ON users.id = actions.owner_id ORDER BY actions.id").all();
     const byCase = Map.groupBy(actions, action => action.case_id);
     return db.prepare(caseQuery + ' ORDER BY cases.id DESC').all().map(row => ({
-      ...row, next: nextAction(row, byCase.get(row.id) ?? []),
+      ...row, ...caseProgress(row, byCase.get(row.id) ?? []),
     }));
   });
 }
@@ -228,7 +232,7 @@ export function detail(db, id) {
       SELECT id, timestamp, description, author_name AS author
       FROM history WHERE case_id = ? ORDER BY history.id DESC
     `).all(id);
-    return { ...row, actions, history, next: nextAction(row, actions) };
+    return { ...row, actions, history, ...caseProgress(row, actions) };
   });
 }
 
@@ -314,6 +318,19 @@ function checkVisitSchedule(db, values, previous, confirmation) {
   });
 }
 
+function visitOrder(db, caseId, kind, data, previous) {
+  if (data.service_order_id == null || data.service_order_id === '') return previous?.service_order_id ?? null;
+  const orderId = Number(data.service_order_id);
+  if (kind !== 'Agendar visita' || !Number.isSafeInteger(orderId) || orderId <= 0 ||
+      !db.prepare("SELECT id FROM actions WHERE id = ? AND case_id = ? AND kind = 'Pedir servicio'").get(orderId, caseId)) {
+    throw new HttpError(400, 'Seleccioná un pedido de servicio del mismo caso.');
+  }
+  if (previous && orderId !== previous.service_order_id) {
+    throw new HttpError(400, 'El vínculo con el pedido se establece al agendar desde la bandeja.');
+  }
+  return orderId;
+}
+
 export function saveAction(db, caseId, data, author, actionId) {
   return transaction(db, () => {
     ensureOpen(getCase(db, caseId));
@@ -324,6 +341,7 @@ export function saveAction(db, caseId, data, author, actionId) {
       data = { ...previous, status: 'Completada', observation: data.observation };
     }
     const kind = previous ? previous.kind : data.kind;
+    const orderId = visitOrder(db, caseId, kind, data, previous);
     if (!previous && kind === 'Cierre') throw new HttpError(400, 'El cierre administrativo quedó fuera del seguimiento.');
     const completing = data.status === 'Completada' && previous?.status !== 'Completada';
     if (completing && kind === 'Agendar visita' &&
@@ -347,17 +365,24 @@ export function saveAction(db, caseId, data, author, actionId) {
     const row = previous
       ? db.prepare('UPDATE actions SET owner_id = ?, status = ?, due_date = ?, note = ?, start_time = ?, end_time = ?, service = ?, visit_location = ?, shift = ?, pending_since = ?, completed_at = ?, completed_by = ?, observation = ?, version = version + 1 WHERE id = ? RETURNING *')
         .get(...values, since, ...completion, actionId)
-      : db.prepare('INSERT INTO actions (case_id, kind, owner_id, status, due_date, note, start_time, end_time, service, visit_location, shift, pending_since, completed_at, completed_by, observation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *')
-        .get(caseId, kind, ...values, since, ...completion);
+      : db.prepare('INSERT INTO actions (case_id, kind, owner_id, status, due_date, note, start_time, end_time, service, visit_location, shift, pending_since, completed_at, completed_by, observation, service_order_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *')
+        .get(caseId, kind, ...values, since, ...completion, orderId);
     const owner = db.prepare('SELECT name FROM users WHERE id = ?').get(row.owner_id).name;
     const description = previous
       ? 'Acción actualizada · ' + kind + ' · ' + changedFields(previous, { ...row, owner }, {
         status: 'Estado', owner: 'Responsable', due_date: 'Fecha prevista', note: 'Detalle', observation: 'Observación', ...visitLabels,
       })
-      : ['Acción registrada', kind, row.status, owner, row.due_date, row.note].filter(Boolean).join(' · ');
+      : ['Acción registrada', kind, row.status, owner, row.due_date, row.note, orderId && 'Pedido #' + orderId].filter(Boolean).join(' · ');
     record(db, caseId, author, timestamp, description);
     return row;
   });
+}
+
+function caseProgress(row, actions) {
+  return {
+    without_pending: !row.closed_at && actions.length > 0 && actions.every(action => action.status === 'Completada'),
+    next: nextAction(row, actions),
+  };
 }
 
 export function nextAction(row, actions) {
@@ -375,6 +400,8 @@ export function myPending(db, personId) {
     FROM cases LEFT JOIN clients ON clients.id = cases.client_id
   LEFT JOIN internal_equipment ON internal_equipment.id = cases.internal_equipment_id
     WHERE cases.closed_at IS NULL AND cases.owner_id = ?
+      AND (NOT EXISTS (SELECT 1 FROM actions WHERE case_id = cases.id)
+        OR EXISTS (SELECT 1 FROM actions WHERE case_id = cases.id AND status != 'Completada'))
     UNION ALL
     SELECT cases.id, cases.subject, COALESCE(clients.name, internal_equipment.category), actions.id, actions.kind,
            actions.status, actions.pending_since, actions.due_date, COALESCE(clients.kind, internal_equipment.category)
@@ -386,20 +413,31 @@ export function myPending(db, personId) {
   `).all(personId, personId);
 }
 
-export function actionQueue(db, kind, personId = null) {
+export function actionQueue(db, kind, personId = null, includeCompleted = false) {
   if (!quickActions.includes(kind)) throw new HttpError(400, 'Seleccioná un puesto válido.');
-  return db.prepare(`
+  const rows = db.prepare(`
     SELECT cases.id AS case_id, cases.subject, COALESCE(clients.name, internal_equipment.category) AS client, cases.equipment,
            COALESCE(clients.kind, internal_equipment.category) AS origin,
            actions.id AS action_id, actions.kind, actions.status, actions.due_date,
-           actions.pending_since, actions.note, users.name AS owner
+           actions.pending_since, actions.note, users.name AS owner,
+           actions.start_time, actions.end_time, actions.visit_location, actions.service,
+           actions.completed_at, actions.completed_by, actions.observation,
+           CASE WHEN actions.kind = 'Pedir servicio' THEN (
+             SELECT json_group_array(json_object('id', visits.id, 'due_date', visits.due_date,
+               'start_time', visits.start_time, 'end_time', visits.end_time, 'status', visits.status)
+               ORDER BY visits.due_date, visits.start_time, visits.id)
+             FROM actions AS visits WHERE visits.service_order_id = actions.id AND visits.kind = 'Agendar visita'
+           ) END AS linked_visits
     FROM actions JOIN cases ON cases.id = actions.case_id
     LEFT JOIN clients ON clients.id = cases.client_id
   LEFT JOIN internal_equipment ON internal_equipment.id = cases.internal_equipment_id JOIN users ON users.id = actions.owner_id
-    WHERE cases.closed_at IS NULL AND actions.kind = ? AND actions.status != 'Completada'
-      AND (? IS NULL OR actions.owner_id = ?)
+    WHERE actions.kind = ? AND (
+      (cases.closed_at IS NULL AND actions.status != 'Completada') OR (? AND actions.status = 'Completada')
+    ) AND (? IS NULL OR actions.owner_id = ?)
     ORDER BY NULLIF(actions.due_date, '') IS NULL, actions.due_date, actions.pending_since, actions.id
-  `).all(kind, personId, personId);
+  `).all(kind, Number(includeCompleted), personId, personId);
+  return rows.map(({linked_visits, ...row}) => kind === 'Pedir servicio'
+    ? {...row, linked_visits:JSON.parse(linked_visits)} : row);
 }
 
 

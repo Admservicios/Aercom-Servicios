@@ -8,7 +8,7 @@ const demoActionStatuses = ['Pendiente','En curso','Completada'];
 const demoKey = 'aercom-demo-unificada-v1';
 const demoPersonKey = demoKey + '-person';
 const demoTime = new Date().toISOString();
-const seedMonday = monday(new Date());
+const seedMonday = monday(officeTodayDate());
 const demoVisits = [
   [1, 2, 0, '08:00', '10:00', 'Control periódico', 'Planta Norte · Sitio de prueba'],
   [1, 5, 1, '07:00', '09:00', 'Mantenimiento preventivo', 'Planta Norte · Sitio de prueba'],
@@ -24,7 +24,7 @@ const demoVisits = [
 const demoSeed = {
   plants: [{id:1,client_id:1,name:'Planta de prueba',address:'Ubicación ficticia'}],
   equipment: [{id:1,plant_id:1,name:'Bomba de prueba BR-12',reference:'BR-12'}],
-  contracts: [{id:1,client_id:1,reference:'CONTRATO-DEMO',description:'Abono ficticio',expires_on:localDateKey(offsetDay(new Date(),3))}], billing: [],
+  contracts: [{id:1,client_id:1,reference:'CONTRATO-DEMO',description:'Abono ficticio',expires_on:localDateKey(offsetDay(officeTodayDate(),3))}], billing: [],
   clients: [{id:1,name:'Planta Norte (ficticia)',kind:'Abonado'}, {id:2,name:'Taller Sur (ficticio)',kind:'Tercero'}],
   cases: [
     {id:1,client_id:1,subject:'Mantenimiento de abono',equipment:'Bomba BR-12 de prueba'},
@@ -33,8 +33,8 @@ const demoSeed = {
     {id:4,client_id:null,internal_equipment_id:2,subject:'Preparación de stock',equipment:'Compresor de prueba'},
   ].map(row => ({...row, version:1, created_at:demoTime, assigned_at:demoTime, owner_id:1, actions:[
     ...demoVisits.filter(visit => visit.caseId === row.id),
-    ...[{caseId:3, id:8, kind:'Solicitar cotización', owner_id:3, due_date:localDateKey(offsetDay(new Date(), -1))},
-      {caseId:4, id:9, kind:'Solicitar facturación', owner_id:4, due_date:localDateKey(offsetDay(new Date(), 2))}]
+    ...[{caseId:3, id:8, kind:'Solicitar cotización', owner_id:3, due_date:localDateKey(offsetDay(officeTodayDate(), -1))},
+      {caseId:4, id:9, kind:'Solicitar facturación', owner_id:4, due_date:localDateKey(offsetDay(officeTodayDate(), 2))}]
       .filter(action => action.caseId === row.id)
       .map(action => ({...action, status:'Pendiente', pending_since:demoTime, version:1})),
   ],
@@ -74,7 +74,8 @@ async function demoApi(path, method = 'GET', data = {}) {
       (!actions.length ? {kind:'',owner:demoPerson(row.owner_id)?.name,pending_since:row.assigned_at} : null);
     const equipment = demoEquipment(state).find(item => item.id === row.equipment_id);
     const internal = state.internalUnits.find(item => item.id === row.internal_equipment_id);
-    return {...row,equipment_reference:equipment?.reference ?? internal?.reference,equipment_plant:equipment?.plant ?? internal?.location,client:client?.name ?? internal?.category,kind:client?.kind ?? internal?.category,owner:demoPerson(row.owner_id)?.name,actions,next};
+    return {...row,equipment_reference:equipment?.reference ?? internal?.reference,equipment_plant:equipment?.plant ?? internal?.location,client:client?.name ?? internal?.category,kind:client?.kind ?? internal?.category,owner:demoPerson(row.owner_id)?.name,actions,next,
+      without_pending:!row.closed_at && actions.length > 0 && actions.every(action => action.status === 'Completada')};
   };
   const log = (row, description) => row.history.unshift({author:user.name,timestamp:now,description});
   if (route === 'people') return state.profiles;
@@ -171,11 +172,13 @@ async function demoApi(path, method = 'GET', data = {}) {
   if (route === 'my-pending' || route === 'my-visits' || route === 'queue') {
     const kind = route === 'my-visits' ? 'Agendar visita' : url.searchParams.get('kind');
     return state.cases.flatMap(view).flatMap(row => {
-      const info = {case_id:row.id,subject:row.subject,client:row.client,equipment:row.equipment};
-      const open = row.actions.filter(action => action.status !== 'Completada' &&
+      const info = {case_id:row.id,subject:row.subject,client:row.client,equipment:row.equipment,origin:row.kind};
+      const includeDone = route === 'my-visits' && url.searchParams.get('realizadas') === '1';
+      const open = row.actions.filter(action => (action.status !== 'Completada' || includeDone) &&
         (!kind || action.kind === kind) && (route === 'queue' || action.owner_id === user.id))
-        .map(action => ({...action,...info,action_id:action.id}));
-      if (route === 'my-pending' && row.owner_id === user.id) open.unshift({...info,kind:'Responsable del caso',
+        .map(action => ({...action,...info,action_id:action.id,
+          ...(action.kind === 'Pedir servicio' && {linked_visits:row.actions.filter(visit => visit.service_order_id === action.id)})}));
+      if (route === 'my-pending' && !row.without_pending && row.owner_id === user.id) open.unshift({...info,kind:'Responsable del caso',
         status:'Abierto',pending_since:row.assigned_at,due_date:''});
       return open;
     }).sort((a,b) => a.pending_since.localeCompare(b.pending_since));
@@ -249,7 +252,13 @@ async function demoApi(path, method = 'GET', data = {}) {
         {code:'visit-overlap', confirmation, technician:owner.name, conflicts});
     }
   }
+  const orderId = data.service_order_id ? Number(data.service_order_id) : null;
+  if (orderId && (!visit || !row.actions.some(item => item.id === orderId && item.kind === 'Pedir servicio') ||
+      (action && action.service_order_id !== orderId))) {
+    throw demoError(400,'Seleccioná un pedido de servicio del mismo caso.');
+  }
   const visitDetails = visit ? {
+    service_order_id:action?.service_order_id ?? orderId,
     start_time, end_time, service: demoLabel(data.service ?? action?.service),
     visit_location: demoLabel(data.visit_location ?? action?.visit_location),
     shift: demoLabel(data.shift ?? action?.shift),

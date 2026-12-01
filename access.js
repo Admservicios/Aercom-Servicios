@@ -31,7 +31,8 @@ const canReadOwnAction = (user, action) => action.owner_id === user.id &&
 export function caseForAccount(row, user) {
   const inScope = canSeeInWorklist(user, row.kind);
   const actions = row.actions.filter(action => inScope && (canManageAction(user, action.kind) || canReadOwnAction(user, action)))
-    .map(action => ({...action, canEdit:inScope && canManageAction(user, action.kind)}));
+    .map(action => ({...action, canEdit:inScope && canManageAction(user, action.kind),
+      service_order_id:allows(user, '/pedidos') ? action.service_order_id : null}));
   const edit = canManageCases(user) && canUseOrigin(user, row.kind);
   requireAccess(edit || actions.length ||
     (inScope && row.owner_id === user.id && user.role !== 'technician' && allows(user, '/mis-pendientes')));

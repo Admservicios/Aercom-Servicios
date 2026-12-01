@@ -53,6 +53,15 @@ La base predeterminada es `data/aercom.sqlite`. Las pruebas usan bases temporale
 - Agenda y ficha advierten si una visita pendiente del mismo técnico cruza el intervalo propuesto. Revisá el conflicto y corregí el horario o elegí **Guardar con superposición**. Los intervalos que se tocan en el extremo y las visitas sin horario no generan una advertencia.
 - El historial narrativo completo se consulta con acceso a los orígenes y módulos asociados. Las fichas con alcance parcial siguen mostrando sus acciones autorizadas.
 
+## Seguimiento diario
+
+- **Seguimiento diario** muestra casos abiertos, incluso los nuevos sin acciones. Cuando se completa la última acción, el caso queda **Sin pendientes**. Podés recuperarlo buscando por texto, usando filtros o eligiendo el estado **Sin pendientes**. Agregar una acción vuelve a ponerlo en seguimiento. El cierre administrativo sigue en SAP.
+- **Mis visitas** distingue **Hoy**, **Próximas** y **Realizadas**. Hoy incluye las visitas anteriores que siguen pendientes y las destaca como vencidas. Realizadas muestra la fecha y hora de realización y la observación registrada. La confirmación aparece en la ficha después del guardado.
+- Desde **Pedidos de servicio**, **Agendar visita** establece el vínculo con el pedido. Una vez agendado, se puede abrir cada visita o reprogramar las pendientes con permiso de Agenda. **Agregar otra visita** crea un vínculo adicional al mismo pedido. Completar una visita mantiene el estado propio del pedido.
+- Las bandejas permiten filtrar por **Vencidos**, **Para hoy** y **Sin fecha**. Los días y las horas mostradas usan la zona de Buenos Aires.
+
+La actualización agrega `actions.service_order_id` nullable y un índice para los vínculos. Los pedidos y visitas anteriores conservan sus estados, horarios, resultados e historial. La migración deja sus vínculos vacíos y puede ejecutarse más de una vez. Para volver a la versión anterior del esquema, restaurar un respaldo tomado antes de actualizar.
+
 ## Clientes y pendientes
 
 - **Abonados** y **Terceros** tienen listados separados. Desde la ficha de un abonado se agregan plantas, equipos por planta, referencias de contratos y referencias de facturas mensuales. El filtro de facturas usa el período del abono. Esta ficha registra referencias para consulta.

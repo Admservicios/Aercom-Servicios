@@ -20,7 +20,7 @@ for (const nav of ['agenda','cotizaciones','pedidos','facturacion','abonados','t
 assert(!html.includes('href="/'));
 assert(!script.includes("fetch('/api"));
 await api('selection','POST',{person_id:1});
-const week=monday(new Date());
+const week=monday(new Date(context.officeDayKey() + 'T12:00:00'));
 const date=localDateKey(week);
 const days=Array.from({length:7},(_,index)=>offsetDay(week,index));
 const people=(await api('options')).users;

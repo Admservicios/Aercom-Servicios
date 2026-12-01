@@ -120,7 +120,8 @@ function heading(title, subtitle, button = '') {
 }
 
 const h = escapeHtml;
-const formatter = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+const officeTimezone = 'America/Argentina/Buenos_Aires';
+const formatter = new Intl.DateTimeFormat('es-AR', { timeZone:officeTimezone, dateStyle:'short', timeStyle:'short' });
 const displayDate = date => date ? formatter.format(new Date(date)) : '—';
 const selectOptions = (rows, value, label) => rows.map(row =>
   `<option value="${row.id}" ${row.id === Number(value) ? 'selected' : ''}>${h(label(row))}</option>`).join('');
@@ -153,11 +154,15 @@ const syncNotice = '<p id="sync-notice" class="notice" role="status" hidden></p>
 const searchText = value => String(value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es-AR').trim();
 const filterMatches = (query, ...values) => !query || searchText(values.join(' ')).includes(searchText(query));
 
+const caseState = row => row.closed_at ? 'closed' : row.without_pending ? 'done' : 'open';
+
 function matchesCase(row, filters) {
   const responsible = row.next?.owner || row.owner || '';
   return filterMatches(filters.query, '#' + row.id, row.subject, row.client, row.equipment) &&
     (!filters.kind || row.kind === filters.kind) &&
-    (!filters.status || (row.closed_at ? 'closed' : 'open') === filters.status) &&
+    (filters.status === 'daily'
+      ? Boolean(filters.query?.trim() || filters.kind || filters.owner) || caseState(row) === 'open'
+      : !filters.status || caseState(row) === filters.status) &&
     (!filters.owner || (filters.owner === 'unassigned' ? !responsible : responsible === filters.owner));
 }
 
@@ -175,7 +180,7 @@ async function casesPage() {
     syncNotice + `<section class="panel"><form class="filters" id="case-filters">
       <label class="filter-search">Buscar casos<input type="search" name="query" placeholder="Cliente, asunto, equipo o número"></label>
       <label>Tipo<select name="kind"><option value="">Todos</option><option>Abonado</option><option>Tercero</option><option>Flota de alquiler</option><option>Stock para venta</option></select></label>
-      <label>Estado<select name="status"><option value="">Todos</option><option value="open">Abiertos</option><option value="closed">Cerrados</option></select></label>
+      <label>Estado<select name="status"><option value="daily">Seguimiento diario</option><option value="">Todos</option><option value="open">Abiertos</option><option value="done">Sin pendientes</option><option value="closed">Cerrados</option></select></label>
       <label>Responsable<select name="owner" id="case-owner"><option value="">Todos</option><option value="unassigned">Sin asignar</option></select></label>
       <button type="reset" class="reset-filter">Limpiar filtros</button>
     </form><p class="result-count" id="case-count" role="status"></p><div id="case-list" class="table-area"></div></section>`;
@@ -301,7 +306,7 @@ function summary(row) {
   return `<dl class="summary">${items.map(([label, value]) => `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>`;
 }
 
-const caseStatus = row => `<span class="badge ${row.closed_at ? '' : 'open'}">${row.closed_at ? 'Cerrado' : 'Abierto'}</span>`;
+const caseStatus = row => `<span class="badge ${row.closed_at ? '' : 'open'}">${row.closed_at ? 'Cerrado' : row.without_pending ? 'Sin pendientes' : 'Abierto'}</span>`;
 const plannedDate = date => date ? date.split('-').reverse().join('/') : '';
 
 const quickActionDetails = {
@@ -366,6 +371,7 @@ function actionCard(action, choices, closed) {
     ${visit && action.visit_location ? ' · ' + h(action.visit_location) : ''}
     ${complete ? '' : ' · Desde ' + displayDate(action.pending_since)}</div>
     ${complete && action.completed_at ? `<p class="done-meta">${h(action.completed_by)} · ${displayDate(action.completed_at)}</p>` : ''}
+    ${action.service_order_id ? `<p class="action-meta">Pedido #${action.service_order_id}</p>` : ''}
     ${action.note ? `<p data-action-note>${h(action.note)}</p>` : ''}
     ${action.observation ? `<p><strong>Observación</strong> ${h(action.observation)}</p>` : ''}</div>
     ${completion || ''}
@@ -435,7 +441,8 @@ async function detailPage() {
   const views = visibleViews(activePerson);
   const backPath = ['/', '/mis-visitas', '/mis-pendientes', '/agenda'].find(view => views.includes(view)) ?? views[0];
   const back = backPath ? `<p><a href="${backPath}">← ${h(profileScreens[backPath])}</a></p>` : '';
-  page.innerHTML = back + syncNotice + '<div id="detail"></div>';
+  page.innerHTML = back + syncNotice +
+    '<p id="case-feedback" class="notice success-note" role="status" hidden></p><div id="detail"></div>';
   const region = page.querySelector('#detail');
   let choices = await api('options');
   const route = 'cases/' + id;
@@ -469,6 +476,11 @@ async function detailPage() {
     const editor = container.querySelector('.quick-editor');
     if (editor) {
       const form = editor.querySelector('form');
+      editor.addEventListener('toggle', () => {
+        if (editor.open) return;
+        delete form.dataset.orderId;
+        delete form.dataset.prefill;
+      });
       for (const button of container.querySelectorAll('[data-quick]')) {
         button.onclick = async () => {
           const kind = button.dataset.quick;
@@ -476,6 +488,7 @@ async function detailPage() {
           if (editor.open && [...new FormData(form).values()].some(Boolean) &&
               !window.confirm('¿Cambiar de acción y descartar lo ingresado?')) return;
           form.dataset.kind = kind;
+          if (kind !== 'Agendar visita') delete form.dataset.orderId;
           delete form.dataset.overlapSignature;
           delete form.dataset.overlapLabel;
           form.oninput = null;
@@ -493,7 +506,15 @@ async function detailPage() {
             return;
           }
           if (!editor.open || form.dataset.kind !== kind) return;
-          form.innerHTML = actionInputs(latest, null, kind) + `<div class="wide">${submit('Guardar acción')}</div>`;
+          const linkNotice = form.dataset.orderId && kind === 'Agendar visita'
+            ? `<p class="muted wide">Visita vinculada al pedido #${h(form.dataset.orderId)}.</p>` : '';
+          form.innerHTML = linkNotice + actionInputs(latest, null, kind) +
+            `<div class="wide">${submit('Guardar acción')}<button type="button" data-cancel-action>Cancelar</button></div>`;
+          form.querySelector('[data-cancel-action]').onclick = () => {
+            delete form.dataset.orderId;
+            delete form.dataset.prefill;
+            editor.open = false;
+          };
           if (kind === 'Agendar visita' && form.dataset.prefill) {
             form.elements.note.value = form.dataset.prefill;
             delete form.dataset.prefill;
@@ -503,7 +524,9 @@ async function detailPage() {
       }
       bindForm(form, async data => {
         if (!await submitAction(form, route + '/actions', 'POST',
-          {...data, kind:form.dataset.kind, status:'Pendiente'})) return;
+          {...data, kind:form.dataset.kind, status:'Pendiente',
+            ...(form.dataset.orderId && {service_order_id:Number(form.dataset.orderId)})})) return;
+        delete form.dataset.orderId;
         editor.open = false;
         await refresh(true);
       });
@@ -516,6 +539,12 @@ async function detailPage() {
         if (!await submitAction(form, target, 'PUT',
           {...data, version:Number(form.dataset.version), complete:'complete' in form.dataset})) return;
         if (details) details.open = false;
+        if ('complete' in form.dataset) {
+          const completed = row.actions.find(action => action.id === Number(form.dataset.action));
+          const feedback = page.querySelector('#case-feedback');
+          feedback.textContent = completed?.kind === 'Agendar visita' ? 'Visita guardada como realizada.' : 'Acción guardada como lista.';
+          feedback.hidden = false;
+        }
         await refresh(true);
       });
       details?.addEventListener('toggle', async () => {
@@ -579,12 +608,22 @@ async function detailPage() {
     if (request?.querySelector('h3')?.textContent === 'Pedir servicio') {
       const schedule = region.querySelector('[data-quick="Agendar visita"]');
       if (schedule) {
-        region.querySelector('#new-action').dataset.prefill = request.querySelector('[data-action-note]')?.textContent || '';
+        const editor = region.querySelector('#new-action');
+        editor.dataset.prefill = request.querySelector('[data-action-note]')?.textContent || '';
+        editor.dataset.orderId = serviceRequest;
         schedule.click();
       }
     }
   }
-  if (!serviceRequest && /^#accion-\d+$/.test(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  if (!serviceRequest && /^#accion-\d+$/.test(location.hash)) {
+    const action = document.getElementById(location.hash.slice(1));
+    const reprogram = new URLSearchParams(location.search).get('reprogramar');
+    if (reprogram && action?.id === 'accion-' + reprogram && action.querySelector('h3')?.textContent === 'Agendar visita') {
+      const editor = action.querySelector('form[data-action]:not([data-complete])')?.closest('details');
+      if (editor) editor.open = true;
+    }
+    action?.scrollIntoView();
+  }
   poll(refresh, page.querySelector('#sync-notice'));
 }
 
@@ -601,10 +640,41 @@ const queueViews = {
   '/facturacion': { title: 'Solicitudes de facturación', kind: 'Solicitar facturación', description: 'Pedidos pendientes de gestionar en Administración.' },
 };
 
+const priorities = {late:'Vencidos', today:'Para hoy', undated:'Sin fecha'};
+
+function duePriority(date, today) {
+  if (!date) return 'undated';
+  if (date < today) return 'late';
+  return date === today ? 'today' : '';
+}
+
+function priorityFilters() {
+  return `<fieldset class="segments priority-filters"><legend>Prioridad por fecha</legend>
+    ${[['','Todas'], ...Object.entries(priorities)].map(([value, label]) =>
+      `<label><input type="radio" name="priority" value="${value}" ${value ? '' : 'checked'}><span>${label}</span></label>`).join('')}
+    </fieldset>`;
+}
+
+function actionHref(caseId, actionId) {
+  return '/casos/' + caseId + (actionId ? '#accion-' + actionId : '');
+}
+
+function orderVisitLinks(row) {
+  const visits = row.linked_visits ?? [];
+  const scheduled = visits.length > 0 || row.has_schedule;
+  const status = `<span class="badge ${scheduled ? 'open' : ''}">${scheduled ? 'Agendado' : 'Sin agendar'}</span>`;
+  if (!visibleViews(activePerson).includes('/agenda')) return status;
+  return status + `<ul class="order-visits">${visits.map(visit =>
+    `<li><a href="${actionHref(row.case_id, visit.id)}">Abrir visita · ${plannedDate(visit.due_date)} ${h(visitRange(visit))}</a>
+      ${visit.status === 'Completada' ? '<small>✓ Realizada</small>' :
+        `<a href="/casos/${row.case_id}?reprogramar=${visit.id}#accion-${visit.id}">Reprogramar</a>`}</li>`).join('')}</ul>
+    <a class="button row-button" href="/casos/${row.case_id}?pedido=${row.action_id}">${scheduled ? 'Agregar otra visita' : 'Agendar visita'}</a>`;
+}
+
 async function pendingPage(mode = 'personal', view) {
-  const visits = mode === 'visits';
   const team = mode === 'team';
-  const title = team ? (view?.title ?? 'Pendientes por puesto') : visits ? 'Mis visitas' : 'Mis pendientes';
+  const orders = view?.kind === 'Pedir servicio';
+  const title = team ? (view?.title ?? 'Pendientes por puesto') : 'Mis pendientes';
   page.innerHTML = heading(title, team ? (view?.description ?? 'Elegí un puesto para ver sus acciones abiertas') : 'A cargo de ' + h(activePerson.name)) +
     syncNotice + `<section class="panel">
       ${team && !view ? `<div class="toolbar"><label>Puesto<select id="queue-kind">${Object.entries(queues).filter(([,kind]) => isDemo || visibleViews(activePerson).includes(Object.keys(queueViews).find(route => queueViews[route].kind === kind) ?? '/agenda')).map(([label, kind]) =>
@@ -612,8 +682,9 @@ async function pendingPage(mode = 'personal', view) {
       <form class="filters" id="pending-filters">
         <label class="filter-search">Buscar<input name="query" type="search" placeholder="Cliente, caso o tarea"></label>
         <label>Estado<select name="status"><option value="">Todos</option><option>Pendiente</option><option>En curso</option>
-        ${!team && !visits ? '<option>Abierto</option>' : ''}</select></label>
+        ${team ? '' : '<option>Abierto</option>'}</select></label>
         <button type="reset" class="reset-filter">Limpiar filtros</button>
+        ${priorityFilters()}
       </form><p class="result-count" id="pending-count" role="status"></p>
       <div class="table-area" id="pending-list"></div></section>`;
   const list = page.querySelector('#pending-list');
@@ -623,33 +694,41 @@ async function pendingPage(mode = 'personal', view) {
   let snapshot;
   let request = 0;
   function render() {
-    const {query, status} = formData(filters);
+    const {query, status, priority} = formData(filters);
+    const today = officeDayKey();
     const rows = items.filter(row => (!status || status === row.status) &&
+      (!priority || duePriority(row.due_date, today) === priority) &&
       filterMatches(query, '#' + row.case_id, row.subject, row.client, row.kind, row.equipment, row.note, row.owner));
     const count = page.querySelector('#pending-count');
     const label = resultText(rows.length, 'pendiente', 'pendientes');
     if (count.textContent !== label) count.textContent = label;
     list.innerHTML = rows.length ? `<table class="work-table"><thead><tr><th>Caso</th><th>Acción</th>
-      ${team ? '<th>Responsable</th>' : ''}<th>Estado</th><th>${visits ? 'Visita' : 'Fechas'}</th>${view?.kind === 'Pedir servicio' ? '<th>Acción rápida</th>' : ''}</tr></thead><tbody>
-      ${rows.map(row => `<tr><td><a href="/casos/${row.case_id}${row.action_id ? '#accion-' + row.action_id : ''}">${h(row.subject)}</a>
-      <small class="row-meta">${h(row.client)} · #${row.case_id}</small></td>
-      <td data-label="Acción">${h(row.kind)}${row.note ? `<small class="row-meta clamp-note">${h(row.note)}</small>` : ''}</td>${team ? `<td data-label="Responsable">${h(row.owner)}</td>` : ''}
-      <td data-label="Estado"><span class="badge ${row.status === 'En curso' ? 'open' : ''}">${h(row.status)}</span></td>
-      <td data-label="Fechas">${plannedDate(row.due_date) || 'Sin fecha prevista'}<small class="row-meta">Desde ${displayDate(row.pending_since)}</small></td>${view?.kind === 'Pedir servicio'
-        ? `<td><a class="button row-button" href="/casos/${row.case_id}?pedido=${row.action_id}">Agendar visita</a></td>` : ''}</tr>`).join('')}</tbody></table>`
+      ${team ? '<th>Responsable</th>' : ''}<th>Estado</th><th>Fechas</th>${orders ? '<th>Agenda</th>' : ''}</tr></thead><tbody>
+      ${rows.map(row => {
+        const urgency = duePriority(row.due_date, today);
+        const priorityLabel = urgency === 'late' ? 'Vencido' : priorities[urgency];
+        return `<tr><td><a href="${actionHref(row.case_id, row.action_id)}">${h(row.subject)}</a>
+          <small class="row-meta">${h(row.client)} · #${row.case_id}</small></td>
+          <td data-label="Acción">${h(row.kind)}${row.note ? `<small class="row-meta clamp-note">${h(row.note)}</small>` : ''}</td>
+          ${team ? `<td data-label="Responsable">${h(row.owner)}</td>` : ''}
+          <td data-label="Estado"><span class="badge ${row.status === 'En curso' ? 'open' : ''}">${h(row.status)}</span></td>
+          <td data-label="Fechas">${plannedDate(row.due_date)}
+            ${priorityLabel ? `<span class="badge date-${urgency}">${priorityLabel}</span>` : ''}
+            <small class="row-meta">Desde ${displayDate(row.pending_since)}</small></td>
+          ${orders ? `<td data-label="Agenda">${orderVisitLinks(row)}</td>` : ''}</tr>`;
+      }).join('')}</tbody></table>`
       : `<p class="empty-state">${items.length ? 'No hay pendientes que coincidan con los filtros.' : 'No hay pendientes en este listado.'}</p>`;
   }
   async function refresh() {
     const current = ++request;
-    const endpoint = team ? 'queue?kind=' + encodeURIComponent(view?.kind ?? queue.value) : visits ? 'my-visits' : 'my-pending';
+    const endpoint = team ? 'queue?kind=' + encodeURIComponent(view?.kind ?? queue.value) : 'my-pending';
     const latest = await api(endpoint);
-    const state = JSON.stringify(latest);
+    const state = JSON.stringify([officeDayKey(), latest]);
     if (current !== request || state === snapshot) return;
     snapshot = state;
     items = latest;
     render();
   }
-
   bindFilters(filters, render);
   const notice = page.querySelector('#sync-notice');
   queue?.addEventListener('change', () => {
@@ -657,6 +736,63 @@ async function pendingPage(mode = 'personal', view) {
   });
   await refresh();
   poll(refresh, notice);
+}
+
+const visitModes = {today:'Hoy', upcoming:'Próximas', completed:'Realizadas'};
+
+async function myVisitsPage() {
+  page.innerHTML = heading('Mis visitas', 'A cargo de ' + h(activePerson.name)) + syncNotice +
+    `<div class="segments visits-modes" aria-label="Filtrar visitas">
+      ${Object.entries(visitModes).map(([mode, label]) =>
+        `<button type="button" data-visit-mode="${mode}" aria-pressed="${mode === 'today'}">${label}</button>`).join('')}
+    </div><p class="result-count" id="visit-count" role="status"></p>
+    <ul class="visit-cards" id="my-visit-list"></ul><p id="visit-empty" class="empty-state" hidden></p>`;
+  const list = page.querySelector('#my-visit-list');
+  const empty = page.querySelector('#visit-empty');
+  let mode = 'today';
+  let items = [];
+  let snapshot;
+  function render() {
+    const today = officeDayKey();
+    const rows = items.filter(row => mode === 'completed' ? row.status === 'Completada' :
+      row.status !== 'Completada' && (mode === 'today' ? !row.due_date || row.due_date <= today : row.due_date > today));
+    if (mode === 'completed') rows.sort((a,b) => (b.completed_at || '').localeCompare(a.completed_at || '') || b.action_id - a.action_id);
+    page.querySelector('#visit-count').textContent = resultText(rows.length, 'visita', 'visitas');
+    list.innerHTML = rows.map(row => {
+      const late = duePriority(row.due_date, today) === 'late';
+      const source = ['Flota de alquiler','Stock para venta'].includes(row.origin) ? row.equipment : row.client;
+      return `<li class="visit-card"><div>
+        <a href="${actionHref(row.case_id, row.action_id)}"><strong>${h(row.subject)}</strong></a>
+        <p class="muted">${h(source)}${row.visit_location ? ' · ' + h(row.visit_location) : ''}</p>
+        <p>${plannedDate(row.due_date) || 'Sin fecha'} · ${h(visitRange(row))}</p>
+        ${mode === 'completed' ? `<p><strong>Realizada:</strong> ${displayDate(row.completed_at)}</p>
+          <p class="visit-observation">${row.observation ? '<strong>Observación:</strong> ' + h(row.observation) : 'Sin observación'}</p>` : ''}
+        </div><span class="badge ${late && mode !== 'completed' ? 'date-late' : 'open'}">
+          ${mode === 'completed' ? '✓ Realizada' : late ? 'Vencida' : h(row.status)}</span></li>`;
+    }).join('');
+    empty.hidden = rows.length > 0;
+    empty.textContent = {
+      today:'No tenés visitas pendientes para hoy ni de días anteriores.',
+      upcoming:'No tenés visitas futuras asignadas.',
+      completed:'Todavía no registraste visitas realizadas.',
+    }[mode];
+  }
+  const buttons = page.querySelectorAll('[data-visit-mode]');
+  for (const button of buttons) button.onclick = () => {
+    mode = button.dataset.visitMode;
+    buttons.forEach(tab => tab.setAttribute('aria-pressed', String(button === tab)));
+    render();
+  };
+  async function refresh() {
+    const latest = await api('my-visits?realizadas=1');
+    const state = JSON.stringify([officeDayKey(), latest]);
+    if (state === snapshot) return;
+    snapshot = state;
+    items = latest;
+    render();
+  }
+  await refresh();
+  poll(refresh, page.querySelector('#sync-notice'));
 }
 
 async function clientsPage(kind) {
@@ -766,7 +902,7 @@ function visitHours(visit) {
 }
 
 function agendaGrid(days, technicians, rows) {
-  const today = localDateKey(new Date());
+  const today = officeDayKey();
   return `<table class="agenda-grid" aria-label="Agenda semanal"><colgroup><col class="agenda-date-track">
     ${technicians.map(() => '<col class="agenda-tech-track">').join('')}</colgroup>
     <thead><tr><th class="day-col" scope="col">Día</th>${technicians.map(person =>
@@ -804,8 +940,8 @@ async function agendaPage() {
   const choices = await api('options');
   let roster = techniciansOnly(choices.users);
   document.body.classList.add('agenda-page');
-  let week = monday(new Date());
-  let selectedDay = localDateKey(new Date());
+  let week = monday(officeTodayDate());
+  let selectedDay = officeDayKey();
   let mode = 'grid';
   let visits = [];
   let request = 0;
@@ -912,7 +1048,7 @@ async function agendaPage() {
 
   page.querySelectorAll('[data-week]').forEach(button => button.onclick = () => {
     const step = Number(button.dataset.week);
-    const day = step ? offsetDay(new Date(selectedDay + 'T12:00:00'), step * 7) : new Date();
+    const day = step ? offsetDay(new Date(selectedDay + 'T12:00:00'), step * 7) : officeTodayDate();
     week = monday(day);
     selectedDay = localDateKey(day);
     render();
@@ -982,7 +1118,7 @@ async function agendaPage() {
 
   const schedule = page.querySelector('#agenda-new');
   if (schedule) schedule.onclick = () => {
-    const today = new Date();
+    const today = officeTodayDate();
     const date = localDateKey(monday(today)) === localDateKey(week) ? today : week;
     openSchedule(filter.value, mode === 'day' ? selectedDay : localDateKey(date));
   };
@@ -1196,7 +1332,6 @@ async function internalEquipmentPage() {
   render();
 }
 
-const officeTimezone = 'America/Argentina/Buenos_Aires';
 const officeClock = new Intl.DateTimeFormat('es-AR', {timeZone:officeTimezone, hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
 const officeDay = new Intl.DateTimeFormat('es-AR', {weekday:'long', day:'numeric', month:'long'});
 const tvQueueKinds = [
@@ -1205,10 +1340,13 @@ const tvQueueKinds = [
   ['Solicitar facturación','Facturación'],
 ];
 
+const officeCalendar = new Intl.DateTimeFormat('en-CA', {
+  timeZone:officeTimezone, year:'numeric', month:'2-digit', day:'2-digit',
+});
+const officeTodayDate = () => new Date(officeDayKey() + 'T12:00:00');
+
 function officeDayKey(now = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone:officeTimezone, year:'numeric', month:'2-digit', day:'2-digit',
-  }).formatToParts(now);
+  const parts = officeCalendar.formatToParts(now);
   const part = type => parts.find(item => item.type === type).value;
   return part('year') + '-' + part('month') + '-' + part('day');
 }
@@ -1359,7 +1497,7 @@ async function start() {
   else if (path === '/agenda') await agendaPage();
   else if (queueViews[path]) await pendingPage('team', queueViews[path]);
   else if (path === '/puestos') await pendingPage('team');
-  else if (path === '/mis-visitas') await pendingPage('visits');
+  else if (path === '/mis-visitas') await myVisitsPage();
   else if (path === '/abonados' || path === '/terceros') await clientsPage(path === '/abonados' ? 'Abonado' : 'Tercero');
   else if (/^\/clientes\/\d+$/.test(path)) await clientPage(path.split('/').at(-1));
   else await casesPage();

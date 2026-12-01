@@ -24,6 +24,7 @@ app = app.replaceAll('href="/', 'href="#/');
 for (const value of ['list', 'create', 'backPath']) app = app.replaceAll('href="${' + value + '}', 'href="#${' + value + '}');
 app = app.replaceAll("location.assign('/", "location.assign('#/");
 app = app.replace("const openProfileHome = destination => location.replace(destination);", "const openProfileHome = destination => location.replace('#' + destination);");
+app = replace(app, "return '/casos/' + caseId", "return '#/casos/' + caseId");
 app = replace(app, "const visitHref = visit => '/casos/'", "const visitHref = visit => '#/casos/'");
 app = replace(app, 'nav.querySelector(`a[href="', 'nav.querySelector(`a[href="#');
 app = replace(app, 'start().catch(error => {', adapter + `\nwindow.addEventListener('hashchange', () => location.reload());\nstart().catch(error => {`);

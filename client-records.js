@@ -82,7 +82,12 @@ export function clientEquipment(db, clientId) {
 
 export function clientRecord(db, id) {
   const client = findClient(db, id);
-  const cases = db.prepare('SELECT id, subject, closed_at FROM cases WHERE client_id = ? ORDER BY id DESC').all(id);
+  const cases = db.prepare(`
+    SELECT id, subject, closed_at, closed_at IS NULL
+      AND EXISTS (SELECT 1 FROM actions WHERE case_id = cases.id)
+      AND NOT EXISTS (SELECT 1 FROM actions WHERE case_id = cases.id AND status != 'Completada') AS without_pending
+    FROM cases WHERE client_id = ? ORDER BY id DESC
+  `).all(id);
   if (client.kind !== 'Abonado') return { ...client, cases };
   return {
     ...client, cases,

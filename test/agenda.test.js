@@ -198,6 +198,43 @@ test('Agenda comparte la visita con Mis visitas y conserva el realizado y los ho
   assert.equal((await request(route + '/' + adjacent.body.id, {method:'PUT',session:office,
     data:{...move,overlap_confirmation:reschedule.body.confirmation}})).status, 200);
 
+  const order = await request(route, {method:'POST', session:office, data:{
+    kind:'Pedir servicio',owner_id:ana.id,status:'Pendiente',note:'Visitas sucesivas de prueba',
+  }});
+  assert.equal(order.status, 201);
+  const orderKind = 'queue?kind=' + encodeURIComponent('Pedir servicio');
+  const orderRow = async session => (await request(orderKind, {session})).body.find(row => row.action_id === order.body.id);
+  assert.deepEqual((await orderRow(office)).linked_visits, []);
+  const linkedInput = {...data, due_date:'2026-12-06', service_order_id:order.body.id};
+  assert.equal((await request(otherRoute, {method:'POST',session:office,data:linkedInput})).status, 400);
+  assert.equal((await request(route, {method:'POST',session:office,data:{
+    ...linkedInput, service_order_id:occupied.body.id,
+  }})).status, 400);
+  const linked = await request(route, {method:'POST',session:office,data:linkedInput});
+  assert.equal(linked.status, 201);
+  assert.equal(linked.body.service_order_id, order.body.id);
+  const secondVisit = await request(route, {method:'POST',session:office,
+    data:{...linkedInput,start_time:'16:00',end_time:'17:00'}});
+  assert.equal(secondVisit.status, 201);
+  const moved = await request(route + '/' + linked.body.id, {method:'PUT',session:office,
+    data:{...data,due_date:'2026-12-06',start_time:'11:00',end_time:'12:00',version:linked.body.version}});
+  assert.equal(moved.body.service_order_id, order.body.id);
+  assert.equal((await request(route + '/' + scheduled.body.id, {method:'PUT',session:office,
+    data:{...linkedInput,version:done.version}})).status, 400);
+  assert.deepEqual((await orderRow(office)).linked_visits.map(visit => visit.id), [linked.body.id, secondVisit.body.id]);
+
+  const recorded = await request(route + '/' + linked.body.id, {method:'PUT',session:technician,
+    data:{complete:true,version:moved.body.version,observation:'Observación ficticia guardada'}});
+  assert.equal(recorded.status, 200);
+  const visitHistory = (await request('my-visits?realizadas=1', {session:technician})).body;
+  const myCompleted = visitHistory.find(visit => visit.action_id === linked.body.id);
+  assert.equal(myCompleted.observation, 'Observación ficticia guardada');
+  assert.equal(myCompleted.completed_by, luis.name);
+  assert.ok(Date.parse(myCompleted.completed_at));
+  assert.equal((await orderRow(office)).linked_visits[0].status, 'Completada');
+  assert(!(await request('my-visits', {session:technician})).body.some(row => row.action_id === linked.body.id));
+  assert(!(await request('my-visits?realizadas=1', {session:activeEva})).body.some(row => row.action_id === linked.body.id));
+
   const historic = await request(route, {method:'POST',session:office,data:{...block,owner_id:eva.id}});
   assert.equal(historic.status, 201);
   const disabled = await request('profiles/' + eva.id, {method:'PUT', session:office, data:{...viewData, enabled:false}});

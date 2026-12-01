@@ -173,11 +173,13 @@ export function createApp(path) {
       if (req.method === 'GET' && pathname === '/api/queue') {
         const kind = searchParams.get('kind');
         requireAccess(Object.hasOwn(actionViews, kind) && allows(user, actionViews[kind]));
-        return json(200, actionQueue(db, kind).filter(row => canSeeInWorklist(user, row.origin)));
+        const rows = actionQueue(db, kind).filter(row => canSeeInWorklist(user, row.origin));
+        return json(200, kind === 'Pedir servicio' && !allows(user, '/agenda')
+          ? rows.map(({linked_visits, ...row}) => ({...row, has_schedule:linked_visits.length > 0})) : rows);
       }
       if (req.method === 'GET' && pathname === '/api/my-visits') {
         requireAccess(allows(user, '/mis-visitas'));
-        return json(200, actionQueue(db, 'Agendar visita', user.id).filter(row => canSeeInWorklist(user, row.origin)));
+        return json(200, actionQueue(db, 'Agendar visita', user.id, searchParams.get('realizadas') === '1').filter(row => canSeeInWorklist(user, row.origin)));
       }
       if (req.method === 'GET' && pathname === '/api/my-pending') {
         requireAccess(allows(user, '/mis-pendientes'));
@@ -236,6 +238,9 @@ export function createApp(path) {
         const actionId = action[2] ? Number(action[2]) : undefined;
         const existing = actionId && actionsFor(db, id).find(row => row.id === actionId);
         if (actionId && !existing) throw new HttpError(404, 'Acción no encontrada.');
+        if (data.service_order_id != null && data.service_order_id !== '') {
+          requireAccess(canManageAction(user, 'Pedir servicio'));
+        }
         const complete = data.complete === true;
         authorizeAction(user, existing?.kind ?? data.kind, existing, complete, getCase(db, id).kind);
         const values = complete ? {complete:true, version:data.version, observation:data.observation} : data;
