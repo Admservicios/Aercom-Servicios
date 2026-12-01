@@ -165,13 +165,188 @@ tbody tr:hover{background:#f9fafc}
 .agenda-card strong,.agenda-card small{display:block}
 .agenda-card small{color:#384862}
 .agenda-card.is-done{opacity:.8}
-.agenda-card.preventivo,.agenda-legend .preventivo{background:#fcebdc;border-color:#bd6929}
-.agenda-card.correctivo,.agenda-legend .correctivo{background:#f1eafa;border-color:#8555ac}
-.agenda-card.ingreso,.agenda-legend .ingreso{background:#e3f4ea;border-color:#41825e}
+.agenda-card,.agenda-origin,.agenda-legend .badge{background:var(--origin-bg,#edf1f6);border-color:var(--origin-line,#627186)}
+.agenda-card.abonado,.agenda-origin.abonado,.agenda-legend .abonado{--origin-bg:#e8f1fc;--origin-line:#4977a9}
+.agenda-card.tercero,.agenda-origin.tercero,.agenda-legend .tercero{--origin-bg:#f1eafa;--origin-line:#8555ac}
+.agenda-card.flota,.agenda-origin.flota,.agenda-legend .flota{--origin-bg:#e3f4ea;--origin-line:#41825e}
+.agenda-card.stock,.agenda-origin.stock,.agenda-legend .stock{--origin-bg:#fcebdc;--origin-line:#bd6929}
+.agenda-origin{display:inline-block;margin-top:4px;padding:1px 6px;border:1px solid var(--origin-line);border-radius:5px;font-weight:650;width:fit-content}
+.owner-context{margin:0}
 .agenda-add{padding:2px 7px;justify-self:start;font-size:12px;border-style:dashed;color:var(--accent)}
 .agenda-add:only-child{margin-top:11px}
 #agenda-dialog{padding:20px;width:min(575px,calc(100vw - 24px))}
 @media(max-width:540px){.agenda-controls{padding:10px}.agenda-board{max-height:65vh}.agenda-grid .day-col{min-width:72px}}
+
+/* Office lists and controls */
+.work-links{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.filters{display:flex;align-items:end;flex-wrap:wrap;gap:10px;padding:16px}
+.filters label{flex:1 1 120px;min-width:0}
+.filters .filter-search{flex:3 1 240px}
+.filters input,.filters select,.agenda-controls select{min-height:40px}
+.reset-filter{min-height:40px;border-color:var(--line);color:var(--muted)}
+.result-count{padding:0 16px;margin:0 0 9px;color:var(--muted);font-size:13px}
+.agenda-controls+.result-count{padding-top:9px}
+.empty-state{color:var(--muted);padding:14px 16px!important;margin:0}
+.row-meta{display:block;color:var(--muted);font-size:12px;margin-top:4px;overflow-wrap:anywhere}
+.clamp-note{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.work-table td{overflow-wrap:anywhere}
+.row-button{white-space:nowrap;padding:6px 9px}
+.case-history>summary{font-size:17px;color:var(--ink)}
+.panel:has(.table-area)>.client-create{margin:10px 16px 16px}
+.agenda-controls{align-items:end;justify-content:start}
+.agenda-controls label{flex:1 1 125px;align-self:end;min-width:0}
+.agenda-nav{flex:2 1 245px}
+.agenda-nav button,.agenda-tabs button{min-height:36px}
+.agenda-add{width:32px;min-height:30px;font-size:17px;line-height:1}
+.agenda-card{overflow-wrap:anywhere}
+#agenda-dialog{max-height:calc(100vh - 24px);overflow:auto}
+.visit-extra{margin-top:5px}
+.visit-extra dl{margin:6px 0 0}
+.visit-extra dd{margin-bottom:6px}
+@media(max-width:640px){
+  .filters{padding:12px}
+  .filters .filter-search{flex-basis:100%}
+  .table-area .work-table{display:block}
+  .work-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .work-table tbody,.work-table tr{display:block}
+  .work-table tr{padding:12px 14px;border-top:1px solid var(--line)}
+  .table-area .work-table td{display:block;min-width:0;border:0;padding:4px 0}
+  .work-table td[data-label]::before{content:attr(data-label);display:block;color:var(--muted);font-size:12px;font-weight:650}
+  .work-table td:first-child{padding-bottom:8px}
+  .work-table td:first-child a{font-size:16px}
+  .agenda-grid{min-width:0}
+}
+
+.profile-dialog{padding:22px;max-height:calc(100vh - 24px);overflow:auto}
+
+:root{
+  --surface:#fff;
+  --ink:#20283a;
+  --accent:#205f57;
+  --muted:#526075;
+  --line:#e2e7ef;
+  --control-line:#b9c5d3;
+  color:var(--ink);
+  line-height:1.48;
+}
+.page-head{align-items:center;gap:12px 24px;margin-bottom:22px}
+.page-head h1{font-size:clamp(27px,3vw,36px);line-height:1.14}
+.page-head .primary{min-height:42px}
+.page-head>div{min-width:0;overflow-wrap:anywhere}
+.panel{background:var(--surface)}
+input,select,textarea{border-color:var(--control-line)}
+button,.button{border-color:var(--control-line);min-height:36px}
+.primary{border-color:var(--accent)}
+table th{font-weight:700}
+#nav a{line-height:1.3}
+#nav a[aria-current]{box-shadow:inset 3px 0 #90d0bc}
+.work-links{gap:5px 18px}
+.work-links a{display:inline-flex;gap:7px;align-items:center;min-height:36px;font-weight:650}
+.work-links a span{color:var(--muted)}
+.case-layout{grid-template-areas:"actions next" "actions history";grid-template-rows:auto 1fr;align-items:start}
+.case-layout>.panel{margin-bottom:0}
+.case-actions{grid-area:actions}
+.next-panel{grid-area:next;border-left:4px solid #388478}
+.case-history{grid-area:history}
+.case-actions,.next-panel,.case-history{min-width:0;overflow-wrap:anywhere}
+.case-actions>.quick-actions,.case-actions .quick-actions{margin-bottom:20px}
+.case-actions .quick-actions button{min-height:64px}
+.case-history>summary{min-height:32px}
+.agenda-controls{justify-content:space-between;align-items:center}
+.agenda-nav{flex:0 1 auto;gap:8px}
+.agenda-nav>strong{min-width:112px;text-align:center;color:var(--ink)}
+.week-current{margin-left:3px}
+.agenda-tabs{padding:3px;gap:3px;background:#edf1f6;border-radius:8px}
+.agenda-tabs button{border:0;background:transparent}
+.agenda-filters{display:flex;gap:10px;flex-wrap:wrap;align-items:end;padding:12px 16px}
+.agenda-filters label{flex:1 1 150px;min-width:0}
+.agenda-filters select{min-height:40px}
+.agenda-summary{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:0 16px 10px}
+.agenda-summary .result-count{margin:0;padding:0}
+.agenda-key{font-size:13px}
+.agenda-key .agenda-legend{margin:0}
+.agenda-add{min-height:34px}
+.success-note{background:#e9f5ef;color:#1c583d}
+@media(max-width:860px){
+  .case-layout{grid-template-areas:"next" "actions" "history";grid-template-rows:auto}
+}
+@media(max-width:540px){
+  .page-head{margin-bottom:17px}
+  .agenda-filters,.agenda-summary{padding-left:12px;padding-right:12px}
+  .agenda-filters label{flex-basis:120px}
+  .agenda-nav{gap:5px}
+  .agenda-nav>strong{min-width:83px}
+  .agenda-nav button{padding-inline:8px}
+}
+
+.equipment-switch{display:flex;flex-wrap:wrap;gap:8px;padding:15px 16px 0}
+.equipment-switch [aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.unit-context{display:grid;gap:3px;padding:12px 14px;background:#edf6f3;border-radius:8px}
+.unit-context small{color:var(--muted)}
+
+body.office-screen{display:block;background:#121b2a;color:#eef4fc}
+.office-screen .top{display:none}
+.office-screen main{max-width:none;min-height:100vh;padding:clamp(18px,3vw,50px)}
+.office-screen h1,.office-screen h2{color:#f8fafc}
+.tv-heading{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:22px}
+.tv-heading p{color:#a7d8ce;font-weight:750;margin:0 0 2px}
+.tv-heading h1{font-size:clamp(30px,3vw,54px);margin:0}
+.tv-clock{margin-left:auto;text-align:right;color:#b8c9df}
+.tv-clock time{display:block;font-size:clamp(28px,3vw,50px);line-height:1;font-weight:750;color:#fff;font-variant-numeric:tabular-nums}
+.tv-controls{display:flex;gap:6px;flex-wrap:wrap}
+.tv-controls button,.tv-controls .button{background:#23334a;border-color:#52677f;color:#fff}
+.tv-stats,.tv-columns{display:grid;gap:14px}
+.tv-stats{grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:18px}
+.tv-stats>div,.tv-panel{background:#1d2a3e;border:1px solid #344761;border-radius:12px;min-width:0}
+.tv-stats>div{display:grid;gap:3px;padding:12px 16px}
+.tv-stats strong{font-size:clamp(25px,2.7vw,42px);line-height:1.15}
+.tv-stats span,.tv-panel small,.tv-panel>p,.tv-updated{color:#bdcde0}
+.tv-columns{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tv-panel header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid #344761}
+.tv-panel h2{font-size:clamp(18px,1.5vw,27px);margin:0}
+.tv-panel header span{color:#c9dcf1;white-space:nowrap}
+.tv-panel ul{list-style:none;padding:0 16px;margin:0}
+.tv-panel li{display:grid;grid-template-columns:minmax(63px,auto) minmax(0,1fr);align-items:start;gap:4px 10px;padding:10px 0;border-bottom:1px solid #344761}
+.tv-panel li:last-child{border-bottom:0}
+.tv-panel time{font-weight:750;font-variant-numeric:tabular-nums;color:#a7d8ce}
+.tv-panel time.tv-late{color:#ffb5ae}
+.tv-panel strong{display:block;font-size:clamp(14px,1.1vw,19px);line-height:1.25;overflow-wrap:anywhere}
+.tv-panel small{display:block;overflow-wrap:anywhere}
+.tv-panel .agenda-origin{grid-column:2;color:#17253b}
+.tv-panel>p{padding:14px 16px;margin:0}
+.tv-updated{margin-top:14px;font-size:13px}
+@media(max-width:850px){.tv-columns{grid-template-columns:1fr}.tv-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* The weekly calendar scrolls within its panel as the technician roster grows. */
+.agenda-page main{max-width:none;padding-inline:clamp(14px,2vw,32px)}
+.agenda-grid{width:100%;min-width:0;table-layout:fixed}
+.agenda-date-track{width:72px}
+.agenda-tech-track{width:216px}
+.agenda-grid .day-col{width:72px;min-width:0;padding-inline:4px}
+.agenda-grid td{min-width:0;height:45px;padding:5px}
+.agenda-grid .day-col strong{font-size:19px}
+.agenda-slot{gap:4px}
+.agenda-card{padding:6px 8px}
+.agenda-card strong{overflow-wrap:anywhere}
+.agenda-card-meta{display:flex!important;justify-content:space-between;gap:6px;margin-top:3px;font-size:11px}
+.agenda-card-meta span{white-space:nowrap}
+.agenda-add{width:28px;min-height:26px}
+.agenda-add:only-child{margin-top:2px}
+.agenda-days{display:flex;gap:6px;flex-wrap:wrap;padding:12px 16px 0}
+.agenda-days button{min-height:34px}
+.agenda-days button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+
+.profile-dialog{width:min(550px,calc(100vw - 24px))}
+.profile-screens{min-width:0;margin:0;padding:12px;border:1px solid var(--line);border-radius:8px}
+.profile-screens legend{font-weight:700;padding-inline:5px}
+.profile-screens [data-screen-options]{display:grid;grid-template-columns:repeat(auto-fit,minmax(178px,1fr));gap:5px 12px;margin-bottom:10px}
+.profile-screens label{display:flex;align-items:center;gap:8px;min-height:32px}
+.profile-screens input{width:auto;accent-color:var(--accent);margin:0}
+
+.account a{color:inherit}
+.checkbox-label{display:flex;align-items:center;gap:8px}
+.checkbox-label input{width:auto;accent-color:var(--accent)}
+.profile-dialog code{display:block;overflow-wrap:anywhere;padding:10px;background:var(--line);border-radius:6px}
 
 .demo-banner{padding:12px 22px;background:#edf6f3;color:#214b45;border-bottom:1px solid #d7e8e3;font-size:13px}
 </style>
@@ -189,13 +364,17 @@ tbody tr:hover{background:#f9fafc}
       <a href="#/pedidos"><span class="menu-icon" aria-hidden="true">▤</span>Pedidos de servicio</a>
       <a href="#/agenda"><span class="menu-icon" aria-hidden="true">▦</span>Agenda</a>
       <a href="#/facturacion"><span class="menu-icon" aria-hidden="true">▧</span>Solicitudes de facturación</a>
+      <a href="#/pantalla-oficina">Pantalla de oficina</a>
       <p class="nav-group">Clientes</p>
       <a href="#/abonados">Abonados</a>
       <a href="#/terceros">Terceros</a>
+      <a href="#/equipos-internos">Equipos propios</a>
       <p class="nav-group">Técnicos</p>
       <a href="#/mis-visitas"><span class="menu-icon" aria-hidden="true">▦</span>Mis visitas</a>
+      <p class="nav-group">Configuración</p>
+      <a href="#/ajustes">Ajustes</a>
     </nav>
-    <div id="account" class="account" hidden><span id="identity"></span><button id="change-person" class="quiet" type="button">Cambiar nombre</button><span id="identity-error" role="alert"></span></div>
+    <div id="account" class="account" hidden><span id="identity"></span><a id="password-link" href="#/mi-cuenta" hidden>Cambiar contraseña</a><button id="change-person" class="quiet" type="button">Cambiar nombre</button><span id="identity-error" role="alert"></span></div>
   </div></header>
   <div class="workspace"><div class="demo-banner"><strong>Demo de oficina y agenda</strong> · Datos ficticios. Los cambios se guardan en esta pestaña.</div><main id="page"></main></div>
 <script>
@@ -229,6 +408,43 @@ function bindForm(form, save) {
 }
 
 const submit = text => `<p class="error" role="alert"></p><div class="buttons"><button class="primary" type="submit">${text}</button></div>`;
+
+const isDemo = true;
+
+function signInPage() {
+  page.innerHTML = `<section class="panel picker"><h1>Ingresar a Aercom Servicios</h1>
+    <form class="fields"><label>Usuario<input name="username" autocomplete="username" maxlength="40" required autofocus></label>
+    <label>Contraseña<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+    ${submit('Ingresar')}</form></section>`;
+  bindForm(page.querySelector('form'), async data => {
+    await api('login', 'POST', data);
+    location.reload();
+  });
+}
+
+async function logout() {
+  await api(isDemo ? 'clear-selection' : 'logout', 'POST', {});
+  location.reload();
+}
+
+function passwordPage() {
+  page.innerHTML = `<section class="panel picker"><h1>Cambiar contraseña</h1>
+    <p class="muted">${activePerson.must_change ? 'Elegí una contraseña propia para continuar.' : 'Elegí una nueva contraseña para tu cuenta.'}</p>
+    <form class="fields"><label>Contraseña actual<input name="current" type="password" autocomplete="current-password" maxlength="128" required></label>
+    <label>Contraseña nueva (mínimo 15 caracteres)<input name="password" type="password" autocomplete="new-password" minlength="15" maxlength="128" required></label>
+    <label>Confirmá la contraseña nueva<input name="confirmation" type="password" autocomplete="new-password" minlength="15" maxlength="128" required></label>
+    ${submit('Guardar contraseña')}<button type="button" id="password-exit">Cerrar sesión</button></form>
+    <p class="error" id="password-exit-error" role="alert"></p></section>`;
+  page.querySelector('#password-exit').onclick = () => logout().catch(error => {
+    page.querySelector('#password-exit-error').textContent = error.message;
+  });
+  bindForm(page.querySelector('form'), async ({current,password,confirmation}) => {
+    if (password !== confirmation) throw new Error('Las contraseñas nuevas deben coincidir.');
+    await api('password', 'POST', {current,password});
+    if (path === '/mi-cuenta') openProfileHome('/');
+    else location.reload();
+  });
+}
 
 async function choosePerson({ changing = false } = {}) {
   const people = await api('people');
@@ -273,7 +489,7 @@ async function choosePerson({ changing = false } = {}) {
 }
 
 function heading(title, subtitle, button = '') {
-  return `<div class="page-head"><div><h1>${title}</h1><p>${subtitle}</p></div>${button}</div>`;
+  return `<header class="page-head"><div><h1>${title}</h1><p>${subtitle}</p></div>${button}</header>`;
 }
 
 const h = escapeHtml;
@@ -294,7 +510,7 @@ function poll(refresh, status) {
       status.hidden = true;
     } catch (error) {
       status.textContent = error.status === 401
-        ? 'La selección venció. Elegí tu nombre en otra pestaña para conservar tu edición.'
+        ? 'La sesión venció. Volvé a ingresar antes de continuar.'
         : 'No se pudo actualizar. Reintentando…';
       status.hidden = false;
     } finally { running = false; }
@@ -303,21 +519,52 @@ function poll(refresh, status) {
 
 const syncNotice = '<p id="sync-notice" class="notice" role="status" hidden></p>';
 
+const searchText = value => String(value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es-AR').trim();
+const filterMatches = (query, ...values) => !query || searchText(values.join(' ')).includes(searchText(query));
+
+function matchesCase(row, filters) {
+  const responsible = row.next?.owner || row.owner || '';
+  return filterMatches(filters.query, '#' + row.id, row.subject, row.client, row.equipment) &&
+    (!filters.kind || row.kind === filters.kind) &&
+    (!filters.status || (row.closed_at ? 'closed' : 'open') === filters.status) &&
+    (!filters.owner || (filters.owner === 'unassigned' ? !responsible : responsible === filters.owner));
+}
+
+function bindFilters(form, render) {
+  form.addEventListener('submit', event => event.preventDefault());
+  for (const event of ['input','change']) form.addEventListener(event, render);
+  form.addEventListener('reset', () => queueMicrotask(render));
+}
+const resultText = (count, singular, plural) => count + ' ' + (count === 1 ? singular : plural);
+
 async function casesPage() {
   page.innerHTML = heading('Casos', 'Seguimiento de pedidos de Servicios', '<a class="button primary" href="#/nuevo">+ Nuevo caso</a>') +
-    syncNotice + '<section class="panel"><div class="toolbar"><label>Buscar casos<input type="search" id="search" placeholder="Asunto, cliente o número de caso"></label></div><div id="case-list" class="table-area"></div></section>';
-  const search = page.querySelector('#search');
+    `<div class="work-links" aria-label="Accesos rápidos"><a href="#/mis-pendientes">Mis pendientes <span aria-hidden="true">→</span></a>
+      <a href="#/pedidos">Pedidos de servicio <span aria-hidden="true">→</span></a><a href="#/agenda">Ver agenda <span aria-hidden="true">→</span></a></div>` +
+    syncNotice + `<section class="panel"><form class="filters" id="case-filters">
+      <label class="filter-search">Buscar casos<input type="search" name="query" placeholder="Cliente, asunto, equipo o número"></label>
+      <label>Tipo<select name="kind"><option value="">Todos</option><option>Abonado</option><option>Tercero</option><option>Flota de alquiler</option><option>Stock para venta</option></select></label>
+      <label>Estado<select name="status"><option value="">Todos</option><option value="open">Abiertos</option><option value="closed">Cerrados</option></select></label>
+      <label>Responsable<select name="owner" id="case-owner"><option value="">Todos</option><option value="unassigned">Sin asignar</option></select></label>
+      <button type="reset" class="reset-filter">Limpiar filtros</button>
+    </form><p class="result-count" id="case-count" role="status"></p><div id="case-list" class="table-area"></div></section>`;
+  const filters = page.querySelector('#case-filters');
+  const owner = page.querySelector('#case-owner');
   const list = page.querySelector('#case-list');
   let cases = [];
   let snapshot;
   function render() {
-    const query = search.value.trim().toLocaleLowerCase('es-AR');
-    const rows = cases.filter(row => `#${row.id} ${row.subject} ${row.client} ${row.equipment}`.toLocaleLowerCase('es-AR').includes(query));
-    list.innerHTML = rows.length ? `<table><thead><tr><th>Caso</th><th>Cliente</th><th>Tipo</th><th>Estado</th><th>Próxima acción</th><th>Desde</th></tr></thead>
-      <tbody>${rows.map(row => `<tr><td><a href="#/casos/${row.id}">${h(row.subject)}</a><br><small class="muted">#${row.id}</small></td>
-      <td>${h(row.client)}</td><td><span class="badge">${h(row.kind)}</span></td>
-      <td>${caseStatus(row)}</td><td>${row.next ? `<strong>${h(row.next.kind || 'Por definir')}</strong><br><small>${h(row.next.owner || 'Sin asignar')}</small>` : '—'}</td><td>${displayDate(row.next?.pending_since)}</td></tr>`).join('')}</tbody></table>`
-      : `<p class="muted">${query ? 'No se encontraron casos.' : 'Todavía no hay casos.'}</p>`;
+    const values = formData(filters);
+    const rows = cases.filter(row => matchesCase(row, values));
+    const count = page.querySelector('#case-count');
+    const label = resultText(rows.length, 'caso', 'casos');
+    if (count.textContent !== label) count.textContent = label;
+    list.innerHTML = rows.length ? `<table class="work-table"><thead><tr><th>Caso</th><th>Cliente o equipo propio</th><th>Estado</th><th>Próxima acción</th></tr></thead>
+      <tbody>${rows.map(row => `<tr><td><a href="#/casos/${row.id}">${h(row.subject)}</a><small class="row-meta">#${row.id}</small></td>
+      <td data-label="Cliente o equipo propio">${h(row.internal_equipment_id ? row.equipment : row.client)}<small class="row-meta">${h(row.kind)}</small></td><td data-label="Estado">${caseStatus(row)}</td>
+      <td data-label="Próxima acción">${row.next ? `<strong>${h(row.next.kind || 'Por definir')}</strong>
+      <small class="row-meta">${h(row.next.owner || row.owner || 'Sin asignar')}${row.next.pending_since ? ' · Desde ' + displayDate(row.next.pending_since) : ''}</small>` : '—'}</td></tr>`).join('')}</tbody></table>`
+      : `<p class="empty-state">${cases.length ? 'No hay casos que coincidan con los filtros.' : 'Todavía no hay casos. Podés crear el primero desde Nuevo caso.'}</p>`;
   }
   async function refresh() {
     const latest = await api('cases');
@@ -325,25 +572,40 @@ async function casesPage() {
     if (state === snapshot) return;
     cases = latest;
     snapshot = state;
+    const selected = owner.value;
+    const names = [...new Set(cases.map(row => row.next?.owner || row.owner).filter(Boolean))];
+    if (selected && selected !== 'unassigned' && !names.includes(selected)) names.push(selected);
+    names.sort((a,b) => a.localeCompare(b, 'es-AR'));
+    owner.innerHTML = '<option value="">Todos</option><option value="unassigned">Sin asignar</option>' +
+      names.map(name => `<option value="${h(name)}">${h(name)}</option>`).join('');
+    owner.value = selected;
     render();
   }
-  search.addEventListener('input', render);
+  bindFilters(filters, render);
   await refresh();
   poll(refresh, page.querySelector('#sync-notice'));
 }
 
 function caseInputs({ clients, users }, row = {}) {
+  const responsible = row.id
+    ? `<label>Responsable<select name="owner_id" required><option value="" disabled ${row.owner_id ? '' : 'selected'}>Elegir responsable</option>${userOptions(users, row.owner_id)}</select></label>`
+    : `<p class="muted wide owner-context">Responsable inicial: <strong>${h(activePerson.name)}</strong></p>`;
+  if (row.internal_equipment_id) return `<div class="wide unit-context"><strong>${h(row.equipment)}</strong><small>${h(row.kind)}</small></div>
+    <input type="hidden" name="internal_equipment_id" value="${row.internal_equipment_id}">
+    <label class="wide">Asunto<input name="subject" required maxlength="180" value="${h(row.subject)}"></label>
+    ${responsible}`;
   return `<label class="wide">Cliente<select name="client_id" required><option value="">Seleccionar cliente</option>${clientOptions(clients, row.client_id)}</select></label>
     <label class="wide">Asunto<input name="subject" required maxlength="180" value="${h(row.subject)}"></label>
     <label data-equipment hidden>Equipo registrado<select name="equipment_id"><option value="">Sin seleccionar</option></select></label>
     <label>Equipo (opcional)<input name="equipment" maxlength="160" value="${h(row.equipment_id ? '' : row.equipment)}"></label>
-    <label>Responsable (opcional)<select name="owner_id"><option value="">Sin asignar</option>${userOptions(users, row.owner_id)}</select></label>`;
+    ${responsible}`;
 }
 
 const equipmentLabel = row => [row.name, row.plant, row.reference].filter(Boolean).join(' · ');
 
 function bindEquipment(form, choices, selected) {
   const client = form.elements.client_id;
+  if (!client) return;
   const equipment = form.elements.equipment_id;
   const manual = form.elements.equipment;
   function toggleManual() {
@@ -366,40 +628,39 @@ async function newPage() {
     '<section class="panel narrow" id="new-case"></section>';
   const choices = await api('options');
   const params = route.searchParams;
+  const ownEquipment = params.get('equipo-propio');
+  const unit = ownEquipment && (await api('internal-equipment')).find(item => item.id === Number(ownEquipment));
+  if (ownEquipment && !unit) throw new Error('No se encontró el equipo propio.');
   const client = choices.clients.find(row => row.id === Number(params.get('cliente')));
   const equipment = choices.equipment.find(row => row.client_id === client?.id && row.id === Number(params.get('equipo')));
-  if (client) {
+  if (client || unit) {
     const back = document.createElement('p');
-    back.innerHTML = `<a href="#/clientes/${client.id}">← Ficha de ${h(client.name)}</a>`;
+    back.innerHTML = unit ? '<a href="#/equipos-internos">← Equipos propios</a>' :
+      `<a href="#/clientes/${client.id}">← Ficha de ${h(client.name)}</a>`;
     page.prepend(back);
   }
   const panel = page.querySelector('#new-case');
-  panel.innerHTML = `<h2>Datos del caso</h2><form id="create-case" class="fields two">${caseInputs(choices, { client_id: client?.id })}
-    <div class="wide">${submit('Crear caso')}</div></form>
-    <details class="client-create"><summary>+ Dar de alta un cliente</summary>
-    <form id="create-client" class="fields two"><label>Nombre del cliente<input name="name" required maxlength="160"></label>
-    <label>Tipo de cliente<select name="kind"><option>Abonado</option><option>Tercero</option></select></label>
-    <div class="wide">${submit('Guardar cliente')}</div></form></details>`;
+  const selected = unit ? {internal_equipment_id:unit.id, equipment:unit.name, kind:unit.category} : {client_id:client?.id};
+  panel.innerHTML = `<div class="section-head"><h2>${unit ? 'Trabajo interno' : 'Datos del caso'}</h2>
+    ${unit ? '' : '<button type="button" id="new-case-client">+ Nuevo cliente</button>'}</div>
+    <form id="create-case" class="fields two">${caseInputs(choices, selected)}<div class="wide">${submit('Crear caso')}</div></form>`;
   const form = panel.querySelector('#create-case');
   bindEquipment(form, choices, equipment?.id);
   bindForm(form, async data => {
     const row = await api('cases', 'POST', data);
     location.assign('#/casos/' + row.id);
   });
-  const clientForm = panel.querySelector('#create-client');
-  bindForm(clientForm, async data => {
-    const client = await api('clients', 'POST', data);
+  const createClient = panel.querySelector('#new-case-client');
+  if (createClient) createClient.onclick = () => openClientDialog('Abonado', created => {
     const select = form.elements.client_id;
-    select.add(new Option(client.name + ' · ' + client.kind, client.id));
-    select.value = client.id;
+    select.add(new Option(created.name + ' · ' + created.kind, created.id));
+    select.value = created.id;
     select.dispatchEvent(new Event('change'));
-    clientForm.reset();
-    clientForm.closest('details').open = false;
   });
 }
 
 function summary(row) {
-  const items = [['Cliente', row.client], ['Tipo', row.kind], ['Responsable', row.owner || 'Sin asignar'],
+  const items = [[row.internal_equipment_id ? 'Origen' : 'Cliente', row.client], ['Tipo', row.kind], ['Responsable', row.owner || 'Sin asignar'],
     ['Equipo', [row.equipment, row.equipment_plant, row.equipment_reference].filter(Boolean).join(' · ') || 'Sin registrar'], ['Alta', displayDate(row.created_at)]];
   return `<dl class="summary">${items.map(([label, value]) => `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>`;
 }
@@ -414,12 +675,7 @@ const quickActionDetails = {
   'Solicitar facturación': { owner: 'Responsable de Administración', note: 'Qué hay que facturar', description: 'Enviá el pedido a Administración.' },
 };
 
-const serviceStyles = {
-  'Control periódico': 'periodico',
-  'Mantenimiento preventivo': 'preventivo',
-  'Mantenimiento correctivo': 'correctivo',
-  'Control de ingreso': 'ingreso',
-};
+const serviceTypes = ['Control periódico', 'Mantenimiento preventivo', 'Mantenimiento correctivo', 'Control de ingreso'];
 const localDateKey = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2,'0'),
   String(date.getDate()).padStart(2,'0')].join('-');
 function monday(date) {
@@ -436,7 +692,7 @@ function offsetDay(date, offset) {
 function visitFields(action = {}) {
   return `<label>Hora de inicio<input type="time" name="start_time" value="${h(action.start_time)}"></label>
     <label>Hora de fin<input type="time" name="end_time" value="${h(action.end_time)}"></label>
-    <label>Servicio<select name="service"><option value="">Elegir</option>${Object.keys(serviceStyles).map(name =>
+    <label>Servicio<select name="service"><option value="">Elegir</option>${serviceTypes.map(name =>
       `<option ${name === action.service ? 'selected' : ''}>${h(name)}</option>`).join('')}</select></label>
     <label>Turno<input name="shift" maxlength="12" value="${h(action.shift)}"></label>
     <label class="wide">Ubicación<input name="visit_location" maxlength="180" value="${h(action.visit_location)}"></label>`;
@@ -445,9 +701,11 @@ function visitFields(action = {}) {
 function actionInputs(choices, action, kind = action?.kind) {
   const quick = quickActionDetails[kind];
   const visit = kind === 'Agendar visita';
+  const owners = visit ? techniciansOnly(choices.users) : choices.users;
   const states = choices.actionStatuses.filter(status => !quick || status !== 'Completada');
-  return `<label>${quick?.owner ?? 'Responsable'}<select name="owner_id" required><option value="">Seleccionar</option>${userOptions(choices.users, action?.owner_id)}</select></label>
+  return `<label>${quick?.owner ?? 'Responsable'}<select name="owner_id" required><option value="">Seleccionar</option>${userOptions(owners, action?.owner_id)}</select></label>
     <label>${visit ? 'Fecha de visita' : 'Fecha prevista (opcional)'}<input type="date" name="due_date" ${visit ? 'required' : ''} value="${h(action?.due_date)}"></label>
+    ${visit && !owners.length ? '<p class="wide muted">Agregá un perfil Técnico desde <a href="#/ajustes">Ajustes</a>.</p>' : ''}
     ${visit ? visitFields(action || {}) : ''}
     <label class="wide">${quick?.note ?? 'Detalle'}<textarea name="note" rows="3" maxlength="3000" ${quick && !visit ? 'required' : ''}>${h(action?.note)}</textarea></label>
     ${action ? `<label>Estado<select name="status">${states.map(status => `<option ${status === action.status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>` : ''}`;
@@ -475,12 +733,12 @@ function actionCard(action, choices, closed) {
     ${action.note ? `<p data-action-note>${h(action.note)}</p>` : ''}
     ${action.observation ? `<p><strong>Observación</strong> ${h(action.observation)}</p>` : ''}</div>
     ${completion || ''}
-    ${closed || complete ? '' : `<details><summary>Editar acción</summary><form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
+    ${closed || complete || action.canEdit === false ? '' : `<details><summary>Editar acción</summary><form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
       <div class="wide">${submit('Guardar acción')}</div></form></details>`}</article>`;
 }
 
 function quickActionPanel(choices, closed) {
-  if (closed) return '';
+  if (closed || !choices.quickActions.length || (!isDemo && activePerson.role === 'technician')) return '';
   return `<div class="quick-actions">${choices.quickActions.map(kind =>
     `<button type="button" data-quick="${h(kind)}"><strong>${h(kind)}</strong><small>${quickActionDetails[kind].description}</small></button>`).join('')}</div>
     <details class="quick-editor" hidden><summary></summary><form class="fields two" id="new-action"></form></details>`;
@@ -508,13 +766,13 @@ async function detailPage() {
       : '<p>No quedan acciones pendientes.</p>';
     return `<div id="detail-heading">${heading(h(row.subject), 'Caso #' + row.id, caseStatus(row))}</div>
       <section class="panel"><div id="case-summary">${summary(row)}</div><div id="case-editor">
-      ${row.closed_at ? '' : `<details class="client-create"><summary>Editar datos del caso</summary>
+      ${row.closed_at || row.canEdit === false ? '' : `<details class="client-create"><summary>Editar datos del caso</summary>
         <form id="edit-case" data-version="${row.version}" class="fields two">${caseInputs(choices, row)}<div class="wide">${submit('Guardar datos')}</div></form></details>`}</div></section>
-      <div class="details"><section class="panel"><h2>Qué necesitás hacer</h2><div id="action-editor">
+      <div class="details case-layout"><section class="panel case-actions"><h2>Acciones del caso</h2><div id="action-editor">
       ${quickActionPanel(choices, row.closed_at)}</div>
-      <div id="actions">${row.actions.length ? row.actions.map(action => actionCard(action, choices, row.closed_at)).join('') : '<p class="muted">Todavía no hay acciones.</p>'}</div>
-      </section><aside><section class="panel next-panel"><h2>Próxima acción</h2><div id="next">${next}</div></section>
-      <section class="panel"><h2>Historial</h2><div id="history">${historyEntries(row.history)}</div></section></aside></div>`;
+      <div id="actions">${row.actions.length ? [...row.actions].sort((a,b) => Number(a.status === 'Completada') - Number(b.status === 'Completada')).map(action => actionCard(action, choices, row.closed_at)).join('') : '<p class="muted">Todavía no hay acciones.</p>'}</div>
+      </section><section class="panel next-panel"><h2>Próxima acción</h2><div id="next">${next}</div></section>
+      <details class="panel case-history"><summary>Historial</summary><div id="history">${row.history.length ? historyEntries(row.history) : '<p class="muted">Sin entradas para mostrar.</p>'}</div></details></div>`;
   }
 
   function bindEditors(container, row) {
@@ -624,30 +882,50 @@ async function pendingPage(mode = 'personal', view) {
   const title = team ? (view?.title ?? 'Pendientes por puesto') : visits ? 'Mis visitas' : 'Mis pendientes';
   page.innerHTML = heading(title, team ? (view?.description ?? 'Elegí un puesto para ver sus acciones abiertas') : 'A cargo de ' + h(activePerson.name)) +
     syncNotice + `<section class="panel">
-      ${team && !view ? `<div class="toolbar"><label>Puesto<select id="queue-kind">${Object.entries(queues).map(([label, kind]) =>
+      ${team && !view ? `<div class="toolbar"><label>Puesto<select id="queue-kind">${Object.entries(queues).filter(([,kind]) => isDemo || visibleViews(activePerson).includes(Object.keys(queueViews).find(route => queueViews[route].kind === kind) ?? '/agenda')).map(([label, kind]) =>
         `<option value="${h(kind)}">${h(label)}</option>`).join('')}</select></label></div>` : ''}
+      <form class="filters" id="pending-filters">
+        <label class="filter-search">Buscar<input name="query" type="search" placeholder="Cliente, caso o tarea"></label>
+        <label>Estado<select name="status"><option value="">Todos</option><option>Pendiente</option><option>En curso</option>
+        ${!team && !visits ? '<option>Abierto</option>' : ''}</select></label>
+        <button type="reset" class="reset-filter">Limpiar filtros</button>
+      </form><p class="result-count" id="pending-count" role="status"></p>
       <div class="table-area" id="pending-list"></div></section>`;
   const list = page.querySelector('#pending-list');
   const queue = page.querySelector('#queue-kind');
+  const filters = page.querySelector('#pending-filters');
+  let items = [];
   let snapshot;
   let request = 0;
+  function render() {
+    const {query, status} = formData(filters);
+    const rows = items.filter(row => (!status || status === row.status) &&
+      filterMatches(query, '#' + row.case_id, row.subject, row.client, row.kind, row.equipment, row.note, row.owner));
+    const count = page.querySelector('#pending-count');
+    const label = resultText(rows.length, 'pendiente', 'pendientes');
+    if (count.textContent !== label) count.textContent = label;
+    list.innerHTML = rows.length ? `<table class="work-table"><thead><tr><th>Caso</th><th>Acción</th>
+      ${team ? '<th>Responsable</th>' : ''}<th>Estado</th><th>${visits ? 'Visita' : 'Fechas'}</th>${view?.kind === 'Pedir servicio' ? '<th>Acción rápida</th>' : ''}</tr></thead><tbody>
+      ${rows.map(row => `<tr><td><a href="#/casos/${row.case_id}${row.action_id ? '#accion-' + row.action_id : ''}">${h(row.subject)}</a>
+      <small class="row-meta">${h(row.client)} · #${row.case_id}</small></td>
+      <td data-label="Acción">${h(row.kind)}${row.note ? `<small class="row-meta clamp-note">${h(row.note)}</small>` : ''}</td>${team ? `<td data-label="Responsable">${h(row.owner)}</td>` : ''}
+      <td data-label="Estado"><span class="badge ${row.status === 'En curso' ? 'open' : ''}">${h(row.status)}</span></td>
+      <td data-label="Fechas">${plannedDate(row.due_date) || 'Sin fecha prevista'}<small class="row-meta">Desde ${displayDate(row.pending_since)}</small></td>${view?.kind === 'Pedir servicio'
+        ? `<td><a class="button row-button" href="#/casos/${row.case_id}?pedido=${row.action_id}">Agendar visita</a></td>` : ''}</tr>`).join('')}</tbody></table>`
+      : `<p class="empty-state">${items.length ? 'No hay pendientes que coincidan con los filtros.' : 'No hay pendientes en este listado.'}</p>`;
+  }
   async function refresh() {
     const current = ++request;
     const endpoint = team ? 'queue?kind=' + encodeURIComponent(view?.kind ?? queue.value) : visits ? 'my-visits' : 'my-pending';
-    const rows = await api(endpoint);
-    const state = JSON.stringify(rows);
+    const latest = await api(endpoint);
+    const state = JSON.stringify(latest);
     if (current !== request || state === snapshot) return;
     snapshot = state;
-    list.innerHTML = rows.length ? `<table><thead><tr><th>Caso</th><th>Cliente</th><th>Acción</th>
-      ${team ? '<th>Responsable</th>' : ''}<th>Estado</th><th>Desde</th><th>${visits ? 'Fecha de visita' : 'Fecha prevista'}</th>${view?.kind === 'Pedir servicio' ? '<th>Acción rápida</th>' : ''}</tr></thead><tbody>
-      ${rows.map(row => `<tr><td><a href="#/casos/${row.case_id}${row.action_id ? '#accion-' + row.action_id : ''}">${h(row.subject)}</a><br>
-      <small class="muted">#${row.case_id}</small></td><td>${h(row.client)}${row.equipment ? `<br><small>${h(row.equipment)}</small>` : ''}</td>
-      <td>${h(row.kind)}${row.note ? `<br><small>${h(row.note)}</small>` : ''}</td>${team ? `<td>${h(row.owner)}</td>` : ''}
-      <td><span class="badge ${row.status === 'En curso' ? 'open' : ''}">${h(row.status)}</span></td>
-      <td>${displayDate(row.pending_since)}</td><td>${plannedDate(row.due_date) || '—'}</td>${view?.kind === 'Pedir servicio'
-        ? `<td><a href="#/casos/${row.case_id}?pedido=${row.action_id}">Agendar visita</a></td>` : ''}</tr>`).join('')}</tbody></table>`
-      : '<p class="muted">No hay pendientes en este listado.</p>';
+    items = latest;
+    render();
   }
+
+  bindFilters(filters, render);
   const notice = page.querySelector('#sync-notice');
   queue?.addEventListener('change', () => {
     refresh().catch(error => { notice.textContent = error.message; notice.hidden = false; });
@@ -658,28 +936,24 @@ async function pendingPage(mode = 'personal', view) {
 
 async function clientsPage(kind) {
   const title = kind === 'Abonado' ? 'Abonados' : 'Terceros';
-  page.innerHTML = heading(title, 'Clientes de Servicios') +
+  page.innerHTML = heading(title, 'Clientes de Servicios', '<button type="button" id="new-client" class="primary">+ Nuevo cliente</button>') +
     `<section class="panel"><div class="toolbar"><label>Buscar cliente<input type="search" placeholder="Nombre del cliente"></label></div>
-    <div class="table-area" id="client-list"></div>
-    <details class="client-create"><summary>+ Dar de alta un cliente</summary>
-    <form class="fields"><label>Nombre del cliente<input name="name" required maxlength="160"></label>${submit('Guardar cliente')}</form>
-    </details></section>`;
+    <div class="table-area" id="client-list"></div></section>`;
   const search = page.querySelector('input[type=search]');
   const list = page.querySelector('#client-list');
   const clients = (await api('clients')).filter(client => client.kind === kind);
   function render() {
-    const query = search.value.trim().toLocaleLowerCase('es-AR');
-    const matches = clients.filter(client => client.name.toLocaleLowerCase('es-AR').includes(query));
+    const query = search.value.trim();
+    const matches = clients.filter(client => filterMatches(query, client.name));
     list.innerHTML = matches.length
-      ? `<table><thead><tr><th>Cliente</th><th>Ficha</th></tr></thead><tbody>
+      ? `<table class="work-table"><thead><tr><th>Cliente</th><th>Ficha</th></tr></thead><tbody>
         ${matches.map(client => `<tr><td>${h(client.name)}</td><td><a href="#/clientes/${client.id}">Ver ficha<span class="sr-only"> de ${h(client.name)}</span></a></td></tr>`).join('')}
         </tbody></table>`
       : `<p class="muted">${query ? 'No se encontraron clientes.' : 'Todavía no hay clientes en este listado.'}</p>`;
   }
   search.addEventListener('input', render);
   render();
-  bindForm(page.querySelector('form'), async data => {
-    const client = await api('clients', 'POST', { ...data, kind });
+  page.querySelector('#new-client').onclick = () => openClientDialog(kind, client => {
     location.assign('#/clientes/' + client.id);
   });
 }
@@ -724,8 +998,8 @@ async function clientPage(clientId) {
           <label>Referencia<input name="reference" maxlength="120"></label>` : '',
           row.plants.length ? '' : '<p class="muted">Agregá una planta para registrar equipos.</p>')}
         ${recordPanel('Contratos', 'contracts', recordRows(row.contracts, item =>
-          `<strong>${h(item.reference)}</strong><span class="muted">${h(item.description)}</span>`, 'Todavía no hay contratos.'),
-          '<label>Referencia de contrato<input name="reference" maxlength="120" required></label><label>Descripción<textarea name="description" maxlength="1000" rows="2"></textarea></label>')}
+          `<strong>${h(item.reference)}</strong><span class="muted">${h(item.description)}${item.expires_on ? ` · Vence el ${plannedDate(item.expires_on)}` : ''}</span>`, 'Todavía no hay contratos.'),
+          '<label>Referencia de contrato<input name="reference" maxlength="120" required></label><label>Vencimiento (opcional)<input type="date" name="expires_on"></label><label>Descripción<textarea name="description" maxlength="1000" rows="2"></textarea></label>')}
         ${recordPanel('Facturación mensual', 'billing', billingRows(),
           '<label>Período<input type="month" name="period" required></label><label>Referencia de factura<input name="reference" maxlength="120" required></label>', filter)}
       </div>`);
@@ -747,6 +1021,14 @@ async function clientPage(clientId) {
   await render();
 }
 
+const agendaOrigins = {
+  Abonado: 'abonado',
+  Tercero: 'tercero',
+  'Flota de alquiler': 'flota',
+  'Stock para venta': 'stock',
+};
+const originBadge = origin => agendaOrigins[origin]
+  ? `<small class="agenda-origin ${agendaOrigins[origin]}">${h(origin)}</small>` : '';
 const agendaDate = new Intl.DateTimeFormat('es-AR', {day:'numeric', month:'short'});
 const agendaDay = new Intl.DateTimeFormat('es-AR', {weekday:'short'});
 const workNumber = visit => '#' + visit.case_id + '-' + visit.id;
@@ -760,7 +1042,8 @@ function visitHours(visit) {
 
 function agendaGrid(days, technicians, rows) {
   const today = localDateKey(new Date());
-  return `<table class="agenda-grid" aria-label="Agenda semanal">
+  return `<table class="agenda-grid" aria-label="Agenda semanal"><colgroup><col class="agenda-date-track">
+    ${technicians.map(() => '<col class="agenda-tech-track">').join('')}</colgroup>
     <thead><tr><th class="day-col" scope="col">Día</th>${technicians.map(person =>
       `<th scope="col">${h(person.name)}</th>`).join('')}</tr></thead>
     <tbody>${days.map(day => {
@@ -770,49 +1053,77 @@ function agendaGrid(days, technicians, rows) {
         <strong>${day.getDate()}</strong>${h(agendaDay.format(day))} · ${h(new Intl.DateTimeFormat('es-AR',{month:'short'}).format(day))}</th>
         ${technicians.map(person => `<td><div class="agenda-slot">
           ${rows.filter(visit => visit.due_date === date && visit.owner_id === person.id).map(visit =>
-            `<a class="agenda-card ${serviceStyles[visit.service] ?? ''} ${visit.status === 'Completada' ? 'is-done' : ''}" href="${visitHref(visit)}">
-              <strong>${visit.status === 'Completada' ? '✓ ' : ''}${workNumber(visit)} · ${h(visit.client)}</strong>
-              <small>${h(visitRange(visit))} · ${h(visit.service || visit.subject)}</small></a>`).join('')}
+            `<a class="agenda-card ${agendaOrigins[visit.origin] ?? ''} ${visit.status === 'Completada' ? 'is-done' : ''}" href="${visitHref(visit)}">
+              <strong>${visit.status === 'Completada' ? '✓ ' : ''}${h(visit.internal_equipment_id ? visit.equipment : visit.client)}</strong>
+              <small>${h(visitRange(visit))} · ${h(visit.service || visit.subject)}</small>
+              <small class="agenda-card-meta">${h(visit.origin || '')} <span>${workNumber(visit)}</span></small></a>`).join('')}
           <button class="agenda-add" type="button" data-date="${date}" data-technician="${person.id}"
-            aria-label="Agendar visita el ${h(label)} para ${h(person.name)}">+ Agendar</button>
+            aria-label="Agendar visita el ${h(label)} para ${h(person.name)}">+</button>
           </div></td>`).join('')}</tr>`;
     }).join('')}</tbody></table>`;
 }
 
 function agendaList(rows) {
-  if (!rows.length) return '<p class="muted">No hay visitas en esta semana.</p>';
-  return `<table aria-label="Detalle de visitas"><thead><tr><th>Trabajo N.º</th><th>Técnico</th><th>Fecha</th><th>Turno</th>
-    <th>Inicio</th><th>Fin</th><th>Hs.</th><th>Cliente</th><th>Ubicación</th><th>Equipo</th><th>Servicio</th><th>Estado</th></tr></thead>
-    <tbody>${rows.map(visit => `<tr><td><a href="${visitHref(visit)}">${workNumber(visit)}</a></td>
-      <td>${h(visit.owner)}</td><td>${plannedDate(visit.due_date)}</td><td>${h(visit.shift || '—')}</td>
-      <td>${h(visit.start_time || '—')}</td><td>${h(visit.end_time || '—')}</td><td>${visitHours(visit)}</td>
-      <td>${h(visit.client)}</td><td>${h(visit.visit_location || visit.equipment_plant || '—')}</td><td>${h(visit.equipment || '—')}</td>
-      <td>${h(visit.service || visit.subject)}</td><td>${visit.status === 'Completada' ? '✓ Realizado' : h(visit.status)}</td></tr>`).join('')}</tbody></table>`;
+  if (!rows.length) return '<p class="empty-state">No hay visitas para mostrar con esta selección.</p>';
+  return `<table class="work-table" aria-label="Detalle de visitas"><thead><tr><th>Trabajo y cliente</th><th>Técnico</th><th>Fecha y horario</th><th>Servicio</th><th>Estado</th></tr></thead>
+    <tbody>${rows.map(visit => `<tr><td><a href="${visitHref(visit)}">${h(visit.internal_equipment_id ? visit.equipment : visit.client)}</a><small class="row-meta">Trabajo ${workNumber(visit)}</small>${originBadge(visit.origin)}</td>
+      <td data-label="Técnico">${h(visit.owner)}</td><td data-label="Horario">${plannedDate(visit.due_date)}<small class="row-meta">${h(visitRange(visit))}</small></td>
+      <td data-label="Servicio">${h(visit.service || visit.subject)}
+      <details class="visit-extra"><summary>Ver detalles</summary>
+        <dl><dt>Ubicación</dt><dd>${h(visit.visit_location || visit.equipment_plant || 'Sin registrar')}</dd>
+          <dt>Equipo</dt><dd>${h(visit.equipment || 'Sin registrar')}</dd><dt>Turno y horas</dt><dd>${h(visit.shift || '—')} · ${visitHours(visit)} h</dd></dl></details></td>
+      <td data-label="Estado"><span class="badge ${visit.status === 'Completada' ? 'open' : ''}">${visit.status === 'Completada' ? '✓ Realizado' : h(visit.status)}</span></td></tr>`).join('')}</tbody></table>`;
 }
 
 async function agendaPage() {
   const [choices, cases] = await Promise.all([api('options'), api('cases')]);
+  const roster = techniciansOnly(choices.users);
+  document.body.classList.add('agenda-page');
   let week = monday(new Date());
+  let selectedDay = localDateKey(new Date());
   let mode = 'grid';
   let visits = [];
   let request = 0;
   let snapshot;
-  page.innerHTML = heading('Agenda operativa', 'Servicios programados por día y técnico') + syncNotice +
-    `<div class="agenda-legend" aria-label="Tipos de servicio">${Object.entries(serviceStyles).map(([label, key]) =>
-      `<span class="badge ${key}">${h(label)}</span>`).join('')}</div>
-    <section class="panel"><div class="agenda-controls">
-      <div class="agenda-nav"><button type="button" data-week="-1" aria-label="Semana anterior">‹</button>
-        <button type="button" data-week="0">Esta semana</button>
-        <button type="button" data-week="1" aria-label="Semana siguiente">›</button><strong id="agenda-period"></strong></div>
-      <div class="agenda-tabs"><button type="button" data-view="grid" aria-pressed="true">Grilla</button>
+  page.innerHTML = heading('Agenda operativa', 'Servicios programados por día y técnico',
+    roster.length ? '<button type="button" class="primary" id="agenda-new">+ Agendar visita</button>' : '') + syncNotice +
+    '<p class="notice success-note" id="agenda-feedback" role="status" hidden></p>' +
+    `<section class="panel"><div class="agenda-controls">
+      <div class="agenda-nav" aria-label="Navegar por semana">
+        <button type="button" data-week="-1" aria-label="Semana anterior">‹</button>
+        <strong id="agenda-period"></strong>
+        <button type="button" data-week="1" aria-label="Semana siguiente">›</button>
+        <button class="week-current" type="button" data-week="0">Esta semana</button></div>
+      <div class="agenda-tabs" aria-label="Vista de la agenda">
+        <button type="button" data-view="grid" aria-pressed="true">Grilla</button>
+        <button type="button" data-view="day" aria-pressed="false">Por día</button>
         <button type="button" data-view="list" aria-pressed="false">Listado</button></div>
-      <label>Columnas<select id="agenda-person"><option value="">Todos</option>
-        ${userOptions(choices.users)}</select></label>
+    </div><div class="agenda-days" id="agenda-days" aria-label="Días de la semana" hidden></div><div class="agenda-filters">
+      <label>Técnico<select id="agenda-person"><option value="">Todos</option>
+        ${userOptions(roster)}</select></label>
+      <label>Estado<select id="agenda-status"><option value="">Todos</option><option value="pending">Pendientes</option><option value="done">Realizadas</option></select></label>
+      <label>Servicio<select id="agenda-service"><option value="">Todos</option>${serviceTypes.map(name => `<option>${h(name)}</option>`).join('')}</select></label>
+      <button type="button" id="agenda-reset" class="reset-filter">Limpiar filtros</button>
+    </div><div class="agenda-summary">
+      <p class="result-count" id="agenda-count" role="status"></p>
+      <details class="agenda-key"><summary>Colores por origen</summary>
+        <div class="agenda-legend">${Object.entries(agendaOrigins).map(([label, key]) =>
+          `<span class="badge ${key}">${h(label)}</span>`).join('')}</div></details>
     </div><div id="agenda-content" class="table-area agenda-board" tabindex="0" aria-label="Visitas de la semana"></div></section>
     <dialog id="agenda-dialog" aria-labelledby="agenda-dialog-title"></dialog>`;
   const content = page.querySelector('#agenda-content');
 
+  const dayPicker = page.querySelector('#agenda-days');
+  dayPicker.addEventListener('click', event => {
+    const button = event.target.closest('[data-agenda-day]');
+    if (!button) return;
+    selectedDay = button.dataset.agendaDay;
+    for (const day of dayPicker.querySelectorAll('button')) day.setAttribute('aria-pressed', String(day === button));
+    renderVisits();
+  });
   const filter = page.querySelector('#agenda-person');
+  const status = page.querySelector('#agenda-status');
+  const service = page.querySelector('#agenda-service');
   const notice = page.querySelector('#sync-notice');
   async function refresh() {
     const sequence = ++request;
@@ -829,23 +1140,50 @@ async function agendaPage() {
     notice.textContent = error.message;
     notice.hidden = false;
   }
-  filter.addEventListener('change', render);
+  for (const field of [filter,status,service]) field.addEventListener('change', () => renderVisits());
+  page.querySelector('#agenda-reset').onclick = () => {
+    for (const field of [filter,status,service]) field.value = '';
+    render();
+  };
 
-  function render() {
-    const days = Array.from({length:7}, (_, index) => offsetDay(week, index));
+  function renderVisits(days = Array.from({length:7}, (_, index) => offsetDay(week, index))) {
     const lastDay = days.at(-1);
     const first = localDateKey(week);
     const last = localDateKey(lastDay);
-    const rows = visits.filter(visit => visit.due_date >= first && visit.due_date <= last && (!filter.value || visit.owner_id === Number(filter.value)))
+    const rows = visits.filter(visit => visit.due_date >= first && visit.due_date <= last &&
+      (mode !== 'day' || selectedDay === visit.due_date) && (!filter.value || visit.owner_id === Number(filter.value)) &&
+      (!status.value || (visit.status === 'Completada' ? 'done' : 'pending') === status.value) &&
+      (!service.value || visit.service === service.value))
       .sort((a,b) => a.due_date.localeCompare(b.due_date) || (a.start_time || '99').localeCompare(b.start_time || '99'));
     page.querySelector('#agenda-period').textContent = agendaDate.format(week) + ' – ' + agendaDate.format(lastDay);
-    const technicians = choices.users.filter(person => !filter.value || person.id === Number(filter.value));
-    content.innerHTML = mode === 'grid' ? agendaGrid(days, technicians, rows) : agendaList(rows);
+    const count = page.querySelector('#agenda-count');
+    const label = resultText(rows.length, 'visita', 'visitas');
+    if (count.textContent !== label) count.textContent = label;
+    const technicians = roster.filter(person => !filter.value || person.id === Number(filter.value));
+    content.innerHTML = !roster.length
+      ? '<p class="empty-state">Todavía no hay técnicos. <a href="#/ajustes">Agregar desde Ajustes</a>.</p>'
+      : mode === 'grid' ? agendaGrid(days, technicians, rows) : agendaList(rows);
+  }
+
+  function render() {
+    const days = Array.from({length:7}, (_, index) => offsetDay(week, index));
+    dayPicker.hidden = mode !== 'day';
+    if (!dayPicker.hidden) {
+      dayPicker.innerHTML = days.map(day => {
+        const date = localDateKey(day);
+        return `<button type="button" data-agenda-day="${date}" aria-pressed="${date === selectedDay}">
+          ${h(agendaDay.format(day))} ${day.getDate()}</button>`;
+      }).join('');
+    }
+    renderVisits(days);
   }
 
   page.querySelectorAll('[data-week]').forEach(button => button.onclick = () => {
     const step = Number(button.dataset.week);
-    week = step ? offsetDay(week, step * 7) : monday(new Date());
+    const day = step ? offsetDay(new Date(selectedDay + 'T12:00:00'), step * 7) : new Date();
+    week = monday(day);
+    selectedDay = localDateKey(day);
+    render();
     refresh().catch(report);
   });
   page.querySelectorAll('[data-view]').forEach(button => button.onclick = () => {
@@ -853,42 +1191,380 @@ async function agendaPage() {
     page.querySelectorAll('[data-view]').forEach(tab => tab.setAttribute('aria-pressed', String(tab === button)));
     render();
   });
-  content.addEventListener('click', event => {
-    const button = event.target.closest('[data-technician]');
-    if (!button) return;
+  function openSchedule(personId, date) {
     const dialog = page.querySelector('#agenda-dialog');
-    const person = choices.users.find(user => user.id === Number(button.dataset.technician));
-    const date = button.dataset.date;
     const available = cases.filter(row => !row.closed_at);
-    dialog.innerHTML = `<h2 id="agenda-dialog-title">Agendar visita</h2><p>${h(person.name)} · ${plannedDate(date)}</p>
-      <form class="fields two">
+    dialog.innerHTML = `<h2 id="agenda-dialog-title">Agendar visita</h2>
+      ${available.length ? `<form class="fields two">
         <label class="wide">Caso vinculado<select name="case_id" required><option value="">Seleccionar caso</option>
           ${selectOptions(available, null, row => row.subject + ' · ' + row.client)}</select></label>
+        <label>Técnico<select name="owner_id" required><option value="">Seleccionar técnico</option>${userOptions(roster, personId)}</select></label>
+        <label>Fecha<input type="date" name="due_date" required value="${h(date)}"></label>
         ${visitFields()}
         <label class="wide">Indicaciones para el técnico<textarea name="note" rows="2" maxlength="3000"></textarea></label>
         <div class="wide buttons"><p class="error" role="alert"></p><button type="submit" class="primary">Guardar visita</button>
           <button type="button" data-cancel>Cancelar</button></div>
-      </form>`;
+      </form>` : '<p>Creá un caso para poder vincular la visita.</p><div class="buttons"><a href="#/nuevo" class="button primary">+ Nuevo caso</a><button type="button" data-cancel>Volver</button></div>'}`;
     dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
-    bindForm(dialog.querySelector('form'), async data => {
+    const form = dialog.querySelector('form');
+    if (form) bindForm(form, async data => {
       await api('cases/' + data.case_id + '/actions', 'POST', {
-        ...data, owner_id:person.id, due_date:date, kind:'Agendar visita', status:'Pendiente',
+        ...data, kind:'Agendar visita', status:'Pendiente',
       });
       dialog.close();
+      selectedDay = data.due_date;
+      week = monday(new Date(selectedDay + 'T12:00:00'));
+      if (filter.value && filter.value !== data.owner_id) filter.value = '';
+      if (status.value === 'done') status.value = '';
+      if (service.value && service.value !== data.service) service.value = '';
+      snapshot = undefined;
+      const feedback = page.querySelector('#agenda-feedback');
+      feedback.textContent = 'Visita agendada para el ' + plannedDate(data.due_date) + '.';
+      feedback.hidden = false;
       await refresh().catch(report);
     });
     dialog.showModal();
+  }
+
+  const schedule = page.querySelector('#agenda-new');
+  if (schedule) schedule.onclick = () => {
+    const today = new Date();
+    const date = localDateKey(monday(today)) === localDateKey(week) ? today : week;
+    openSchedule(filter.value, mode === 'day' ? selectedDay : localDateKey(date));
+  };
+  content.addEventListener('click', event => {
+    const button = event.target.closest('[data-technician]');
+    if (button) openSchedule(button.dataset.technician, button.dataset.date);
   });
   await refresh();
   poll(refresh, notice);
 }
 
+const profileRoles = {office: 'Oficina', technician: 'Técnico'};
+const techniciansOnly = users => users.filter(user => user.role === 'technician');
+
+const profileScreens = {
+  '/': 'Casos', '/mis-pendientes': 'Mis pendientes', '/cotizaciones': 'Solicitudes de cotización',
+  '/pedidos': 'Pedidos de servicio', '/agenda': 'Agenda', '/facturacion': 'Solicitudes de facturación',
+  '/pantalla-oficina': 'Pantalla de oficina', '/abonados': 'Abonados', '/terceros': 'Terceros',
+  '/equipos-internos': 'Equipos propios', '/mis-visitas': 'Mis visitas',
+};
+const defaultViews = role => role === 'technician'
+  ? ['/mis-visitas', '/mis-pendientes'] : Object.keys(profileScreens);
+const visibleViews = profile => profile.is_admin ? Object.keys(profileScreens) : profile.views ?? defaultViews(profile.role);
+const linkPath = link => link.getAttribute('href').replace(/^#/, '');
+const openProfileHome = destination => location.replace('#' + destination);
+
+function applyProfileMenu() {
+  const views = visibleViews(activePerson);
+  for (const link of nav.querySelectorAll('a')) {
+    const route = linkPath(link);
+    link.hidden = route === '/ajustes' ? !activePerson.is_admin && !isDemo : !views.includes(route);
+  }
+  for (const group of nav.querySelectorAll('.nav-group')) {
+    let link = group.nextElementSibling;
+    group.hidden = true;
+    while (link?.matches('a')) {
+      if (!link.hidden) group.hidden = false;
+      link = link.nextElementSibling;
+    }
+  }
+  for (const link of page.querySelectorAll('.work-links a')) link.hidden = !views.includes(linkPath(link));
+}
+
+function profileChoices(profile) {
+  const views = visibleViews(profile);
+  return Object.entries(profileScreens).map(([route,label]) =>
+    `<label><input type="checkbox" value="${route}" ${views.includes(route) ? 'checked' : ''}>${label}</label>`).join('');
+}
+
+function profileFields(profile = {role:'office'}) {
+  return `<label>Nombre<input name="name" required maxlength="120" value="${h(profile.name)}"></label>
+    ${isDemo ? '' : `<label>Usuario<input name="username" maxlength="40" autocomplete="off" required value="${h(profile.username)}"></label>
+      <label class="checkbox-label"><input type="checkbox" name="enabled" ${profile.enabled || !profile.username ? 'checked' : ''}>Cuenta habilitada</label>
+      <label class="checkbox-label"><input type="checkbox" name="reset" ${!profile.username ? 'checked' : ''}>Generar contraseña temporal</label>`}
+    <label>Perfil<select name="role">${Object.entries(profileRoles).map(([key, label]) =>
+      `<option value="${key}" ${profile.role === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+    <fieldset class="profile-screens"><legend>Pantallas visibles</legend>
+      <div data-screen-options>${profileChoices(profile)}</div>
+      <button type="button" data-default-screens>Usar pantallas del tipo de perfil</button></fieldset>`;
+}
+
+function showTemporaryPassword(account) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'profile-dialog';
+  dialog.innerHTML = '<h2>Contraseña temporal</h2><p>Entregala a la persona por el canal interno acordado. Va a tener que cambiarla al ingresar.</p><p><code></code></p><button type="button">Cerrar</button>';
+  dialog.setAttribute('aria-label', 'Contraseña temporal');
+  dialog.querySelector('code').textContent = account.temporary;
+  dialog.querySelector('button').onclick = () => dialog.close();
+  dialog.addEventListener('close', () => dialog.remove(), {once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+async function settingsPage() {
+  page.innerHTML = heading('Ajustes', 'Administrá los perfiles del equipo.', '<button id="new-profile" class="primary" type="button">+ Nuevo perfil</button>') +
+    `<section class="panel"><h2>Perfiles</h2><p class="muted">Elegí qué pantallas aparecen en el menú de cada persona. Solo los técnicos pueden recibir visitas.</p>
+      <ul id="settings-profiles" class="record-list"></ul></section>
+      <p id="settings-feedback" class="notice" role="status" hidden></p>
+      <dialog id="profile-dialog" class="profile-dialog" aria-labelledby="profile-title"></dialog>`;
+  const dialog = page.querySelector('#profile-dialog');
+  const list = page.querySelector('#settings-profiles');
+  const feedback = page.querySelector('#settings-feedback');
+  let profiles = await api('profiles');
+
+  function render() {
+    list.innerHTML = profiles.map(profile => `<li><div><strong>${h(profile.name)}</strong>
+      <span class="muted">${profile.is_admin ? 'Administrador de Sistemas' : h(profileRoles[profile.role])} · ${resultText(visibleViews(profile).length, 'pantalla', 'pantallas')}
+      ${isDemo ? '' : ' · ' + (profile.username ? h(profile.username) + (profile.enabled ? '' : ' (desactivado)') : 'Sin cuenta')}</span></div>
+      ${profile.is_admin && !isDemo ? '' : `<button type="button" data-profile="${profile.id}" aria-label="Editar perfil de ${h(profile.name)}">Editar</button>`}</li>`).join('');
+  }
+
+  function edit(profile) {
+    dialog.innerHTML = `<h2 id="profile-title">${profile ? 'Editar perfil' : 'Nuevo perfil'}</h2>
+      <form class="fields">${profileFields(profile)}
+        <p class="error" role="alert"></p><div class="buttons">
+        <button class="primary" type="submit">Guardar perfil</button><button type="button" data-cancel>Cancelar</button></div>
+      </form>`;
+    dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
+    const form = dialog.querySelector('form');
+    const options = form.querySelector('[data-screen-options]');
+    const reset = () => { options.innerHTML = profileChoices({role:form.elements.role.value}); };
+    form.querySelector('[data-default-screens]').onclick = reset;
+    form.elements.role.addEventListener('change', reset);
+    bindForm(form, async data => {
+      const views = [...options.querySelectorAll('input:checked')].map(input => input.value);
+      if (!views.length) throw new Error('Elegí al menos una pantalla.');
+      const saved = await api(profile ? 'profiles/' + profile.id : 'profiles', profile ? 'PUT' : 'POST', {...data, views,
+        ...(isDemo ? {} : {enabled:form.elements.enabled.checked, reset:form.elements.reset.checked})});
+      if (saved.id === activePerson.id) {
+        activePerson = saved;
+        applyProfileMenu();
+        document.querySelector('#identity').textContent = saved.name;
+      }
+      const {temporary, ...savedProfile} = saved;
+      profiles = [...profiles.filter(item => item.id !== saved.id), savedProfile]
+        .sort((first, second) => first.name.localeCompare(second.name, 'es-AR'));
+      render();
+      dialog.close();
+      if (temporary) showTemporaryPassword(saved);
+      feedback.textContent = 'Perfil guardado.';
+      feedback.hidden = false;
+      (list.querySelector(`[data-profile="${saved.id}"]`) ?? page.querySelector('#new-profile')).focus();
+    });
+    dialog.showModal();
+  }
+
+  page.querySelector('#new-profile').onclick = () => edit();
+  list.addEventListener('click', event => {
+    const button = event.target.closest('[data-profile]');
+    if (button) edit(profiles.find(profile => profile.id === Number(button.dataset.profile)));
+  });
+  render();
+}
+
+const internalCategories = ['Flota de alquiler', 'Stock para venta'];
+
+function openRecordDialog(title, fields, saveText, save) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'profile-dialog';
+  dialog.setAttribute('aria-labelledby', 'record-dialog-title');
+  dialog.innerHTML = `<h2 id="record-dialog-title">${title}</h2><form class="fields">${fields}
+    <p class="error" role="alert"></p><div class="buttons">
+    <button type="submit" class="primary">${saveText}</button><button type="button" data-cancel>Cancelar</button></div></form>`;
+  document.body.append(dialog);
+  dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
+  dialog.addEventListener('close', () => dialog.remove(), {once:true});
+  bindForm(dialog.querySelector('form'), async data => {
+    await save(data);
+    dialog.close();
+  });
+  dialog.showModal();
+}
+
+function openClientDialog(kind, afterSave) {
+  openRecordDialog('Nuevo cliente', `
+    <label>Tipo de cliente<select name="kind">${['Abonado','Tercero'].map(type =>
+      `<option ${type === kind ? 'selected' : ''}>${type}</option>`).join('')}</select></label>
+    <label>Razón social o nombre<input name="name" required maxlength="160" autocomplete="organization"></label>
+  `, 'Guardar cliente', async data => afterSave(await api('clients', 'POST', data)));
+}
+
+async function internalEquipmentPage() {
+  const params = route.searchParams;
+  const category = internalCategories.find(item => item === params.get('categoria')) ?? internalCategories[0];
+  page.innerHTML = heading('Equipos propios', 'Flota de alquiler y equipos en stock.', '<button class="primary" type="button" id="new-unit">+ Nuevo equipo</button>') +
+    `<section class="panel"><div class="equipment-switch" role="group" aria-label="Categoría">
+      ${internalCategories.map(item => `<button type="button" data-category="${h(item)}" aria-pressed="${item === category}">${h(item)}</button>`).join('')}
+      </div><div class="toolbar"><label>Buscar equipo<input type="search" id="unit-query" placeholder="Nombre, código o ubicación"></label></div>
+      <div id="unit-list" class="table-area"></div></section>`;
+  const list = page.querySelector('#unit-list');
+  const search = page.querySelector('#unit-query');
+  let selected = category;
+  let units = await api('internal-equipment');
+  function render() {
+    const rows = units.filter(unit => unit.category === selected && filterMatches(search.value, unit.name, unit.reference, unit.location));
+    list.innerHTML = rows.length ? `<table class="work-table"><thead><tr><th>Equipo</th><th>Ubicación</th><th>Acción</th></tr></thead>
+      <tbody>${rows.map(unit => `<tr><td><strong>${h(unit.name)}</strong><small class="row-meta">${h(unit.reference)}</small></td>
+      <td data-label="Ubicación">${h(unit.location || 'Sin registrar')}</td><td><a class="button row-button" href="#/nuevo?equipo-propio=${unit.id}">Abrir trabajo</a></td></tr>`).join('')}</tbody></table>`
+      : `<p class="empty-state">${search.value ? 'No se encontraron equipos.' : 'Todavía no hay equipos en esta categoría.'}</p>`;
+  }
+  const buttons = page.querySelectorAll('[data-category]');
+  function choose(category) {
+    selected = category;
+    for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.category === category));
+    render();
+  }
+  for (const button of buttons) button.onclick = () => choose(button.dataset.category);
+  search.addEventListener('input', render);
+  page.querySelector('#new-unit').onclick = () => {
+    openRecordDialog('Nuevo equipo propio', `
+      <label>Categoría<select name="category">${internalCategories.map(item =>
+        `<option ${item === selected ? 'selected' : ''}>${h(item)}</option>`).join('')}</select></label>
+      <label>Nombre del equipo<input name="name" required maxlength="160"></label>
+      <label>Código interno o número de serie<input name="reference" required maxlength="120"></label>
+      <label>Ubicación (opcional)<input name="location" maxlength="180" placeholder="Por ejemplo, Galpón"></label>
+    `, 'Guardar equipo', async data => {
+      const unit = await api('internal-equipment', 'POST', data);
+      units = await api('internal-equipment');
+      search.value = '';
+      choose(unit.category);
+    });
+  };
+  render();
+}
+
+const officeTimezone = 'America/Argentina/Buenos_Aires';
+const officeClock = new Intl.DateTimeFormat('es-AR', {timeZone:officeTimezone, hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
+const officeDay = new Intl.DateTimeFormat('es-AR', {weekday:'long', day:'numeric', month:'long'});
+const tvQueueKinds = [
+  ['Solicitar cotización','Cotizaciones'],
+  ['Pedir servicio','Pedidos de servicio'],
+  ['Solicitar facturación','Facturación'],
+];
+
+function officeDayKey(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone:officeTimezone, year:'numeric', month:'2-digit', day:'2-digit',
+  }).formatToParts(now);
+  const part = type => parts.find(item => item.type === type).value;
+  return part('year') + '-' + part('month') + '-' + part('day');
+}
+
+function officeOverview(today, tomorrow, until, visits, queues, contracts) {
+  const ordered = [...visits].sort((a,b) => (a.start_time || '99').localeCompare(b.start_time || '99'));
+  const days = [today,tomorrow].map(date => ordered.filter(visit => visit.due_date === date));
+  const tasks = queues.flat().filter(task => task.due_date && task.due_date <= until)
+    .map(task => ({...task, label:task.kind}));
+  const upcomingContracts = contracts.filter(contract => contract.due_date >= today && contract.due_date <= until)
+    .map(contract => ({...contract, label:'Vencimiento de contrato'}));
+  const deadlines = [...tasks,...upcomingContracts].sort((a,b) => a.due_date.localeCompare(b.due_date));
+  return {days, deadlines, late:tasks.filter(task => task.due_date < today).length,
+    completed:days[0].filter(visit => visit.status === 'Completada').length};
+}
+
+async function officeScreen() {
+  document.body.classList.add('office-screen');
+  page.innerHTML = `<header class="tv-heading"><div><p>Aercom Servicios</p><h1>Pantalla de oficina</h1></div>
+    <div class="tv-clock"><time id="tv-clock"></time><div id="tv-date"></div></div>
+    <div class="tv-controls"><button type="button" id="tv-fullscreen">Pantalla completa</button><a href="#/" class="button">Volver</a></div>
+    </header><p id="tv-notice" class="notice" role="status" hidden></p><div id="tv-content"></div>
+    <footer id="tv-updated" class="tv-updated">Cargando información…</footer>`;
+  const clock = page.querySelector('#tv-clock');
+  const date = page.querySelector('#tv-date');
+  const content = page.querySelector('#tv-content');
+  const notice = page.querySelector('#tv-notice');
+  const fullscreen = page.querySelector('#tv-fullscreen');
+  let data;
+  let slide = 0;
+  let loading = false;
+  const size = 4;
+  const tick = () => {
+    const now = new Date();
+    clock.textContent = officeClock.format(now);
+    date.textContent = officeDay.format(new Date(officeDayKey(now) + 'T12:00:00'));
+  };
+
+  function render() {
+    if (!data) return;
+    const {today, overview, queues} = data;
+    const {days, deadlines, late, completed} = overview;
+    const stats = [[completed + ' / ' + days[0].length,'Visitas realizadas hoy'],
+      ...tvQueueKinds.map(([,label],index) => [queues[index].length,label + ' pendientes']),
+      [late,'Tareas vencidas']];
+    function section(title, rows, draw, empty) {
+      const pages = Math.max(1, Math.ceil(rows.length / size));
+      const index = slide % pages;
+      return `<section class="tv-panel"><header><h2>${title}</h2><span>${rows.length}${pages > 1 ? ' · ' + (index + 1) + '/' + pages : ''}</span></header>
+        ${rows.length ? '<ul>' + rows.slice(index * size, (index + 1) * size).map(draw).join('') + '</ul>' : `<p>${empty}</p>`}</section>`;
+    }
+    const visitRow = visit => `<li><time>${h(visitRange(visit))}</time><div><strong>${h(visit.internal_equipment_id ? visit.equipment : visit.client)}</strong>
+      <small>${h(visit.owner)} · ${h(visit.service || 'Visita')}${visit.status === 'Completada' ? ' · ✓ Realizada' : ''}</small></div>${originBadge(visit.origin)}</li>`;
+    const deadlineRow = task => `<li><time class="${task.due_date < today ? 'tv-late' : ''}">${plannedDate(task.due_date).slice(0,5)}</time>
+      <div><strong>${h(task.client)}</strong><small>${h(task.label)}${task.due_date < today ? ' · Vencida' : ''}</small></div></li>`;
+    content.innerHTML = `<div class="tv-stats">${stats.map(([value,label]) => `<div><strong>${value}</strong><span>${label}</span></div>`).join('')}</div>
+      <div class="tv-columns">${section('Agenda de hoy', days[0], visitRow, 'Hoy no hay visitas programadas.')}
+        ${section('Agenda de mañana', days[1], visitRow, 'Mañana no hay visitas programadas.')}
+        ${section('Vencimientos', deadlines, deadlineRow, 'Sin tareas vencidas ni vencimientos próximos.')}</div>`;
+  }
+
+  async function refresh() {
+    if (loading) return;
+    loading = true;
+    const today = officeDayKey();
+    const base = new Date(today + 'T12:00:00');
+    const tomorrow = localDateKey(offsetDay(base, 1));
+    const until = localDateKey(offsetDay(base, 7));
+    try {
+      const {visits, contracts, queues} = await api('office-summary?date=' + today);
+      const overview = officeOverview(today, tomorrow, until, visits, queues, contracts);
+      data = {today, overview, queues};
+      notice.hidden = true;
+      render();
+      page.querySelector('#tv-updated').textContent = 'Actualizado a las ' + officeClock.format(new Date()) + ' · Vencimientos de los próximos 7 días y tareas atrasadas';
+    } catch {
+      notice.textContent = 'No se pudo actualizar la pantalla. Se volverá a intentar en breve.';
+      notice.hidden = false;
+    } finally { loading = false; }
+  }
+
+  fullscreen.onclick = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      notice.textContent = 'Usá F11 para activar la pantalla completa en Chrome.';
+      notice.hidden = false;
+    }
+  };
+  document.addEventListener('fullscreenchange', () => {
+    fullscreen.textContent = document.fullscreenElement ? 'Salir de pantalla completa' : 'Pantalla completa';
+  });
+  tick();
+  setInterval(tick, 1000);
+  setInterval(() => { slide++; render(); }, 12000);
+  setInterval(refresh, 30000);
+  await refresh();
+}
+
 async function start() {
   try { activePerson = await api('me'); }
   catch (error) {
-    if (error.status === 401) return choosePerson();
+    if (error.status === 401) return isDemo ? choosePerson() : signInPage();
     throw error;
   }
+  if (!isDemo && (activePerson.must_change || path === '/mi-cuenta')) return passwordPage();
+  const views = visibleViews(activePerson);
+  if (!isDemo && path === '/ajustes' && !activePerson.is_admin) return openProfileHome(views[0]);
+  if (!isDemo && Object.hasOwn(profileScreens, path) && path !== '/' && !views.includes(path)) return openProfileHome(views[0]);
+  if (!isDemo && path === '/puestos' && !['/cotizaciones','/pedidos','/agenda','/facturacion'].some(view => views.includes(view))) return openProfileHome(views[0]);
+  if (!isDemo && path === '/nuevo' && (!views.includes('/') || activePerson.role === 'technician')) return openProfileHome(views[0]);
+  if (path === '/' && !views.includes('/')) {
+    const home = activePerson.role === 'technician' && views.includes('/mis-visitas') ? '/mis-visitas' : views[0];
+    return openProfileHome(home);
+  }
+  if (path === '/pantalla-oficina') return officeScreen();
+  applyProfileMenu();
   nav.hidden = account.hidden = false;
   const menu = document.querySelector('.menu-toggle');
   menu.hidden = false;
@@ -896,17 +1572,26 @@ async function start() {
     menu.setAttribute('aria-expanded', String(nav.toggleAttribute('data-expanded')));
   });
   document.querySelector('#identity').textContent = activePerson.name;
-  nav.querySelector(`a[href="#${path}"]`)?.setAttribute('aria-current', 'page');
+  nav.querySelector(`a[href="#${id || path === '/nuevo' ? '/' : path}"]`)?.setAttribute('aria-current', 'page');
   const change = document.querySelector('#change-person');
+  if (!isDemo) {
+    change.textContent = 'Cerrar sesión';
+    document.querySelector('#password-link').hidden = false;
+  }
   change.onclick = async () => {
     change.disabled = true;
-    try { await choosePerson({ changing: true }); }
+    try {
+      if (isDemo) await choosePerson({ changing: true });
+      else await logout();
+    }
     catch (error) { document.querySelector('#identity-error').textContent = error.message; }
     finally { change.disabled = false; }
   };
   if (path === '/nuevo') await newPage();
   else if (id) await detailPage();
   else if (path === '/mis-pendientes') await pendingPage();
+  else if (path === '/equipos-internos') await internalEquipmentPage();
+  else if (path === '/ajustes') await settingsPage();
   else if (path === '/agenda') await agendaPage();
   else if (queueViews[path]) await pendingPage('team', queueViews[path]);
   else if (path === '/puestos') await pendingPage('team');
@@ -914,13 +1599,14 @@ async function start() {
   else if (path === '/abonados' || path === '/terceros') await clientsPage(path === '/abonados' ? 'Abonado' : 'Tercero');
   else if (/^\/clientes\/\d+$/.test(path)) await clientPage(path.split('/').at(-1));
   else await casesPage();
+  applyProfileMenu();
 }
 
 const demoPeople = [
   {id:1,name:'Ana Coordinación'}, {id:2,name:'Luis Técnico'},
   {id:3,name:'Eva Técnica'}, {id:4,name:'Marta Administración'},
   {id:5,name:'Bruno Técnico'}, {id:6,name:'Vera Técnica de campo'},
-];
+].map(person => ({...person, role:[2,5,6].includes(person.id) ? 'technician' : 'office'}));
 const demoQuickActions = ['Solicitar cotización','Pedir servicio','Agendar visita','Solicitar facturación'];
 const demoActionStatuses = ['Pendiente','En curso','Completada'];
 const demoKey = 'aercom-demo-unificada-v1';
@@ -933,6 +1619,8 @@ const demoVisits = [
   [1, 5, 1, '10:00', '11:30', 'Control de ingreso', 'Planta Norte · Depósito de prueba'],
   [2, 6, 1, '13:00', '15:00', 'Mantenimiento correctivo', 'Taller Sur · Sitio de prueba'],
   [2, 2, 3, '09:00', '11:00', 'Control periódico', 'Taller Sur · Sitio de prueba'],
+  [3, 5, 2, '08:00', '10:00', 'Control periódico', 'Base de alquiler'],
+  [4, 6, 2, '09:00', '11:00', 'Control periódico', 'Galpón'],
 ].map(([caseId, owner_id, day, start_time, end_time, service, visit_location], index) => ({
   caseId, id:index + 1, kind:'Agendar visita', owner_id, due_date:localDateKey(offsetDay(seedMonday, day)),
   start_time, end_time, service, visit_location, status:'Pendiente', pending_since:demoTime, version:1,
@@ -940,12 +1628,20 @@ const demoVisits = [
 const demoSeed = {
   plants: [{id:1,client_id:1,name:'Planta de prueba',address:'Ubicación ficticia'}],
   equipment: [{id:1,plant_id:1,name:'Bomba de prueba BR-12',reference:'BR-12'}],
-  contracts: [], billing: [],
+  contracts: [{id:1,client_id:1,reference:'CONTRATO-DEMO',description:'Abono ficticio',expires_on:localDateKey(offsetDay(new Date(),3))}], billing: [],
   clients: [{id:1,name:'Planta Norte (ficticia)',kind:'Abonado'}, {id:2,name:'Taller Sur (ficticio)',kind:'Tercero'}],
   cases: [
     {id:1,client_id:1,subject:'Mantenimiento de abono',equipment:'Bomba BR-12 de prueba'},
     {id:2,client_id:2,subject:'Reparación de tercero',equipment:'Equipo TS-4 de prueba'},
-  ].map(row => ({...row, version:1, created_at:demoTime, assigned_at:demoTime, owner_id:null, actions:demoVisits.filter(visit => visit.caseId === row.id),
+    {id:3,client_id:null,internal_equipment_id:1,subject:'Revisión de flota',equipment:'Grupo electrógeno de prueba'},
+    {id:4,client_id:null,internal_equipment_id:2,subject:'Preparación de stock',equipment:'Compresor de prueba'},
+  ].map(row => ({...row, version:1, created_at:demoTime, assigned_at:demoTime, owner_id:1, actions:[
+    ...demoVisits.filter(visit => visit.caseId === row.id),
+    ...[{caseId:3, id:8, kind:'Solicitar cotización', owner_id:3, due_date:localDateKey(offsetDay(new Date(), -1))},
+      {caseId:4, id:9, kind:'Solicitar facturación', owner_id:4, due_date:localDateKey(offsetDay(new Date(), 2))}]
+      .filter(action => action.caseId === row.id)
+      .map(action => ({...action, status:'Pendiente', pending_since:demoTime, version:1})),
+  ],
     history:[{author:'Ana Coordinación',timestamp:demoTime,description:'Caso ficticio disponible para probar'}]})),
 };
 function demoEquipment(state) {
@@ -955,7 +1651,6 @@ function demoEquipment(state) {
   });
 }
 const demoId = rows => Math.max(0, ...rows.map(row => row.id)) + 1;
-const demoPerson = id => demoPeople.find(row => row.id === Number(id));
 const demoError = (status,message) => Object.assign(new Error(message), {status});
 const demoLabel = (value) => String(value ?? '').trim();
 
@@ -963,6 +1658,16 @@ async function demoApi(path, method = 'GET', data = {}) {
   const url = new URL('/' + path, 'https://demo.invalid');
   const route = url.pathname.slice(1);
   const state = JSON.parse(sessionStorage.getItem(demoKey)) || structuredClone(demoSeed);
+  state.internalUnits ??= [
+    {id:1,category:'Flota de alquiler',name:'Grupo electrógeno de prueba',reference:'FL-DEMO-01',location:'Base de alquiler'},
+    {id:2,category:'Stock para venta',name:'Compresor de prueba',reference:'ST-DEMO-01',location:'Galpón'},
+  ];
+  state.profiles ??= demoPeople.map(person => {
+    const assigned = state.cases.some(row => row.actions.some(action =>
+      action.kind === 'Agendar visita' && action.owner_id === person.id));
+    return {...person, role:assigned ? 'technician' : person.role};
+  });
+  const demoPerson = id => state.profiles.find(row => row.id === Number(id));
   const user = demoPerson(sessionStorage.getItem(demoPersonKey));
   const now = new Date().toISOString();
   const save = result => { sessionStorage.setItem(demoKey, JSON.stringify(state)); return result; };
@@ -972,10 +1677,11 @@ async function demoApi(path, method = 'GET', data = {}) {
     const next = actions.find(action => action.status === 'En curso') || actions.find(action => action.status === 'Pendiente') ||
       (!actions.length ? {kind:'',owner:demoPerson(row.owner_id)?.name,pending_since:row.assigned_at} : null);
     const equipment = demoEquipment(state).find(item => item.id === row.equipment_id);
-    return {...row,equipment_reference:equipment?.reference,equipment_plant:equipment?.plant,client:client.name,kind:client.kind,owner:demoPerson(row.owner_id)?.name,actions,next};
+    const internal = state.internalUnits.find(item => item.id === row.internal_equipment_id);
+    return {...row,equipment_reference:equipment?.reference ?? internal?.reference,equipment_plant:equipment?.plant ?? internal?.location,client:client?.name ?? internal?.category,kind:client?.kind ?? internal?.category,owner:demoPerson(row.owner_id)?.name,actions,next};
   };
   const log = (row, description) => row.history.unshift({author:user.name,timestamp:now,description});
-  if (route === 'people') return demoPeople;
+  if (route === 'people') return state.profiles;
   if (route === 'selection') {
     const chosen = demoPerson(data.person_id);
     if (!chosen) throw demoError(400,'Elegí un nombre de la lista.');
@@ -985,7 +1691,42 @@ async function demoApi(path, method = 'GET', data = {}) {
   if (!user) throw demoError(401,'Elegí tu nombre para continuar.');
   if (route === 'me') return user;
   if (route === 'clear-selection') { sessionStorage.removeItem(demoPersonKey); return {}; }
-  if (route === 'options') return {clients:state.clients,users:demoPeople,equipment:demoEquipment(state),quickActions:demoQuickActions,actionStatuses:demoActionStatuses};
+  if (route === 'profiles' && method === 'GET') return state.profiles;
+  const profileId = /^profiles\/(\d+)$/.exec(route)?.[1];
+  if ((route === 'profiles' && method === 'POST') || (profileId && method === 'PUT')) {
+    const name = demoLabel(data.name).normalize('NFC');
+    const role = data.role;
+    if (!name || name.length > 120 || /[\p{Cc}]/u.test(name)) throw demoError(400,'Ingresá un nombre de hasta 120 caracteres.');
+    if (!['office','technician'].includes(role)) throw demoError(400,'Elegí Oficina o Técnico.');
+    const previous = profileId ? demoPerson(profileId) : null;
+    if (profileId && !previous) throw demoError(404,'Perfil no encontrado.');
+    if (state.profiles.some(item => item.id !== previous?.id && item.name.toLowerCase() === name.toLowerCase())) {
+      throw demoError(400,'Ese nombre ya figura en la lista. Usá un nombre distintivo.');
+    }
+    const pending = previous && state.cases.some(row => row.actions.some(action =>
+      action.kind === 'Agendar visita' && action.owner_id === previous.id && action.status !== 'Completada'));
+    if (role !== 'technician' && pending) throw demoError(400,'Reasigná las visitas pendientes antes de cambiar el perfil a Oficina.');
+    const allowed = Object.keys(profileScreens);
+    if (data.views != null && (!Array.isArray(data.views) || !data.views.length || data.views.length > allowed.length ||
+        data.views.some(view => !allowed.includes(view)))) throw demoError(400,'Elegí al menos una pantalla válida.');
+    const views = data.views == null ? null : [...new Set(data.views)];
+    const profile = { id:previous?.id ?? demoId(state.profiles), name, role,
+      views:Object.hasOwn(data, 'views') ? views : previous?.views ?? null };
+    if (previous) Object.assign(previous, profile);
+    else state.profiles.push(profile);
+    return save(profile);
+  }
+  if (route === 'internal-equipment') {
+    if (method === 'GET') return state.internalUnits;
+    const {category} = data;
+    const [name, reference, location] = [data.name, data.reference, data.location].map(demoLabel);
+    if (!internalCategories.includes(category) || !name || !reference) throw demoError(400,'Completá el equipo y su código o serie.');
+    if (state.internalUnits.some(unit => unit.reference.toLowerCase() === reference.toLowerCase())) throw demoError(409,'Ya hay un equipo con ese código o serie.');
+    const unit = {id:demoId(state.internalUnits), category, name, reference, location};
+    state.internalUnits.push(unit);
+    return save(unit);
+  }
+  if (route === 'options') return {clients:state.clients,users:state.profiles,equipment:demoEquipment(state),quickActions:demoQuickActions,actionStatuses:demoActionStatuses};
   if (route === 'clients' && method === 'GET') return state.clients;
   const clientRoute = /^clients\/(\d+)(?:\/(plants|equipment|contracts|billing))?$/.exec(route);
   if (clientRoute) {
@@ -1017,10 +1758,20 @@ async function demoApi(path, method = 'GET', data = {}) {
     state.clients.push(client);
     return save(client);
   }
+  if (route === 'office-summary') {
+    const date = url.searchParams.get('date');
+    const [visits, contracts, ...queues] = await Promise.all([
+      demoApi('agenda?week=' + date), demoApi('contract-deadlines'),
+      ...tvQueueKinds.map(([kind]) => demoApi('queue?kind=' + encodeURIComponent(kind))),
+    ]);
+    return {visits, contracts, queues};
+  }
+  if (route === 'contract-deadlines') return state.contracts.filter(row => row.expires_on)
+    .map(row => ({due_date:row.expires_on,client:state.clients.find(client => client.id === row.client_id).name}));
   if (route === 'agenda') return state.cases.flatMap(view).flatMap(row => row.actions
-    .filter(action => action.kind === 'Agendar visita' && action.due_date >= url.searchParams.get('week') &&
+    .filter(action => action.kind === 'Agendar visita' && demoPerson(action.owner_id)?.role === 'technician' && action.due_date >= url.searchParams.get('week') &&
       action.due_date < localDateKey(offsetDay(new Date(url.searchParams.get('week') + 'T12:00:00'), 7)))
-    .map(action => ({...action, case_id: row.id, subject: row.subject, client: row.client, equipment: row.equipment})));
+    .map(action => ({...action, case_id: row.id, subject: row.subject, client: row.client, origin:row.kind, equipment: row.equipment, internal_equipment_id: row.internal_equipment_id, equipment_plant: row.equipment_plant})));
   if (route === 'my-pending' || route === 'my-visits' || route === 'queue') {
     const kind = route === 'my-visits' ? 'Agendar visita' : url.searchParams.get('kind');
     return state.cases.flatMap(view).flatMap(row => {
@@ -1037,17 +1788,24 @@ async function demoApi(path, method = 'GET', data = {}) {
   const [,caseId,section,actionId] = route.split('/');
   const row = state.cases.find(row => row.id === Number(caseId));
   if (route === 'cases' || (row && !section && method === 'PUT')) {
-    const client_id = Number(data.client_id);
+    const internalId = Number(data.internal_equipment_id ?? row?.internal_equipment_id);
+    const internal = state.internalUnits.find(item => item.id === internalId);
+    const client_id = Number(data.client_id) || null;
     const subject = demoLabel(data.subject);
-    const owner_id = demoPerson(data.owner_id)?.id ?? null;
-    if (!subject || !state.clients.some(client => client.id === client_id)) throw demoError(400,'Elegí un cliente e ingresá el asunto.');
+    const owner_id = row ? data.owner_id === undefined ? row.owner_id : demoPerson(data.owner_id)?.id ?? null : user.id;
+    if (row && data.owner_id && !owner_id) throw demoError(400,'Seleccioná un responsable válido.');
+    if (!subject || (internalId && !internal) || (internal && (client_id || data.equipment_id)) ||
+        (!internal && !state.clients.some(client => client.id === client_id))) throw demoError(400,'Revisá el origen y el asunto.');
     const equipment = demoEquipment(state).find(item => item.id === Number(data.equipment_id) && item.client_id === client_id);
-    const values = {client_id,subject,owner_id,equipment_id:equipment?.id ?? null,equipment:equipment?.name ?? demoLabel(data.equipment)};
+    const values = {client_id,subject,owner_id,internal_equipment_id:internal?.id ?? null,
+      equipment_id:equipment?.id ?? null,equipment:internal?.name ?? equipment?.name ?? demoLabel(data.equipment)};
     if (row) {
       if (row.version !== data.version) throw demoError(409,'Reabrí el editor para aplicar el cambio.');
-      if (row.owner_id !== owner_id) row.assigned_at = now;
+      const changedOwner = row.owner_id !== owner_id;
+      const previousOwner = demoPerson(row.owner_id)?.name || 'Sin asignar';
+      if (changedOwner) row.assigned_at = now;
       Object.assign(row,values,{version:row.version + 1});
-      log(row,'Datos del caso actualizados');
+      log(row, changedOwner ? 'Responsable: ' + previousOwner + ' → ' + (demoPerson(owner_id)?.name || 'Sin asignar') : 'Datos del caso actualizados');
       return save(row);
     }
     const created = {...values,id:demoId(state.cases),version:1,created_at:now,assigned_at:now,actions:[],history:[]};
@@ -1075,6 +1833,7 @@ async function demoApi(path, method = 'GET', data = {}) {
   const note = demoLabel(data.note);
   const due_date = demoLabel(data.due_date);
   if (!owner || (visit && !due_date) || (!visit && !note)) throw demoError(400,'Completá los datos obligatorios de la acción.');
+  if (visit && owner.role !== 'technician') throw demoError(400,'Seleccioná un técnico para la visita.');
   const start_time = demoLabel(data.start_time ?? action?.start_time);
   const end_time = demoLabel(data.end_time ?? action?.end_time);
   if (visit && ((start_time || end_time) && (!start_time || !end_time || end_time <= start_time))) {
