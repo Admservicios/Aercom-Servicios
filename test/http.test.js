@@ -84,3 +84,94 @@ test('API compartida, conflictos, reinicio y restauración de un respaldo', asyn
   assert.equal(restoredLogin.status, 200);
   assert.deepEqual((await request(route, { cookie: restoredLogin.cookie })).body, detail);
 });
+
+test('contratos, detalle de cotización y auditoría exclusiva de Sistemas', async t => {
+  const dir = mkdtempSync('/tmp/aercom-officina-');
+  const path = dir + '/test.sqlite';
+  const server = createApp(path);
+  t.after(async () => {
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    rmSync(dir, { recursive:true, force:true });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = 'http://127.0.0.1:' + server.address().port + '/api/';
+  const db = openDatabase(path);
+  const systems = addPerson(db, 'Sistemas ficticio');
+  const office = addPerson(db, 'Oficina ficticia');
+  const limited = addPerson(db, 'Solo terceros ficticio', 'office', JSON.stringify(['/terceros']));
+  await enableTestAccounts(db, [systems, office, limited], systems.id);
+  db.close();
+
+  async function request(route, session, method = 'GET', data) {
+    const response = await fetch(base + route, {
+      method, headers: {
+        ...(session && {Cookie:session.cookie,'X-Aercom-Person':String(session.id)}),
+        ...(data && {'Content-Type':'application/json'}),
+      },
+      body:data && JSON.stringify(data),
+    });
+    return {status:response.status, body:await response.json(), cookie:response.headers.get('set-cookie')?.split(';')[0]};
+  }
+  async function login(person) {
+    const result = await request('login', null, 'POST', credentials(person));
+    assert.equal(result.status, 200);
+    return {id:person.id,cookie:result.cookie};
+  }
+  const [admin, operator, thirdOnly] = await Promise.all([login(systems), login(office), login(limited)]);
+
+  const client = await request('clients', operator, 'POST', {kind:'Abonado',name:'Planta ficticia'});
+  const pathClient = 'clients/' + client.body.id;
+  const undated = await request(pathClient + '/contracts', operator, 'POST', {reference:'Sin fecha ficticio'});
+  const contract = await request(pathClient + '/contracts', operator, 'POST', {reference:'Contrato ficticio',expires_on:'2026-11-20'});
+  const expiry = pathClient + '/contracts/' + contract.body.id;
+  const change = {expires_on:'2026-11-24',version:1};
+  assert.equal((await request(expiry, thirdOnly, 'PUT', change)).status, 403);
+  assert.equal((await request(expiry, operator, 'PUT', {...change, expires_on:'2026-11-31'})).status, 400);
+  assert.equal((await request(expiry, operator, 'PUT', change)).status, 200);
+  assert.equal((await request(expiry, operator, 'PUT', change)).status, 409);
+  assert.equal((await request(expiry, operator, 'PUT', {...change, version:2})).status, 200);
+  const {contracts} = (await request(pathClient, operator)).body;
+  assert.equal(contracts.find(row => row.id === undated.body.id).expires_on, '');
+  const [entry] = contracts.find(row => row.id === contract.body.id).expiry_history;
+  assert.equal(contracts.find(row => row.id === contract.body.id).expiry_history.length, 1);
+  assert.equal(entry.actor_name, office.name);
+  assert.equal(entry.previous_date, '2026-11-20');
+  assert.equal(entry.expires_on, '2026-11-24');
+  assert.ok(Date.parse(entry.changed_at));
+  assert.deepEqual((await request('office-summary?date=2026-12-01', operator)).body.contracts,
+    [{client:'Planta ficticia',due_date:'2026-11-24'}]);
+
+  const created = await request('cases', operator, 'POST', {subject:'Trabajo ficticio',client_id:client.body.id});
+  const route = 'cases/' + created.body.id + '/actions';
+  const source = {kind:'Solicitar cotización',owner_id:office.id,status:'Pendiente',note:'Descripción ficticia'};
+  const legacy = await request(route, operator, 'POST', source);
+  assert.equal(legacy.body.quote_hours, null);
+  const quote = await request(route, operator, 'POST',
+    {...source, quote_hours:'1,5',quote_parts:'Sello ficticio',quote_extras:'Banco de pruebas ficticio'});
+  assert.equal(quote.status, 201);
+  assert.equal(quote.body.quote_hours, 1.5);
+  assert.equal((await request(route, operator, 'POST', {...source,quote_hours:-1})).status, 400);
+  assert.equal((await request(route + '/' + quote.body.id, operator, 'PUT', {...source,version:1})).body.quote_parts, 'Sello ficticio');
+  const detail = (await request('cases/' + created.body.id, operator)).body;
+  assert.equal(detail.actions.find(action => action.id === legacy.body.id).note, source.note);
+  assert.equal(detail.actions.find(action => action.id === quote.body.id).quote_extras, 'Banco de pruebas ficticio');
+
+  assert.equal((await request('account-audit', null)).status, 401);
+  assert.equal((await request('account-audit', operator)).status, 403);
+  const profile = {name:'Operador de prueba',username:'operador-ficticio',role:'office',reset:true};
+  const createdAccount = await request('profiles', admin, 'POST', profile);
+  assert.equal(createdAccount.status, 201);
+  const profileRoute = 'profiles/' + createdAccount.body.id;
+  const saved = await request(profileRoute, admin, 'PUT', {...profile,reset:false,views:['/']});
+  assert.equal(saved.status, 200);
+  const reset = await request(profileRoute, admin, 'PUT', {...profile,views:['/']});
+  assert.equal(reset.status, 200);
+  assert.equal((await request(profileRoute, admin, 'PUT', {...profile,reset:false,enabled:false})).status, 200);
+  const audit = (await request('account-audit', admin)).body;
+  assert.deepEqual(audit.entries.map(row => row.event), ['disabled','password_reset','permissions','created']);
+  assert.ok(audit.entries.every(row => row.actor_name === systems.name && row.account_name === profile.name && Date.parse(row.timestamp)));
+  assert.ok(audit.entries.every(row => Object.keys(row).length === 5));
+  assert.ok(!JSON.stringify(audit).includes(createdAccount.body.temporary));
+  assert.ok(!JSON.stringify(audit).includes(reset.body.temporary));
+  assert.equal((await request('account-audit?before=' + audit.entries[0].id, admin)).body.entries.length, 3);
+});

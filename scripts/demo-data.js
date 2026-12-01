@@ -125,6 +125,20 @@ async function demoApi(path, method = 'GET', data = {}) {
   }
   if (route === 'options') return {clients:state.clients,users:state.profiles,equipment:demoEquipment(state),quickActions:demoQuickActions,actionStatuses:demoActionStatuses};
   if (route === 'clients' && method === 'GET') return state.clients;
+  const expiryRoute = /^clients\/(\d+)\/contracts\/(\d+)$/.exec(route);
+  if (expiryRoute && method === 'PUT') {
+    const contract = state.contracts.find(item => item.client_id === Number(expiryRoute[1]) && item.id === Number(expiryRoute[2]));
+    if (!contract) throw demoError(404,'Contrato no encontrado.');
+    const version = contract.version ?? 1;
+    if (version !== data.version) throw demoError(409,'El contrato cambió. Volvé a cargar la ficha.');
+    if (contract.expires_on !== data.expires_on) {
+      contract.expiry_history ??= [];
+      contract.expiry_history.unshift({actor_name:user.name,changed_at:now,
+        previous_date:contract.expires_on,expires_on:data.expires_on});
+      Object.assign(contract,{expires_on:data.expires_on,version:version + 1});
+    }
+    return save(contract);
+  }
   const clientRoute = /^clients\/(\d+)(?:\/(plants|equipment|contracts|billing))?$/.exec(route);
   if (clientRoute) {
     const client = state.clients.find(item => item.id === Number(clientRoute[1]));
@@ -133,7 +147,7 @@ async function demoApi(path, method = 'GET', data = {}) {
     const plants = state.plants.filter(item => item.client_id === client.id);
     if (!kind && method === 'GET') return {...client, plants,
       equipment:demoEquipment(state).filter(item => item.client_id === client.id),
-      contracts:state.contracts.filter(item => item.client_id === client.id),
+      contracts:state.contracts.filter(item => item.client_id === client.id).map(item => ({version:1,...item})),
       billing:state.billing.filter(item => item.client_id === client.id),
       cases:state.cases.filter(item => item.client_id === client.id).map(view),
     };
@@ -263,7 +277,16 @@ async function demoApi(path, method = 'GET', data = {}) {
     visit_location: demoLabel(data.visit_location ?? action?.visit_location),
     shift: demoLabel(data.shift ?? action?.shift),
   } : {};
-  const updated = {...visitDetails,id:action?.id ?? demoId(row.actions),kind,owner_id:owner.id,note,due_date,
+  const rawHours = demoLabel(data.quote_hours ?? action?.quote_hours);
+  const quoteDetails = kind === 'Solicitar cotización' ? {
+    quote_hours:rawHours ? Number(rawHours.replace(',', '.')) : null,
+    quote_parts:demoLabel(data.quote_parts ?? action?.quote_parts),
+    quote_extras:demoLabel(data.quote_extras ?? action?.quote_extras),
+  } : {};
+  if (kind === 'Solicitar cotización' && rawHours && !/^\d+(?:[,.]\d+)?$/.test(rawHours)) {
+    throw demoError(400,'Ingresá horas de mano de obra como un número mayor o igual a cero.');
+  }
+  const updated = {...visitDetails,...quoteDetails,id:action?.id ?? demoId(row.actions),kind,owner_id:owner.id,note,due_date,
     status:data.status === 'En curso' ? 'En curso' : 'Pendiente',
     version:(action?.version ?? 0) + 1,pending_since:action?.owner_id === owner.id ? action.pending_since : now};
   if (action) Object.assign(action,updated);

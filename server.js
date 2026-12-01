@@ -2,13 +2,13 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { initializePeople, openDatabase } from './db.js';
-import { authenticate, updatePassword, saveAccount } from './accounts.js';
+import { authenticate, updatePassword, saveAccount, accountAudit } from './accounts.js';
 import { allows, canUseOrigin, canSeeInWorklist, requireAccess, canManageCases, canManageAction, actionViews, caseForAccount, authorizeAction } from './access.js';
 import { sessionCookie, sessionUser, clearSelection, profiles, profileFor } from './identity.js';
 
 import { HttpError, initializeCases, options, createClient, listCases, myPending, getCase, detail, createCase, updateCase, saveAction, quickActions, actionStatuses, actionQueue, agendaVisits, actionsFor } from './cases.js';
 
-import { initializeClientRecords, listClients, clientRecord, saveClientItem, internalEquipment, createInternalEquipment, contractDeadlines } from './client-records.js';
+import { initializeClientRecords, listClients, clientRecord, saveClientItem, internalEquipment, createInternalEquipment, contractDeadlines, updateContractExpiry } from './client-records.js';
 
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
@@ -129,13 +129,17 @@ export function createApp(path) {
         }
         return data;
       }
+      if (req.method === 'GET' && pathname === '/api/account-audit') {
+        requireAccess(user.is_admin);
+        return json(200, accountAudit(db, searchParams.get('before')));
+      }
       if (pathname === '/api/profiles' || /^\/api\/profiles\/\d+$/.test(pathname)) {
         requireAccess(user.is_admin);
         if (req.method === 'GET' && pathname === '/api/profiles') return json(200, profiles(db));
         const id = /^\/api\/profiles\/(\d+)$/.exec(pathname)?.[1];
         if ((req.method === 'POST' && !id) || (req.method === 'PUT' && id)) {
           const data = await readMutation();
-          const profile = await protectedAuthentication('accounts:' + user.id, () => saveAccount(db, data, id ? Number(id) : undefined));
+          const profile = await protectedAuthentication('accounts:' + user.id, () => saveAccount(db, data, id ? Number(id) : undefined, false, user.id));
           return json(id ? 200 : 201, profile);
         }
       }
@@ -194,6 +198,12 @@ export function createApp(path) {
           requireAccess(allows(user, data.kind === 'Abonado' ? '/abonados' : '/terceros'));
           return json(201, createClient(db, data));
         }
+      }
+      const contract = /^\/api\/clients\/(\d+)\/contracts\/(\d+)$/.exec(pathname);
+      if (contract && req.method === 'PUT') {
+        requireAccess(allows(user, '/abonados'));
+        const data = await readMutation();
+        return json(200, updateContractExpiry(db, Number(contract[1]), Number(contract[2]), data, user.id));
       }
       const client = /^\/api\/clients\/(\d+)(?:\/(plants|equipment|contracts|billing))?$/.exec(pathname);
       if (client) {

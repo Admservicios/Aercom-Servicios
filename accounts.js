@@ -1,7 +1,9 @@
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { HttpError } from './cases.js';
-import { selectPerson, saveProfile, profileFor } from './identity.js';
+import { selectPerson, saveProfile, profileFor, menuViews } from './identity.js';
+
+import { allows } from './access.js';
 
 const derive = promisify(scrypt);
 const parameters = {N: 2 ** 17, r: 8, p: 1, maxmem: 160 * 1024 * 1024};
@@ -56,7 +58,42 @@ export async function updatePassword(db, user, data, token) {
   return selectPerson(db, user.id, token);
 }
 
-export async function saveAccount(db, data, id, bootstrap = false) {
+function permissionsChanged(previous, current) {
+  return previous.role !== current.role || [...menuViews].some(view => allows(previous, view) !== allows(current, view));
+}
+
+function auditAccount(db, actor, previous, profile, reset) {
+  const events = [];
+  if (!previous?.username) events.push('created');
+  else {
+    if (previous.enabled && !profile.enabled) events.push('disabled');
+    if (permissionsChanged(previous, profile)) events.push('permissions');
+    if (reset) events.push('password_reset');
+  }
+  const timestamp = new Date().toISOString();
+  const record = db.prepare(`
+    INSERT INTO account_audit (actor_id, actor_name, account_id, account_name, event, timestamp)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `);
+  for (const event of events) {
+    record.run(actor?.id ?? null, actor?.name ?? 'Consola del servidor', profile.id, profile.name, event, timestamp);
+  }
+}
+
+export function accountAudit(db, cursor) {
+  const before = cursor == null ? null : Number(cursor);
+  if (before !== null && (!/^\d+$/.test(cursor) || !Number.isSafeInteger(before) || before <= 0)) {
+    throw new HttpError(400, 'La página de auditoría no es válida.');
+  }
+  const rows = db.prepare(`
+    SELECT id, actor_name, account_name, event, timestamp
+    FROM account_audit WHERE (? IS NULL OR id < ?) ORDER BY id DESC LIMIT 51
+  `).all(before, before);
+  const entries = rows.slice(0, 50);
+  return {entries, next:rows.length > 50 ? entries.at(-1).id : null};
+}
+
+export async function saveAccount(db, data, id, bootstrap = false, actorId) {
   const username = normalizedUser(data.username);
   if (!usernamePattern.test(username)) throw new HttpError(400, 'Usá entre 3 y 40 letras sin acento, números, puntos, guiones o guiones bajos.');
   const reset = data.reset === true;
@@ -64,6 +101,10 @@ export async function saveAccount(db, data, id, bootstrap = false) {
   const hash = temporary ? await passwordHash(temporary) : null;
   db.exec('BEGIN IMMEDIATE');
   try {
+    const actor = actorId === undefined ? null : profileFor(db, actorId);
+    if (!bootstrap && (!actor?.enabled || !actor.is_admin || actor.must_change)) {
+      throw new HttpError(403, 'Solo Sistemas puede administrar cuentas.');
+    }
     const previous = id === undefined ? null : profileFor(db, id);
     if (id !== undefined && !previous) throw new HttpError(404, 'Perfil no encontrado.');
     if (previous?.is_admin && !bootstrap) throw new HttpError(403, 'Las cuentas de Sistemas se administran desde el servidor.');
@@ -83,8 +124,10 @@ export async function saveAccount(db, data, id, bootstrap = false) {
     if (reset || !enabled || previous?.username !== username) {
       db.prepare('DELETE FROM sessions WHERE user_id = ?').run(profile.id);
     }
+    const saved = profileFor(db, profile.id);
+    auditAccount(db, actor, previous, saved, reset);
     db.exec('COMMIT');
-    return {...profileFor(db, profile.id), ...(temporary && {temporary})};
+    return {...saved, ...(temporary && {temporary})};
   } catch (error) {
     db.exec('ROLLBACK');
     throw error;

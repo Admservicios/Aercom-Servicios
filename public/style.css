@@ -360,3 +360,11 @@ body.office-screen{display:block;background:#121b2a;color:#eef4fc}
 .visit-card a{display:inline-block;padding:3px 0}
 .visit-observation{white-space:pre-wrap}
 @media(max-width:540px){.visits-modes button{min-height:40px}.visit-card{padding:10px}}
+.contract-date{margin:5px 0}
+.contract-history{padding:0;list-style:none}
+.contract-history li{display:grid;gap:3px;padding:6px 0}
+.contract-history small{color:var(--muted)}
+.tv-expirations{display:grid;align-content:start;gap:12px}
+.tv-expirations time{font-size:clamp(14px,1.15vw,20px)}
+.quote-details{display:grid;gap:8px;padding:10px 12px;background:#f4f6fa;border-radius:6px;margin:8px 0}
+.quote-details dd{font-weight:500;white-space:pre-wrap;overflow-wrap:anywhere}

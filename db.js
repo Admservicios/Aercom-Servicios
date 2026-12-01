@@ -57,6 +57,12 @@ export function initializePeople(db) {
         token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
         expires INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS account_audit (
+        id INTEGER PRIMARY KEY, actor_id INTEGER REFERENCES users(id), actor_name TEXT NOT NULL,
+        account_id INTEGER NOT NULL REFERENCES users(id), account_name TEXT NOT NULL,
+        event TEXT NOT NULL CHECK(event IN ('created','disabled','permissions','password_reset')),
+        timestamp TEXT NOT NULL
+      );
     `);
     if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('La base tiene referencias inválidas.');
     db.exec('COMMIT');

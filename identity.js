@@ -8,7 +8,7 @@ export function people(db) {
   return db.prepare('SELECT id, name FROM users ORDER BY name COLLATE NOCASE, id').all();
 }
 
-const menuViews = new Set(['/', '/mis-pendientes', '/cotizaciones', '/pedidos', '/agenda',
+export const menuViews = new Set(['/', '/mis-pendientes', '/cotizaciones', '/pedidos', '/agenda',
   '/facturacion', '/pantalla-oficina', '/abonados', '/terceros', '/equipos-internos', '/mis-visitas']);
 
 function readProfile({menu_views, ...person}) {

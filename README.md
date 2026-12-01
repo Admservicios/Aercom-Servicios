@@ -68,6 +68,14 @@ La actualización agrega `actions.service_order_id` nullable y un índice para l
 - **Nuevo caso** desde una ficha selecciona el cliente. **Abrir caso** desde un equipo también selecciona ese equipo. La clasificación se obtiene de la ficha al guardar. Los equipos anotados como texto en casos anteriores siguen disponibles.
 - **Mis pendientes** lista por separado los casos abiertos a tu cargo y cada acción pendiente o en curso que te asignaron. Muestra desde cuándo, la fecha prevista si existe y un enlace al caso. El listado se actualiza con las asignaciones y los cambios de estado.
 
+## Contratos, cotizaciones y auditoría
+
+- En la ficha del abonado, **Corregir fecha** permite cambiar o retirar el vencimiento de un contrato. El historial registra fecha anterior, fecha nueva, autor y momento del cambio. La pantalla de oficina separa los vencidos de los próximos a vencer en los siguientes siete días. Los contratos sin fecha siguen visibles en la ficha.
+- **Solicitar cotización** conserva la descripción y admite horas de mano de obra, repuestos y adicionales opcionales. Los campos se consultan al abrir la acción desde la bandeja. El presupuesto oficial sigue en SAP.
+- En **Ajustes → Auditoría de cuentas**, Sistemas consulta altas, desactivaciones, cambios de permisos y restablecimientos. Los eventos nuevos registran autor, cuenta, tipo y momento. Las operaciones del comando `admin` figuran a nombre de **Consola del servidor**. El registro no incluye credenciales.
+
+La actualización agrega los campos opcionales de cotización, una revisión para contratos y tablas de historial. Las solicitudes, los pedidos, las visitas y los contratos previos conservan sus datos. Sacar un respaldo antes de aplicar la actualización permite restaurar la base anterior si hace falta volver atrás.
+
 ## Instalación para Sistemas
 
 1. Preparar un servidor interno con Node.js 24 LTS y una cuenta de servicio dedicada. Colocar el código en un directorio de aplicaciones y la base en un volumen **local persistente** con acceso de escritura para esa cuenta. Todos los usuarios acceden al mismo servicio por HTTPS.

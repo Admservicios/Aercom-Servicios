@@ -339,6 +339,20 @@ function visitFields(action = {}) {
     <label class="wide">Ubicación<input name="visit_location" maxlength="180" value="${h(action.visit_location)}"></label>`;
 }
 
+function quoteInputs(action = {}) {
+  return `<label>Horas de mano de obra (opcional)<input type="number" min="0" step="any" name="quote_hours" value="${h(action.quote_hours)}"></label>
+    <label class="wide">Repuestos (opcional)<textarea name="quote_parts" rows="2" maxlength="3000">${h(action.quote_parts)}</textarea></label>
+    <label class="wide">Adicionales (opcional)<textarea name="quote_extras" rows="2" maxlength="3000" placeholder="Por ejemplo, traslados o banco de pruebas">${h(action.quote_extras)}</textarea></label>`;
+}
+
+function quoteDetails(action) {
+  const hours = action.quote_hours == null ? '' : action.quote_hours.toLocaleString('es-AR', {maximumFractionDigits:15});
+  const fields = [['Horas de mano de obra', hours], ['Repuestos', action.quote_parts], ['Adicionales', action.quote_extras]]
+    .filter(([,value]) => value);
+  return fields.length ? `<dl class="quote-details">${fields.map(([label,value]) =>
+    `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>` : '';
+}
+
 function actionInputs(choices, action, kind = action?.kind) {
   const quick = quickActionDetails[kind];
   const visit = kind === 'Agendar visita';
@@ -349,6 +363,7 @@ function actionInputs(choices, action, kind = action?.kind) {
     ${visit && !owners.length ? '<p class="wide muted">Agregá un perfil Técnico desde <a href="/ajustes">Ajustes</a>.</p>' : ''}
     ${visit ? visitFields(action || {}) : ''}
     <label class="wide">${quick?.note ?? 'Detalle'}<textarea name="note" rows="3" maxlength="3000" ${quick && !visit ? 'required' : ''}>${h(action?.note)}</textarea></label>
+    ${kind === 'Solicitar cotización' ? quoteInputs(action ?? undefined) : ''}
     ${action ? `<label>Estado<select name="status">${states.map(status => `<option ${status === action.status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>` : ''}`;
 }
 
@@ -373,6 +388,7 @@ function actionCard(action, choices, closed) {
     ${complete && action.completed_at ? `<p class="done-meta">${h(action.completed_by)} · ${displayDate(action.completed_at)}</p>` : ''}
     ${action.service_order_id ? `<p class="action-meta">Pedido #${action.service_order_id}</p>` : ''}
     ${action.note ? `<p data-action-note>${h(action.note)}</p>` : ''}
+    ${action.kind === 'Solicitar cotización' ? quoteDetails(action) : ''}
     ${action.observation ? `<p><strong>Observación</strong> ${h(action.observation)}</p>` : ''}</div>
     ${completion || ''}
     ${closed || complete || action.canEdit === false ? '' : `<details><summary>Editar acción</summary><form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
@@ -829,8 +845,21 @@ const recordRows = (rows, render, empty) => rows.length
   ? `<ul class="record-list">${rows.map(row => `<li>${render(row)}</li>`).join('')}</ul>`
   : `<p class="muted">${empty}</p>`;
 
+const contractDate = date => date ? plannedDate(date) : 'Sin vencimiento';
+
+function contractRow(item) {
+  const changes = item.expiry_history ?? [];
+  return `<div><strong>${h(item.reference)}</strong><span class="muted">${h(item.description)}</span>
+    <p class="contract-date">${item.expires_on ? 'Vence el ' : ''}${contractDate(item.expires_on)}</p>
+    ${changes.length ? `<details><summary>Historial de vencimiento</summary>
+      <ul class="contract-history">${changes.map(change => `<li><strong>${h(change.actor_name)}</strong>
+        <small>${displayDate(change.changed_at)}</small><span>${contractDate(change.previous_date)} → ${contractDate(change.expires_on)}</span></li>`).join('')}</ul></details>` : ''}</div>
+    <button class="row-button" type="button" data-edit-expiry="${item.id}" aria-label="Corregir vencimiento de ${h(item.reference)}">Corregir fecha</button>`;
+}
+
 async function clientPage(clientId) {
   let period = '';
+  let contractFeedback = '';
   async function render() {
     const row = await api('clients/' + clientId);
     const subscriber = row.kind === 'Abonado';
@@ -858,12 +887,25 @@ async function clientPage(clientId) {
           <label>Nombre del equipo<input name="name" maxlength="160" required></label>
           <label>Referencia<input name="reference" maxlength="120"></label>` : '',
           row.plants.length ? '' : '<p class="muted">Agregá una planta para registrar equipos.</p>')}
-        ${recordPanel('Contratos', 'contracts', recordRows(row.contracts, item =>
-          `<strong>${h(item.reference)}</strong><span class="muted">${h(item.description)}${item.expires_on ? ` · Vence el ${plannedDate(item.expires_on)}` : ''}</span>`, 'Todavía no hay contratos.'),
-          '<label>Referencia de contrato<input name="reference" maxlength="120" required></label><label>Vencimiento (opcional)<input type="date" name="expires_on"></label><label>Descripción<textarea name="description" maxlength="1000" rows="2"></textarea></label>')}
+        ${recordPanel('Contratos', 'contracts', recordRows(row.contracts, contractRow, 'Todavía no hay contratos.'),
+          '<label>Referencia de contrato<input name="reference" maxlength="120" required></label><label>Vencimiento (opcional)<input type="date" name="expires_on"></label><label>Descripción<textarea name="description" maxlength="1000" rows="2"></textarea></label>',
+          `<p class="notice success-note" role="status" ${contractFeedback ? '' : 'hidden'}>${h(contractFeedback)}</p>`)}
         ${recordPanel('Facturación mensual', 'billing', billingRows(),
           '<label>Período<input type="month" name="period" required></label><label>Referencia de factura<input name="reference" maxlength="120" required></label>', filter)}
       </div>`);
+      for (const button of page.querySelectorAll('[data-edit-expiry]')) {
+        button.onclick = () => {
+          const contract = row.contracts.find(item => item.id === Number(button.dataset.editExpiry));
+          openRecordDialog('Corregir vencimiento', `<p>${h(contract.reference)}</p>
+            <label>Fecha de vencimiento<input name="expires_on" type="date" value="${h(contract.expires_on)}"></label>
+            <p class="muted">Dejá la fecha vacía si el contrato no tiene vencimiento.</p>`, 'Guardar vencimiento', async data => {
+            await api('clients/' + row.id + '/contracts/' + contract.id, 'PUT', {...data,version:contract.version});
+            contractFeedback = 'Vencimiento guardado.';
+            await render();
+            requestAnimationFrame(() => page.querySelector(`[data-edit-expiry="${contract.id}"]`)?.focus());
+          });
+        };
+      }
       page.querySelector('#billing-period').onchange = event => {
         period = event.target.value;
         page.querySelector('#record-billing .record-rows').innerHTML = billingRows();
@@ -1200,16 +1242,61 @@ function showTemporaryPassword(account) {
   dialog.showModal();
 }
 
+const accountAuditLabels = {
+  created:'Cuenta creada', disabled:'Cuenta desactivada',
+  permissions:'Permisos modificados', password_reset:'Contraseña restablecida',
+};
+
+function bindAccountAudit(container) {
+  const list = container.querySelector('tbody');
+  const status = container.querySelector('[role=status]');
+  const more = container.querySelector('[data-audit-more]');
+  let next;
+  let loaded = false;
+  let sequence = 0;
+  async function load(cursor) {
+    const request = ++sequence;
+    more.disabled = true;
+    try {
+      const result = await api('account-audit' + (cursor ? '?before=' + encodeURIComponent(cursor) : ''));
+      if (request !== sequence) return;
+      const html = result.entries.map(entry => `<tr><td>${displayDate(entry.timestamp)}</td>
+        <td>${h(accountAuditLabels[entry.event])}</td><td>${h(entry.actor_name)}</td><td>${h(entry.account_name)}</td></tr>`).join('');
+      if (cursor) list.insertAdjacentHTML('beforeend', html);
+      else list.innerHTML = html;
+      next = result.next;
+      loaded = true;
+      status.textContent = list.rows.length ? '' : 'Todavía no hay eventos registrados.';
+      more.hidden = !next;
+      more.textContent = 'Ver anteriores';
+    } catch (error) {
+      if (request !== sequence) return;
+      status.textContent = error.message;
+      more.hidden = false;
+      more.textContent = 'Reintentar';
+    } finally { if (request === sequence) more.disabled = false; }
+  }
+  container.addEventListener('toggle', () => { if (container.open && !loaded) load(); });
+  more.onclick = () => load(loaded ? next : null);
+  return () => { loaded = false; if (container.open) load(); };
+}
+
 async function settingsPage() {
   page.innerHTML = heading('Ajustes', 'Administrá los perfiles del equipo.', '<button id="new-profile" class="primary" type="button">+ Nuevo perfil</button>') +
     `<section class="panel"><h2>Perfiles</h2><p class="muted">Elegí las pantallas habilitadas para cada persona. El perfil Técnico accede a sus visitas y pendientes.</p>
       <ul id="settings-profiles" class="record-list"></ul></section>
+      ${isDemo ? '' : `<details class="panel" id="account-audit"><summary>Auditoría de cuentas</summary>
+        <p class="muted" role="status">Cargando eventos…</p><div class="table-area"><table aria-label="Auditoría de cuentas">
+          <thead><tr><th>Fecha y hora</th><th>Evento</th><th>Realizado por</th><th>Cuenta afectada</th></tr></thead><tbody></tbody>
+        </table></div><button type="button" data-audit-more hidden>Ver anteriores</button></details>`}
       <p id="settings-feedback" class="notice" role="status" hidden></p>
       <dialog id="profile-dialog" class="profile-dialog" aria-labelledby="profile-title"></dialog>`;
   const dialog = page.querySelector('#profile-dialog');
   const list = page.querySelector('#settings-profiles');
   const feedback = page.querySelector('#settings-feedback');
   let profiles = await api('profiles');
+  const audit = page.querySelector('#account-audit');
+  const refreshAudit = audit ? bindAccountAudit(audit) : null;
 
   function render() {
     list.innerHTML = profiles.map(profile => `<li><div><strong>${h(profile.name)}</strong>
@@ -1246,6 +1333,7 @@ async function settingsPage() {
       render();
       dialog.close();
       if (temporary) showTemporaryPassword(saved);
+      refreshAudit?.();
       feedback.textContent = 'Perfil guardado.';
       feedback.hidden = false;
       (list.querySelector(`[data-profile="${saved.id}"]`) ?? page.querySelector('#new-profile')).focus();
@@ -1337,7 +1425,7 @@ const officeDay = new Intl.DateTimeFormat('es-AR', {weekday:'long', day:'numeric
 const tvQueueKinds = [
   ['Solicitar cotización','Cotizaciones'],
   ['Pedir servicio','Pedidos de servicio'],
-  ['Solicitar facturación','Facturación'],
+  ['Solicitar facturación','Solicitudes de facturación'],
 ];
 
 const officeCalendar = new Intl.DateTimeFormat('en-CA', {
@@ -1356,10 +1444,10 @@ function officeOverview(today, tomorrow, until, visits, queues, contracts) {
   const days = [today,tomorrow].map(date => ordered.filter(visit => visit.due_date === date));
   const tasks = queues.flat().filter(task => task.due_date && task.due_date <= until)
     .map(task => ({...task, label:task.kind}));
-  const upcomingContracts = contracts.filter(contract => contract.due_date >= today && contract.due_date <= until)
-    .map(contract => ({...contract, label:'Vencimiento de contrato'}));
-  const deadlines = [...tasks,...upcomingContracts].sort((a,b) => a.due_date.localeCompare(b.due_date));
-  return {days, deadlines, late:tasks.filter(task => task.due_date < today).length,
+  const byDate = (a,b) => a.due_date.localeCompare(b.due_date);
+  const expiredContracts = contracts.filter(contract => contract.due_date && contract.due_date < today).sort(byDate);
+  const upcomingContracts = contracts.filter(contract => contract.due_date >= today && contract.due_date <= until).sort(byDate);
+  return {days, deadlines:tasks.sort(byDate), expiredContracts, upcomingContracts, late:tasks.filter(task => task.due_date < today).length,
     completed:days[0].filter(visit => visit.status === 'Completada').length};
 }
 
@@ -1388,7 +1476,7 @@ async function officeScreen() {
   function render() {
     if (!data) return;
     const {today, overview, queues} = data;
-    const {days, deadlines, late, completed} = overview;
+    const {days, deadlines, expiredContracts, upcomingContracts, late, completed} = overview;
     const stats = [[completed + ' / ' + days[0].length,'Visitas realizadas hoy'],
       ...tvQueueKinds.map(([,label],index) => [queues[index].length,label + ' pendientes']),
       [late,'Tareas vencidas']];
@@ -1402,10 +1490,14 @@ async function officeScreen() {
       <small>${h(visit.owner)} · ${h(visit.service || 'Visita')}${visit.status === 'Completada' ? ' · ✓ Realizada' : ''}</small></div>${originBadge(visit.origin)}</li>`;
     const deadlineRow = task => `<li><time class="${task.due_date < today ? 'tv-late' : ''}">${plannedDate(task.due_date).slice(0,5)}</time>
       <div><strong>${h(task.client)}</strong><small>${h(task.label)}${task.due_date < today ? ' · Vencida' : ''}</small></div></li>`;
+    const contractLine = expired => contract => `<li><time class="${expired ? 'tv-late' : ''}">${plannedDate(contract.due_date)}</time>
+      <strong>${h(contract.client)}</strong></li>`;
     content.innerHTML = `<div class="tv-stats">${stats.map(([value,label]) => `<div><strong>${value}</strong><span>${label}</span></div>`).join('')}</div>
       <div class="tv-columns">${section('Agenda de hoy', days[0], visitRow, 'Hoy no hay visitas programadas.')}
         ${section('Agenda de mañana', days[1], visitRow, 'Mañana no hay visitas programadas.')}
-        ${section('Vencimientos', deadlines, deadlineRow, 'Sin tareas vencidas ni vencimientos próximos.')}</div>`;
+        <div class="tv-expirations">${section('Contratos vencidos', expiredContracts, contractLine(true), 'Sin contratos vencidos.')}
+          ${section('Próximos vencimientos', upcomingContracts, contractLine(false), 'Sin contratos por vencer en los próximos 7 días.')}
+          ${section('Tareas por fecha', deadlines, deadlineRow, 'Sin vencimientos de tareas.')}</div></div>`;
   }
 
   async function refresh() {

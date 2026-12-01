@@ -19,6 +19,12 @@ export function initializeClientRecords(db) {
         reference TEXT NOT NULL, description TEXT NOT NULL,
         UNIQUE(client_id, reference COLLATE NOCASE)
       );
+      CREATE TABLE IF NOT EXISTS contract_expiry_history (
+        id INTEGER PRIMARY KEY, contract_id INTEGER NOT NULL REFERENCES contracts(id),
+        actor_id INTEGER NOT NULL REFERENCES users(id), actor_name TEXT NOT NULL,
+        changed_at TEXT NOT NULL, previous_date TEXT NOT NULL, expires_on TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS contract_expiry_history_contract ON contract_expiry_history(contract_id);
       CREATE TABLE IF NOT EXISTS internal_equipment (
         id INTEGER PRIMARY KEY, category TEXT NOT NULL CHECK(category IN ('Flota de alquiler', 'Stock para venta')),
         name TEXT NOT NULL, reference TEXT NOT NULL UNIQUE COLLATE NOCASE, location TEXT NOT NULL
@@ -49,8 +55,12 @@ export function initializeClientRecords(db) {
         ALTER TABLE cases_with_internal_equipment RENAME TO cases;
       `);
     }
-    if (!db.prepare("PRAGMA table_info('contracts')").all().some(column => column.name === 'expires_on')) {
+    const contractColumns = db.prepare("PRAGMA table_info('contracts')").all();
+    if (!contractColumns.some(column => column.name === 'expires_on')) {
       db.exec("ALTER TABLE contracts ADD COLUMN expires_on TEXT NOT NULL DEFAULT ''");
+    }
+    if (!contractColumns.some(column => column.name === 'version')) {
+      db.exec('ALTER TABLE contracts ADD COLUMN version INTEGER NOT NULL DEFAULT 1');
     }
     if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('La base tiene referencias inválidas.');
     db.exec('COMMIT');
@@ -89,11 +99,18 @@ export function clientRecord(db, id) {
     FROM cases WHERE client_id = ? ORDER BY id DESC
   `).all(id);
   if (client.kind !== 'Abonado') return { ...client, cases };
+  const changes = db.prepare(`
+    SELECT history.contract_id, history.actor_name, history.changed_at, history.previous_date, history.expires_on
+    FROM contract_expiry_history AS history JOIN contracts ON contracts.id = history.contract_id
+    WHERE contracts.client_id = ? ORDER BY history.id DESC
+  `).all(id);
+  const changesByContract = Map.groupBy(changes, change => change.contract_id);
   return {
     ...client, cases,
     plants: db.prepare('SELECT * FROM plants WHERE client_id = ? ORDER BY name, id').all(id),
     equipment: clientEquipment(db, id),
-    contracts: db.prepare('SELECT * FROM contracts WHERE client_id = ? ORDER BY reference, id').all(id),
+    contracts: db.prepare('SELECT * FROM contracts WHERE client_id = ? ORDER BY reference, id').all(id)
+      .map(contract => ({...contract, expiry_history:changesByContract.get(contract.id) ?? []})),
     billing: db.prepare('SELECT * FROM monthly_billing WHERE client_id = ? ORDER BY period DESC, id DESC').all(id),
   };
 }
@@ -112,9 +129,7 @@ export function saveClientItem(db, id, kind, data) {
     row = db.prepare('INSERT INTO equipment (plant_id, name, reference) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING id')
       .get(plantId, field(data.name, 'equipo', 160, true), field(data.reference, 'referencia', 120));
   } else if (kind === 'contracts') {
-    const date = field(data.expires_on, 'vencimiento', 10);
-    if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) ||
-      new Date(date).toISOString().slice(0, 10) !== date)) throw new HttpError(400, 'Ingresá un vencimiento válido.');
+    const date = expirationDate(data.expires_on);
     row = db.prepare('INSERT INTO contracts (client_id, reference, description, expires_on) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id')
       .get(id, field(data.reference, 'referencia', 120, true), field(data.description, 'descripción', 1000), date);
   } else if (kind === 'billing') {
@@ -129,6 +144,42 @@ export function saveClientItem(db, id, kind, data) {
   return row;
 }
 
+
+function expirationDate(value) {
+  const date = field(value, 'vencimiento', 10);
+  if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) ||
+    new Date(date).toISOString().slice(0, 10) !== date)) throw new HttpError(400, 'Ingresá un vencimiento válido.');
+  return date;
+}
+
+export function updateContractExpiry(db, clientId, contractId, data, actorId) {
+  if (!Object.hasOwn(data, 'expires_on') || typeof data.expires_on !== 'string') {
+    throw new HttpError(400, 'Indicá la fecha de vencimiento o dejala vacía.');
+  }
+  const expiresOn = expirationDate(data.expires_on);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const previous = db.prepare(`
+      SELECT contracts.* FROM contracts JOIN clients ON clients.id = contracts.client_id
+      WHERE contracts.id = ? AND contracts.client_id = ? AND clients.kind = 'Abonado'
+    `).get(contractId, clientId);
+    if (!previous) throw new HttpError(404, 'Contrato no encontrado.');
+    if (previous.version !== data.version) throw new HttpError(409, 'El contrato cambió. Volvé a cargar la ficha.');
+    if (previous.expires_on !== expiresOn) {
+      db.prepare('UPDATE contracts SET expires_on = ?, version = version + 1 WHERE id = ?').run(expiresOn, contractId);
+      db.prepare(`
+        INSERT INTO contract_expiry_history (contract_id, actor_id, actor_name, changed_at, previous_date, expires_on)
+        VALUES (?, ?, (SELECT name FROM users WHERE id = ?), ?, ?, ?)
+      `).run(contractId, actorId, actorId, new Date().toISOString(), previous.expires_on, expiresOn);
+    }
+    const contract = db.prepare('SELECT * FROM contracts WHERE id = ?').get(contractId);
+    db.exec('COMMIT');
+    return contract;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
 
 export function internalEquipment(db) {
   return db.prepare('SELECT * FROM internal_equipment ORDER BY category, name COLLATE NOCASE, id').all();

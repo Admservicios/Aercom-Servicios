@@ -64,11 +64,14 @@ const tv = officeOverview('2026-11-30','2026-12-01','2026-12-07',[
   {due_date:'2026-12-01',status:'Pendiente'},
   {due_date:'2026-12-02',status:'Pendiente'},
 ], [[{due_date:'2026-11-29',kind:'Pedir servicio'},{due_date:'',kind:'Pedir servicio'}]],
-[{due_date:'2026-12-03',client:'Planta'},{due_date:'2026-12-20',client:'Otra'}]);
+[{due_date:'2026-11-20',client:'Anterior'},{due_date:'2026-12-03',client:'Planta'},{due_date:'2026-12-20',client:'Otra' }]);
 assert.deepEqual([...tv.days].map(day=>day.length),[1,1]);
 assert.equal(tv.completed,1);
 assert.equal(tv.late,1);
-assert.equal(tv.deadlines.length,2);
+assert.equal(tv.deadlines.length,1);
+assert.equal(tv.expiredContracts[0].client,'Anterior');
+assert.equal(tv.upcomingContracts.length,1);
+assert.equal(tv.upcomingContracts[0].client,'Planta');
 assert.equal((await api('contract-deadlines')).length,1);
 assert.match(html,/href="#\/pantalla-oficina"/);
 const expandedRoster = Array.from({length:12}, (_, index) => ({id:index + 1, name:'Técnico ' + (index + 1)}));

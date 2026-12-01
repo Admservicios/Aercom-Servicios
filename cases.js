@@ -13,6 +13,9 @@ const visitLabels = {
   visit_location: 'ubicación', shift: 'turno',
 };
 const visitColumns = Object.keys(visitLabels);
+const quoteLabels = {quote_hours:'Horas de mano de obra', quote_parts:'Repuestos', quote_extras:'Adicionales'};
+const quoteColumns = Object.keys(quoteLabels);
+const editableActionColumns = ['owner_id','status','due_date','note', ...visitColumns, ...quoteColumns];
 
 export function initializeCases(db) {
   db.exec(`
@@ -45,6 +48,12 @@ export function initializeCases(db) {
     for (const column of ['completed_at', 'completed_by', 'observation', ...visitColumns]) {
       if (!actionColumns.some(item => item.name === column)) {
         db.exec(`ALTER TABLE actions ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
+      }
+    }
+    for (const column of quoteColumns) {
+      if (!actionColumns.some(item => item.name === column)) {
+        db.exec(column === 'quote_hours' ? 'ALTER TABLE actions ADD COLUMN quote_hours REAL'
+          : `ALTER TABLE actions ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
       }
     }
     if (!actionColumns.some(column => column.name === 'service_order_id')) {
@@ -170,8 +179,8 @@ function record(db, id, author, timestamp, description) {
 
 function changedFields(before, after, fields) {
   return Object.entries(fields).filter(([key]) => before[key] !== after[key]).map(([key, label]) => {
-    const oldValue = before[key] || '—';
-    const newValue = after[key] || '—';
+    const oldValue = before[key] === '' || before[key] == null ? '—' : before[key];
+    const newValue = after[key] === '' || after[key] == null ? '—' : after[key];
     return `${label} «${oldValue}» → «${newValue}»`;
   }).join(' · ');
 }
@@ -331,6 +340,18 @@ function visitOrder(db, caseId, kind, data, previous) {
   return orderId;
 }
 
+function quoteFields(data, previous, kind) {
+  if (kind !== 'Solicitar cotización') return [null, '', ''];
+  const read = key => Object.hasOwn(data, key) ? data[key] : previous?.[key];
+  const raw = read('quote_hours');
+  const text = typeof raw === 'number' ? String(raw) : field(raw, 'horas de mano de obra', 20);
+  const hours = text ? Number(text.replace(',', '.')) : null;
+  if (text && (!/^\d+(?:[.,]\d+)?$/.test(text) || !Number.isFinite(hours))) {
+    throw new HttpError(400, 'Ingresá horas de mano de obra como un número mayor o igual a cero.');
+  }
+  return [hours, field(read('quote_parts'), 'repuestos', 3000), field(read('quote_extras'), 'adicionales', 3000)];
+}
+
 export function saveAction(db, caseId, data, author, actionId) {
   return transaction(db, () => {
     ensureOpen(getCase(db, caseId));
@@ -349,12 +370,12 @@ export function saveAction(db, caseId, data, author, actionId) {
       throw new HttpError(403, 'La visita la marca como realizada el técnico asignado.');
     }
     const observation = data.observation === undefined ? previous?.observation ?? '' : field(data.observation, 'observación', 3000);
-    const values = [...actionFields(db, data, kind), ...visitFields(data, previous, kind)];
+    const values = [...actionFields(db, data, kind), ...visitFields(data, previous, kind), ...quoteFields(data, previous, kind)];
     if (kind === 'Agendar visita') {
       if (!previous && values[1] === 'Completada') throw new HttpError(400, 'Agendá la visita antes de marcarla como realizada.');
       checkVisitSchedule(db, values, previous, data.overlap_confirmation);
     }
-    if (previous && previous.observation === observation && values.every((value, index) => value === previous[['owner_id', 'status', 'due_date', 'note', ...visitColumns][index]])) return previous;
+    if (previous && previous.observation === observation && values.every((value, index) => value === previous[editableActionColumns[index]])) return previous;
     const timestamp = new Date().toISOString();
     const since = previous && previous.owner_id === values[0] && previous.status !== 'Completada'
       ? previous.pending_since : timestamp;
@@ -363,14 +384,14 @@ export function saveAction(db, caseId, data, author, actionId) {
       : data.status === 'Completada' ? previous?.completed_by ?? '' : '';
     const completion = [completedAt, completedBy, data.status === 'Completada' ? observation : ''];
     const row = previous
-      ? db.prepare('UPDATE actions SET owner_id = ?, status = ?, due_date = ?, note = ?, start_time = ?, end_time = ?, service = ?, visit_location = ?, shift = ?, pending_since = ?, completed_at = ?, completed_by = ?, observation = ?, version = version + 1 WHERE id = ? RETURNING *')
+      ? db.prepare('UPDATE actions SET owner_id = ?, status = ?, due_date = ?, note = ?, start_time = ?, end_time = ?, service = ?, visit_location = ?, shift = ?, quote_hours = ?, quote_parts = ?, quote_extras = ?, pending_since = ?, completed_at = ?, completed_by = ?, observation = ?, version = version + 1 WHERE id = ? RETURNING *')
         .get(...values, since, ...completion, actionId)
-      : db.prepare('INSERT INTO actions (case_id, kind, owner_id, status, due_date, note, start_time, end_time, service, visit_location, shift, pending_since, completed_at, completed_by, observation, service_order_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *')
+      : db.prepare('INSERT INTO actions (case_id, kind, owner_id, status, due_date, note, start_time, end_time, service, visit_location, shift, quote_hours, quote_parts, quote_extras, pending_since, completed_at, completed_by, observation, service_order_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *')
         .get(caseId, kind, ...values, since, ...completion, orderId);
     const owner = db.prepare('SELECT name FROM users WHERE id = ?').get(row.owner_id).name;
     const description = previous
       ? 'Acción actualizada · ' + kind + ' · ' + changedFields(previous, { ...row, owner }, {
-        status: 'Estado', owner: 'Responsable', due_date: 'Fecha prevista', note: 'Detalle', observation: 'Observación', ...visitLabels,
+        status: 'Estado', owner: 'Responsable', due_date: 'Fecha prevista', note: 'Detalle', observation: 'Observación', ...visitLabels, ...quoteLabels,
       })
       : ['Acción registrada', kind, row.status, owner, row.due_date, row.note, orderId && 'Pedido #' + orderId].filter(Boolean).join(' · ');
     record(db, caseId, author, timestamp, description);
