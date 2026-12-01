@@ -81,7 +81,7 @@ console.log('Agenda: verificadas las 12 columnas, los 84 accesos para agendar y 
 
 assert.deepEqual([...context.visibleViews({role:'technician'})], ['/mis-visitas','/mis-pendientes']);
 const editedProfile = await api('profiles/2','PUT',{name:'Luis Técnico',role:'technician',views:['/mis-visitas','/agenda']});
-assert.deepEqual([...context.visibleViews(editedProfile)], ['/mis-visitas','/agenda']);
+assert.deepEqual([...context.visibleViews(editedProfile)], ['/mis-visitas']);
 assert.deepEqual([...(await api('me')).views], ['/mis-visitas','/agenda']);
 await assert.rejects(api('profiles/2','PUT',{name:'Luis Técnico',role:'technician',views:['/inventado']}),/pantalla válida/);
 assert.match(script,/location\.replace\('#' \+ destination\)/);

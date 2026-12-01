@@ -1,7 +1,10 @@
+import { createHash } from 'node:crypto';
+
 export class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, details) {
     super(message);
     this.status = status;
+    this.details = details;
   }
 }
 
@@ -84,7 +87,7 @@ export function createClient(db, data) {
 export function options(db) {
   return {
     clients: db.prepare('SELECT * FROM clients ORDER BY name COLLATE NOCASE').all(),
-    users: db.prepare('SELECT id, name, role FROM users ORDER BY name, id').all(),
+    users: db.prepare('SELECT id, name, role FROM users WHERE enabled = 1 ORDER BY name, id').all(),
     equipment: db.prepare(`
       SELECT equipment.*, plants.client_id, plants.name AS plant
       FROM equipment JOIN plants ON plants.id = equipment.plant_id
@@ -264,9 +267,6 @@ function actionFields(db, data, kind) {
     throw new HttpError(400, 'Ingresá una fecha válida.');
   }
   const owner = linkedId(db, 'users', data.owner_id, 'un responsable');
-  if (kind === 'Agendar visita' && db.prepare('SELECT role FROM users WHERE id = ?').get(owner).role !== 'technician') {
-    throw new HttpError(400, 'Seleccioná un técnico para la visita.');
-  }
   return [owner, data.status, due,
     field(data.note, 'detalle', 3000, quickActions.includes(kind) && kind !== 'Agendar visita')];
 }
@@ -284,6 +284,34 @@ function visitFields(data, previous, kind) {
     throw new HttpError(400, 'Ingresá ambos horarios. La hora de fin tiene que ser posterior al inicio.');
   }
   return values;
+}
+
+function checkVisitSchedule(db, values, previous, confirmation) {
+  const [owner, status, date, , start, end] = values;
+  const changed = !previous || previous.owner_id !== owner || previous.due_date !== date ||
+    previous.start_time !== start || previous.end_time !== end || previous.status === 'Completada';
+  if (!changed || status === 'Completada' && previous?.owner_id === owner) return;
+  const person = db.prepare('SELECT name, role, enabled FROM users WHERE id = ?').get(owner);
+  if (person.role !== 'technician' || !person.enabled) throw new HttpError(400, 'Seleccioná un técnico activo para la visita.');
+  if (!start || status === 'Completada') return;
+  const conflicts = db.prepare(`
+    SELECT actions.id, actions.version, actions.due_date, actions.start_time, actions.end_time,
+           cases.subject, COALESCE(clients.kind, internal_equipment.category) AS origin
+    FROM actions JOIN cases ON cases.id = actions.case_id
+    LEFT JOIN clients ON clients.id = cases.client_id
+    LEFT JOIN internal_equipment ON internal_equipment.id = cases.internal_equipment_id
+    WHERE actions.owner_id = ? AND actions.due_date = ? AND actions.id != ?
+      AND actions.kind = 'Agendar visita' AND actions.status != 'Completada'
+      AND cases.closed_at IS NULL AND actions.start_time != '' AND actions.end_time != ''
+      AND actions.start_time < ? AND actions.end_time > ?
+    ORDER BY actions.start_time, actions.id
+  `).all(owner, date, previous?.id ?? 0, end, start);
+  if (!conflicts.length) return;
+  const expected = createHash('sha256').update(JSON.stringify([previous?.id, owner, date, start, end, conflicts])).digest('hex');
+  if (confirmation === expected) return;
+  throw new HttpError(409, 'El horario se superpone con otra visita.', {
+    code:'visit-overlap', confirmation:expected, technician:person.name, conflicts,
+  });
 }
 
 export function saveAction(db, caseId, data, author, actionId) {
@@ -304,6 +332,10 @@ export function saveAction(db, caseId, data, author, actionId) {
     }
     const observation = data.observation === undefined ? previous?.observation ?? '' : field(data.observation, 'observación', 3000);
     const values = [...actionFields(db, data, kind), ...visitFields(data, previous, kind)];
+    if (kind === 'Agendar visita') {
+      if (!previous && values[1] === 'Completada') throw new HttpError(400, 'Agendá la visita antes de marcarla como realizada.');
+      checkVisitSchedule(db, values, previous, data.overlap_confirmation);
+    }
     if (previous && previous.observation === observation && values.every((value, index) => value === previous[['owner_id', 'status', 'due_date', 'note', ...visitColumns][index]])) return previous;
     const timestamp = new Date().toISOString();
     const since = previous && previous.owner_id === values[0] && previous.status !== 'Completada'
@@ -338,13 +370,14 @@ export function myPending(db, personId) {
   return db.prepare(`
     SELECT cases.id AS case_id, cases.subject, COALESCE(clients.name, internal_equipment.category) AS client,
            NULL AS action_id, 'Responsable del caso' AS kind,
-           'Abierto' AS status, cases.assigned_at AS pending_since, '' AS due_date
+           'Abierto' AS status, cases.assigned_at AS pending_since, '' AS due_date,
+           COALESCE(clients.kind, internal_equipment.category) AS origin
     FROM cases LEFT JOIN clients ON clients.id = cases.client_id
   LEFT JOIN internal_equipment ON internal_equipment.id = cases.internal_equipment_id
     WHERE cases.closed_at IS NULL AND cases.owner_id = ?
     UNION ALL
     SELECT cases.id, cases.subject, COALESCE(clients.name, internal_equipment.category), actions.id, actions.kind,
-           actions.status, actions.pending_since, actions.due_date
+           actions.status, actions.pending_since, actions.due_date, COALESCE(clients.kind, internal_equipment.category)
     FROM actions JOIN cases ON cases.id = actions.case_id
     LEFT JOIN clients ON clients.id = cases.client_id
   LEFT JOIN internal_equipment ON internal_equipment.id = cases.internal_equipment_id
@@ -357,6 +390,7 @@ export function actionQueue(db, kind, personId = null) {
   if (!quickActions.includes(kind)) throw new HttpError(400, 'Seleccioná un puesto válido.');
   return db.prepare(`
     SELECT cases.id AS case_id, cases.subject, COALESCE(clients.name, internal_equipment.category) AS client, cases.equipment,
+           COALESCE(clients.kind, internal_equipment.category) AS origin,
            actions.id AS action_id, actions.kind, actions.status, actions.due_date,
            actions.pending_since, actions.note, users.name AS owner
     FROM actions JOIN cases ON cases.id = actions.case_id
@@ -383,7 +417,7 @@ export function agendaVisits(db, week) {
   LEFT JOIN internal_equipment ON internal_equipment.id = cases.internal_equipment_id JOIN users ON users.id = actions.owner_id
     LEFT JOIN equipment ON equipment.id = cases.equipment_id
     LEFT JOIN plants ON plants.id = equipment.plant_id
-    WHERE users.role = 'technician' AND actions.kind = 'Agendar visita' AND actions.due_date >= ? AND actions.due_date < date(?, '+7 days')
+    WHERE actions.kind = 'Agendar visita' AND actions.due_date >= ? AND actions.due_date < date(?, '+7 days')
     ORDER BY actions.due_date, NULLIF(actions.start_time, '') IS NULL, actions.start_time, actions.id
   `).all(week, week);
 }

@@ -21,7 +21,7 @@ app = app.slice(0, apiStart) + 'const api = demoApi;\n' + app.slice(apiEnd);
 app = app.replaceAll('location.hash', 'route.hash').replace('new URL(route.hash.slice(1)', 'new URL(location.hash.slice(1)');
 app = app.replaceAll('new URLSearchParams(location.search)', 'route.searchParams');
 app = app.replaceAll('href="/', 'href="#/');
-for (const value of ['list', 'create']) app = app.replaceAll('href="${' + value + '}', 'href="#${' + value + '}');
+for (const value of ['list', 'create', 'backPath']) app = app.replaceAll('href="${' + value + '}', 'href="#${' + value + '}');
 app = app.replaceAll("location.assign('/", "location.assign('#/");
 app = app.replace("const openProfileHome = destination => location.replace(destination);", "const openProfileHome = destination => location.replace('#' + destination);");
 app = replace(app, "const visitHref = visit => '/casos/'", "const visitHref = visit => '#/casos/'");

@@ -37,6 +37,7 @@ test('abono directo a agenda y tercero con cotización, visita y facturación', 
   initializeClientRecords(db);
   const ana = addPerson(db, 'Ana');
   const luis = addPerson(db, 'Luis', 'technician');
+  db.prepare('UPDATE users SET enabled = 1 WHERE id = ?').run(luis.id);
   const subscriber = createClient(db, { name: 'Abonado de prueba', kind: 'Abonado' });
   const third = createClient(db, { name: 'Tercero de prueba', kind: 'Tercero' });
   const first = createCase(db, { client_id: subscriber.id, subject: 'Servicio de abono' }, ana.id).id;

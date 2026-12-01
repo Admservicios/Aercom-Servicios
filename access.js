@@ -1,9 +1,18 @@
 import { HttpError, nextAction } from './cases.js';
 
-const technicianViews = ['/mis-visitas', '/mis-pendientes'];
+export const technicianViews = ['/mis-visitas', '/mis-pendientes'];
 export const allows = (user, view) => Boolean(user.is_admin) || view !== '/ajustes' &&
+  (user.role !== 'technician' || technicianViews.includes(view)) &&
   (user.views ? user.views.includes(view) : user.role === 'office' || technicianViews.includes(view));
 export const canManageCases = user => user.role !== 'technician' && allows(user, '/');
+
+const originViews = new Map([
+  ['Abonado', '/abonados'], ['Tercero', '/terceros'],
+  ['Flota de alquiler', '/equipos-internos'], ['Stock para venta', '/equipos-internos'],
+]);
+export const canUseOrigin = (user, origin) => originViews.has(origin) && allows(user, originViews.get(origin));
+export const canSeeInWorklist = (user, origin) =>
+  canUseOrigin(user, origin) || ![...originViews.values()].some(view => allows(user, view));
 
 export function requireAccess(condition) {
   if (!condition) throw new HttpError(403, 'Tu cuenta no tiene acceso a esta función.');
@@ -20,17 +29,20 @@ const canReadOwnAction = (user, action) => action.owner_id === user.id &&
     (allows(user, '/mis-visitas') && action.kind === 'Agendar visita'));
 
 export function caseForAccount(row, user) {
-  const actions = row.actions.filter(action => canManageAction(user, action.kind) || canReadOwnAction(user, action))
-    .map(action => ({...action, canEdit:canManageAction(user, action.kind)}));
-  const edit = canManageCases(user);
+  const inScope = canSeeInWorklist(user, row.kind);
+  const actions = row.actions.filter(action => inScope && (canManageAction(user, action.kind) || canReadOwnAction(user, action)))
+    .map(action => ({...action, canEdit:inScope && canManageAction(user, action.kind)}));
+  const edit = canManageCases(user) && canUseOrigin(user, row.kind);
   requireAccess(edit || actions.length ||
-    (row.owner_id === user.id && user.role !== 'technician' && allows(user, '/mis-pendientes')));
-  return {...row, actions, next:nextAction(row, actions), canEdit:edit,
-    history:edit && Object.values(actionViews).every(view => allows(user, view)) ? row.history : []};
+    (inScope && row.owner_id === user.id && user.role !== 'technician' && allows(user, '/mis-pendientes')));
+  const fullHistory = edit && Object.values(actionViews).every(view => allows(user, view)) &&
+    [...originViews.keys()].every(origin => canUseOrigin(user, origin));
+  return {...row, actions, next:nextAction(row, actions), canEdit:edit, canAddActions:inScope,
+    history:fullHistory ? row.history : []};
 }
 
-export function authorizeAction(user, kind, existing, completion) {
-  if (!completion || !existing) return requireAccess(canManageAction(user, kind));
-  requireAccess(canManageAction(user, kind) || canReadOwnAction(user, existing));
-  if (!canManageAction(user, kind)) requireAccess(existing.owner_id === user.id);
+export function authorizeAction(user, kind, existing, completion, origin) {
+  const manage = canSeeInWorklist(user, origin) && canManageAction(user, kind);
+  if (!completion || !existing) return requireAccess(manage);
+  requireAccess(manage || (canSeeInWorklist(user, origin) && canReadOwnAction(user, existing)));
 }

@@ -4,7 +4,7 @@ Aplicación interna para seguir los casos del área de Servicios desde el pedido
 
 ## Alcance y criterios de aceptación
 
-El [plan vigente](PLAN.md) describe las acciones de coordinación y seguimiento.
+El [plan vigente](PLAN.md) describe el flujo. La [auditoría y hoja de ruta](AUDITORIA.md) documenta los hallazgos y el orden de los próximos bloques.
 
 - Casos, Nuevo caso y Detalle del caso, con listado compacto, búsqueda visible y acciones desde la ficha.
 - Alta y selección de clientes Abonados o Terceros. Cliente y asunto bastan para abrir un caso. El equipo es opcional en los casos de clientes. La persona que crea el caso queda a cargo inicialmente.
@@ -45,6 +45,13 @@ La base predeterminada es `data/aercom.sqlite`. Las pruebas usan bases temporale
 4. La próxima acción es la primera en curso o, si todavía no hay ninguna en curso, la primera pendiente, en orden de alta. El tiempo se cuenta desde que se registró la acción o se asignó al responsable actual. Si todavía no hay acciones pendientes, la ficha muestra el responsable del caso y cuándo se lo asignó, si está definido.
 5. Usá **Marcar listo** al terminar una acción. El técnico asignado puede abrir la visita desde **Mis visitas** y marcarla **Realizado**, con una observación opcional. El check de cada acción completada registra la cuenta y la fecha. **Puestos** reúne las acciones abiertas por tarea de Técnica, Coordinación y Administración.
 6. El listado y la ficha activa consultan el servidor cada 2,5 segundos. Un editor abierto conserva su contenido. Si alguien guardó sobre el mismo caso o acción desde que lo abriste, el servidor rechaza tu guardado y muestra un aviso. Copiá el borrador si querés conservarlo, cerrá el editor y volvé a abrirlo sobre los datos actuales.
+
+## Permisos y agenda
+
+- El perfil Técnico sólo accede a sus visitas y pendientes habilitados. Para gestionar el alta, la búsqueda y la edición general de casos se necesita **Casos** y el catálogo de origen. Un perfil con una bandeja operativa y sin catálogos puede consultar el contexto de trabajo de esa bandeja. Si tiene asignados catálogos específicos, las bandejas respetan ese alcance.
+- La ficha conserva los nombres de asignaciones anteriores aunque las cuentas estén desactivadas. El selector de visitas muestra técnicos activos. Si un técnico se desactiva, Coordinación conserva sus visitas y puede reasignarlas a un técnico activo.
+- Agenda y ficha advierten si una visita pendiente del mismo técnico cruza el intervalo propuesto. Revisá el conflicto y corregí el horario o elegí **Guardar con superposición**. Los intervalos que se tocan en el extremo y las visitas sin horario no generan una advertencia.
+- El historial narrativo completo se consulta con acceso a los orígenes y módulos asociados. Las fichas con alcance parcial siguen mostrando sus acciones autorizadas.
 
 ## Clientes y pendientes
 

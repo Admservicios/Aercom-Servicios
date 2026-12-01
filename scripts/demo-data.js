@@ -235,6 +235,20 @@ async function demoApi(path, method = 'GET', data = {}) {
   if (visit && ((start_time || end_time) && (!start_time || !end_time || end_time <= start_time))) {
     throw demoError(400,'Ingresá ambos horarios. La hora de fin tiene que ser posterior al inicio.');
   }
+  const rescheduling = !action || owner.id !== action.owner_id || due_date !== action.due_date ||
+    start_time !== action.start_time || end_time !== action.end_time;
+  if (visit && start_time && rescheduling) {
+    const conflicts = state.cases.flatMap(item => item.actions
+      .filter(other => other !== action && other.kind === 'Agendar visita' && other.status !== 'Completada' &&
+        other.owner_id === owner.id && other.due_date === due_date &&
+        other.start_time && other.end_time && other.start_time < end_time && other.end_time > start_time)
+      .map(other => ({subject:item.subject, due_date, start_time:other.start_time, end_time:other.end_time})));
+    const confirmation = JSON.stringify([action?.id, owner.id, due_date, start_time, end_time, conflicts]);
+    if (conflicts.length && data.overlap_confirmation !== confirmation) {
+      throw Object.assign(demoError(409, 'El horario se superpone con otra visita.'),
+        {code:'visit-overlap', confirmation, technician:owner.name, conflicts});
+    }
+  }
   const visitDetails = visit ? {
     start_time, end_time, service: demoLabel(data.service ?? action?.service),
     visit_location: demoLabel(data.visit_location ?? action?.visit_location),

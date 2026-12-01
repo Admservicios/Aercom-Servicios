@@ -13,7 +13,7 @@ async function api(path, method = 'GET', data) {
     ...(data ? { body: JSON.stringify(data), headers: { 'Content-Type': 'application/json', 'X-Aercom-Person': String(activePerson?.id ?? '') } } : {}),
   });
   const result = await response.json();
-  if (!response.ok) throw Object.assign(new Error(result.error), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error(result.error), { ...result, status: response.status });
   return result;
 }
 
@@ -124,7 +124,11 @@ const formatter = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeSty
 const displayDate = date => date ? formatter.format(new Date(date)) : '—';
 const selectOptions = (rows, value, label) => rows.map(row =>
   `<option value="${row.id}" ${row.id === Number(value) ? 'selected' : ''}>${h(label(row))}</option>`).join('');
-const userOptions = (users, value) => selectOptions(users, value, row => row.name);
+const userOptions = (users, value, existingName) => selectOptions(
+  value && existingName && !users.some(row => row.id === Number(value))
+    ? [...users, {id:Number(value), name:existingName + ' (no disponible para asignar)'}] : users,
+  value, row => row.name,
+);
 const clientOptions = (clients, value) => selectOptions(clients, value, row => `${row.name} · ${row.kind}`);
 
 function poll(refresh, status) {
@@ -215,7 +219,7 @@ async function casesPage() {
 
 function caseInputs({ clients, users }, row = {}) {
   const responsible = row.id
-    ? `<label>Responsable<select name="owner_id" required><option value="" disabled ${row.owner_id ? '' : 'selected'}>Elegir responsable</option>${userOptions(users, row.owner_id)}</select></label>`
+    ? `<label>Responsable<select name="owner_id" required><option value="" disabled ${row.owner_id ? '' : 'selected'}>Elegir responsable</option>${userOptions(users, row.owner_id, row.owner)}</select></label>`
     : `<p class="muted wide owner-context">Responsable inicial: <strong>${h(activePerson.name)}</strong></p>`;
   if (row.internal_equipment_id) return `<div class="wide unit-context"><strong>${h(row.equipment)}</strong><small>${h(row.kind)}</small></div>
     <input type="hidden" name="internal_equipment_id" value="${row.internal_equipment_id}">
@@ -266,11 +270,16 @@ async function newPage() {
       `<a href="/clientes/${client.id}">← Ficha de ${h(client.name)}</a>`;
     page.prepend(back);
   }
+  const catalogKinds = allowedCatalogKinds();
   const panel = page.querySelector('#new-case');
   const selected = unit ? {internal_equipment_id:unit.id, equipment:unit.name, kind:unit.category} : {client_id:client?.id};
   panel.innerHTML = `<div class="section-head"><h2>${unit ? 'Trabajo interno' : 'Datos del caso'}</h2>
-    ${unit ? '' : '<button type="button" id="new-case-client">+ Nuevo cliente</button>'}</div>
+    ${unit || !catalogKinds.length ? '' : '<button type="button" id="new-case-client">+ Nuevo cliente</button>'}</div>
     <form id="create-case" class="fields two">${caseInputs(choices, selected)}<div class="wide">${submit('Crear caso')}</div></form>`;
+  if (!unit && !catalogKinds.length) {
+    panel.innerHTML = '<p class="empty-state">Tu cuenta necesita acceso a un catálogo para cargar un caso de cliente.</p>';
+    return;
+  }
   const form = panel.querySelector('#create-case');
   bindEquipment(form, choices, equipment?.id);
   bindForm(form, async data => {
@@ -278,7 +287,7 @@ async function newPage() {
     location.assign('/casos/' + row.id);
   });
   const createClient = panel.querySelector('#new-case-client');
-  if (createClient) createClient.onclick = () => openClientDialog('Abonado', created => {
+  if (createClient) createClient.onclick = () => openClientDialog(client?.kind ?? catalogKinds[0], created => {
     const select = form.elements.client_id;
     select.add(new Option(created.name + ' · ' + created.kind, created.id));
     select.value = created.id;
@@ -330,7 +339,7 @@ function actionInputs(choices, action, kind = action?.kind) {
   const visit = kind === 'Agendar visita';
   const owners = visit ? techniciansOnly(choices.users) : choices.users;
   const states = choices.actionStatuses.filter(status => !quick || status !== 'Completada');
-  return `<label>${quick?.owner ?? 'Responsable'}<select name="owner_id" required><option value="">Seleccionar</option>${userOptions(owners, action?.owner_id)}</select></label>
+  return `<label>${quick?.owner ?? 'Responsable'}<select name="owner_id" required><option value="">Seleccionar</option>${userOptions(owners, action?.owner_id, action?.owner)}</select></label>
     <label>${visit ? 'Fecha de visita' : 'Fecha prevista (opcional)'}<input type="date" name="due_date" ${visit ? 'required' : ''} value="${h(action?.due_date)}"></label>
     ${visit && !owners.length ? '<p class="wide muted">Agregá un perfil Técnico desde <a href="/ajustes">Ajustes</a>.</p>' : ''}
     ${visit ? visitFields(action || {}) : ''}
@@ -377,8 +386,56 @@ function historyEntries(history) {
     <div>${h(entry.description)}</div></li>`).join('')}</ol>`;
 }
 
+async function submitAction(form, target, method, data) {
+  const warning = form.querySelector('.overlap-warning');
+  const signature = JSON.stringify(data);
+  const button = form.querySelector('[type=submit]');
+  function clearWarning() {
+    if (warning) warning.hidden = true;
+    if (form.dataset.overlapLabel) button.textContent = form.dataset.overlapLabel;
+    delete form.dataset.overlapSignature;
+    delete form.dataset.overlapConfirmation;
+  }
+  if (form.dataset.overlapSignature !== signature) clearWarning();
+  try {
+    await api(target, method, {
+      ...data,
+      ...(form.dataset.overlapSignature === signature && {overlap_confirmation:form.dataset.overlapConfirmation}),
+    });
+    return true;
+  } catch (error) {
+    if (error.code !== 'visit-overlap') throw error;
+    const message = warning ?? document.createElement('div');
+    message.className = 'notice overlap-warning wide';
+    message.setAttribute('role', 'alert');
+    message.innerHTML = `<strong>${h(error.technician)} tiene otro trabajo en ese horario</strong>
+      <ul>${error.conflicts.map(conflict => `<li>${h(conflict.subject)} · ${plannedDate(conflict.due_date)} · ${h(visitRange(conflict))}</li>`).join('')}</ul>
+      <p>Podés ajustar el horario o confirmar la superposición.</p>`;
+    if (!warning) {
+      const errorSlot = form.querySelector('.error');
+      (errorSlot.closest('.buttons') ?? errorSlot).before(message);
+      form.oninput = () => {
+        if (message.hidden) return;
+        message.hidden = true;
+        button.textContent = form.dataset.overlapLabel;
+        delete form.dataset.overlapSignature;
+        delete form.dataset.overlapConfirmation;
+      };
+    }
+    message.hidden = false;
+    form.dataset.overlapLabel ??= button.textContent;
+    form.dataset.overlapSignature = signature;
+    form.dataset.overlapConfirmation = error.confirmation;
+    button.textContent = 'Guardar con superposición';
+    return false;
+  }
+}
+
 async function detailPage() {
-  page.innerHTML = '<p><a href="/">← Casos</a></p>' + syncNotice + '<div id="detail"></div>';
+  const views = visibleViews(activePerson);
+  const backPath = ['/', '/mis-visitas', '/mis-pendientes', '/agenda'].find(view => views.includes(view)) ?? views[0];
+  const back = backPath ? `<p><a href="${backPath}">← ${h(profileScreens[backPath])}</a></p>` : '';
+  page.innerHTML = back + syncNotice + '<div id="detail"></div>';
   const region = page.querySelector('#detail');
   let choices = await api('options');
   const route = 'cases/' + id;
@@ -396,10 +453,16 @@ async function detailPage() {
       ${row.closed_at || row.canEdit === false ? '' : `<details class="client-create"><summary>Editar datos del caso</summary>
         <form id="edit-case" data-version="${row.version}" class="fields two">${caseInputs(choices, row)}<div class="wide">${submit('Guardar datos')}</div></form></details>`}</div></section>
       <div class="details case-layout"><section class="panel case-actions"><h2>Acciones del caso</h2><div id="action-editor">
-      ${quickActionPanel(choices, row.closed_at)}</div>
+      ${quickActionPanel(choices, row.closed_at || row.canAddActions === false)}</div>
       <div id="actions">${row.actions.length ? [...row.actions].sort((a,b) => Number(a.status === 'Completada') - Number(b.status === 'Completada')).map(action => actionCard(action, choices, row.closed_at)).join('') : '<p class="muted">Todavía no hay acciones.</p>'}</div>
       </section><section class="panel next-panel"><h2>Próxima acción</h2><div id="next">${next}</div></section>
       <details class="panel case-history"><summary>Historial</summary><div id="history">${row.history.length ? historyEntries(row.history) : '<p class="muted">Sin entradas para mostrar.</p>'}</div></details></div>`;
+  }
+
+  function showDetailError(error) {
+    const notice = page.querySelector('#sync-notice');
+    notice.textContent = error.message;
+    notice.hidden = false;
   }
 
   function bindEditors(container, row) {
@@ -407,21 +470,40 @@ async function detailPage() {
     if (editor) {
       const form = editor.querySelector('form');
       for (const button of container.querySelectorAll('[data-quick]')) {
-        button.onclick = () => {
+        button.onclick = async () => {
           const kind = button.dataset.quick;
           if (editor.open && form.dataset.kind === kind) return;
           if (editor.open && [...new FormData(form).values()].some(Boolean) &&
               !window.confirm('¿Cambiar de acción y descartar lo ingresado?')) return;
           form.dataset.kind = kind;
+          delete form.dataset.overlapSignature;
+          delete form.dataset.overlapLabel;
+          form.oninput = null;
           editor.querySelector('summary').textContent = kind;
-          form.innerHTML = actionInputs(choices, null, kind) + `<div class="wide">${submit('Guardar acción')}</div>`;
           editor.hidden = false;
           editor.open = true;
+          if (kind === 'Agendar visita') {
+            form.innerHTML = '<p class="wide muted" role="status">Cargando técnicos…</p>';
+          }
+          let latest;
+          try { latest = kind === 'Agendar visita' ? await api('options') : choices; }
+          catch (error) {
+            if (form.dataset.kind === kind) editor.open = false;
+            showDetailError(error);
+            return;
+          }
+          if (!editor.open || form.dataset.kind !== kind) return;
+          form.innerHTML = actionInputs(latest, null, kind) + `<div class="wide">${submit('Guardar acción')}</div>`;
+          if (kind === 'Agendar visita' && form.dataset.prefill) {
+            form.elements.note.value = form.dataset.prefill;
+            delete form.dataset.prefill;
+          }
           form.elements.owner_id.focus();
         };
       }
       bindForm(form, async data => {
-        await api(route + '/actions', 'POST', { ...data, kind: form.dataset.kind, status: 'Pendiente' });
+        if (!await submitAction(form, route + '/actions', 'POST',
+          {...data, kind:form.dataset.kind, status:'Pendiente'})) return;
         editor.open = false;
         await refresh(true);
       });
@@ -431,12 +513,27 @@ async function detailPage() {
       const target = form.id === 'edit-case' ? route : route + '/actions/' + form.dataset.action;
       const details = form.closest('details');
       bindForm(form, async data => {
-        await api(target, 'PUT', { ...data, version: Number(form.dataset.version), complete: 'complete' in form.dataset });
+        if (!await submitAction(form, target, 'PUT',
+          {...data, version:Number(form.dataset.version), complete:'complete' in form.dataset})) return;
         if (details) details.open = false;
         await refresh(true);
       });
-      details?.addEventListener('toggle', () => {
-        if (!details.open && details.isConnected) refresh(true).catch(() => {});
+      details?.addEventListener('toggle', async () => {
+        if (!details.isConnected) return;
+        if (!details.open) {
+          refresh(true).catch(showDetailError);
+          return;
+        }
+        const visit = row.actions.find(action => action.id === Number(form.dataset.action));
+        if (!visit || visit.kind !== 'Agendar visita' || 'complete' in form.dataset) return;
+        const owner = form.elements.owner_id;
+        try {
+          const latest = await api('options');
+          if (!details.isConnected || !details.open) return;
+          const selected = owner.value;
+          owner.innerHTML = '<option value="">Seleccionar técnico</option>' +
+            userOptions(techniciansOnly(latest.users), selected, Number(selected) === visit.owner_id ? visit.owner : '');
+        } catch (error) { showDetailError(error); }
       });
     }
   }
@@ -481,9 +578,10 @@ async function detailPage() {
     const request = region.querySelector('#accion-' + serviceRequest);
     if (request?.querySelector('h3')?.textContent === 'Pedir servicio') {
       const schedule = region.querySelector('[data-quick="Agendar visita"]');
-      schedule?.click();
-      const note = region.querySelector('#new-action textarea[name="note"]');
-      if (note) note.value = request.querySelector('[data-action-note]')?.textContent || '';
+      if (schedule) {
+        region.querySelector('#new-action').dataset.prefill = request.querySelector('[data-action-note]')?.textContent || '';
+        schedule.click();
+      }
     }
   }
   if (!serviceRequest && /^#accion-\d+$/.test(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView();
@@ -684,8 +782,8 @@ function agendaGrid(days, technicians, rows) {
               <strong>${visit.status === 'Completada' ? '✓ ' : ''}${h(visit.internal_equipment_id ? visit.equipment : visit.client)}</strong>
               <small>${h(visitRange(visit))} · ${h(visit.service || visit.subject)}</small>
               <small class="agenda-card-meta">${h(visit.origin || '')} <span>${workNumber(visit)}</span></small></a>`).join('')}
-          <button class="agenda-add" type="button" data-date="${date}" data-technician="${person.id}"
-            aria-label="Agendar visita el ${h(label)} para ${h(person.name)}">+</button>
+          ${person.canSchedule === false ? '' : `<button class="agenda-add" type="button" data-date="${date}" data-technician="${person.id}"
+            aria-label="Agendar visita el ${h(label)} para ${h(person.name)}">+</button>`}
           </div></td>`).join('')}</tr>`;
     }).join('')}</tbody></table>`;
 }
@@ -703,8 +801,8 @@ function agendaList(rows) {
 }
 
 async function agendaPage() {
-  const [choices, cases] = await Promise.all([api('options'), api('cases')]);
-  const roster = techniciansOnly(choices.users);
+  const choices = await api('options');
+  let roster = techniciansOnly(choices.users);
   document.body.classList.add('agenda-page');
   let week = monday(new Date());
   let selectedDay = localDateKey(new Date());
@@ -713,7 +811,7 @@ async function agendaPage() {
   let request = 0;
   let snapshot;
   page.innerHTML = heading('Agenda operativa', 'Servicios programados por día y técnico',
-    roster.length ? '<button type="button" class="primary" id="agenda-new">+ Agendar visita</button>' : '') + syncNotice +
+    '<button type="button" class="primary" id="agenda-new">+ Agendar visita</button>') + syncNotice +
     '<p class="notice success-note" id="agenda-feedback" role="status" hidden></p>' +
     `<section class="panel"><div class="agenda-controls">
       <div class="agenda-nav" aria-label="Navegar por semana">
@@ -786,9 +884,16 @@ async function agendaPage() {
     const count = page.querySelector('#agenda-count');
     const label = resultText(rows.length, 'visita', 'visitas');
     if (count.textContent !== label) count.textContent = label;
-    const technicians = roster.filter(person => !filter.value || person.id === Number(filter.value));
-    content.innerHTML = !roster.length
-      ? '<p class="empty-state">Todavía no hay técnicos. <a href="/ajustes">Agregar desde Ajustes</a>.</p>'
+    const selected = filter.value;
+    const people = new Map(roster.map(person => [person.id, person]));
+    for (const visit of visits) if (!people.has(visit.owner_id)) {
+      people.set(visit.owner_id, {id:visit.owner_id, name:visit.owner + ' (inactivo)', canSchedule:false});
+    }
+    const current = [...people.values()];
+    filter.innerHTML = '<option value="">Todos</option>' + userOptions(current, selected);
+    const technicians = current.filter(person => !filter.value || person.id === Number(filter.value));
+    content.innerHTML = !current.length
+      ? '<p class="empty-state">No hay técnicos activos ni visitas en esta semana.</p>'
       : mode === 'grid' ? agendaGrid(days, technicians, rows) : agendaList(rows);
   }
 
@@ -818,9 +923,30 @@ async function agendaPage() {
     page.querySelectorAll('[data-view]').forEach(tab => tab.setAttribute('aria-pressed', String(tab === button)));
     render();
   });
-  function openSchedule(personId, date) {
+  let openingSchedule = false;
+  async function openSchedule(personId, date) {
+    if (openingSchedule) return;
+    openingSchedule = true;
+    let cases;
+    try {
+      const [latest, currentCases] = await Promise.all([api('options'), api('cases')]);
+      roster = techniciansOnly(latest.users);
+      cases = currentCases;
+      renderVisits();
+    } catch (error) {
+      report(error);
+      return;
+    } finally {
+      openingSchedule = false;
+    }
     const dialog = page.querySelector('#agenda-dialog');
     const available = cases.filter(row => !row.closed_at);
+    if (!roster.length) {
+      dialog.innerHTML = '<h2 id="agenda-dialog-title">Agendar visita</h2><p>No hay técnicos activos para asignar.</p><button type="button" data-cancel>Volver</button>';
+      dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
+      dialog.showModal();
+      return;
+    }
     dialog.innerHTML = `<h2 id="agenda-dialog-title">Agendar visita</h2>
       ${available.length ? `<form class="fields two">
         <label class="wide">Caso vinculado<select name="case_id" required><option value="">Seleccionar caso</option>
@@ -831,13 +957,14 @@ async function agendaPage() {
         <label class="wide">Indicaciones para el técnico<textarea name="note" rows="2" maxlength="3000"></textarea></label>
         <div class="wide buttons"><p class="error" role="alert"></p><button type="submit" class="primary">Guardar visita</button>
           <button type="button" data-cancel>Cancelar</button></div>
-      </form>` : '<p>Creá un caso para poder vincular la visita.</p><div class="buttons"><a href="/nuevo" class="button primary">+ Nuevo caso</a><button type="button" data-cancel>Volver</button></div>'}`;
+      </form>` : `<p>No hay casos disponibles para vincular a una visita.</p><div class="buttons">
+      ${visibleViews(activePerson).includes('/') ? '<a href="/nuevo" class="button primary">+ Nuevo caso</a>' : ''}
+      <button type="button" data-cancel>Volver</button></div>`}`;
     dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
     const form = dialog.querySelector('form');
     if (form) bindForm(form, async data => {
-      await api('cases/' + data.case_id + '/actions', 'POST', {
-        ...data, kind:'Agendar visita', status:'Pendiente',
-      });
+      if (!await submitAction(form, 'cases/' + data.case_id + '/actions', 'POST',
+        {...data, kind:'Agendar visita', status:'Pendiente'})) return;
       dialog.close();
       selectedDay = data.due_date;
       week = monday(new Date(selectedDay + 'T12:00:00'));
@@ -878,7 +1005,15 @@ const profileScreens = {
 };
 const defaultViews = role => role === 'technician'
   ? ['/mis-visitas', '/mis-pendientes'] : Object.keys(profileScreens);
-const visibleViews = profile => profile.is_admin ? Object.keys(profileScreens) : profile.views ?? defaultViews(profile.role);
+const visibleViews = profile => {
+  const defaults = defaultViews(profile.role);
+  if (profile.is_admin) return Object.keys(profileScreens);
+  return (profile.views ?? defaults).filter(view => defaults.includes(view));
+};
+const allowedCatalogKinds = () => {
+  const views = visibleViews(activePerson);
+  return [['Abonado','/abonados'], ['Tercero','/terceros']].filter(([,view]) => views.includes(view)).map(([kind]) => kind);
+};
 const linkPath = link => link.getAttribute('href').replace(/^#/, '');
 const openProfileHome = destination => location.replace(destination);
 
@@ -901,7 +1036,7 @@ function applyProfileMenu() {
 
 function profileChoices(profile) {
   const views = visibleViews(profile);
-  return Object.entries(profileScreens).map(([route,label]) =>
+  return Object.entries(profileScreens).filter(([route]) => defaultViews(profile.role).includes(route)).map(([route,label]) =>
     `<label><input type="checkbox" value="${route}" ${views.includes(route) ? 'checked' : ''}>${label}</label>`).join('');
 }
 
@@ -931,7 +1066,7 @@ function showTemporaryPassword(account) {
 
 async function settingsPage() {
   page.innerHTML = heading('Ajustes', 'Administrá los perfiles del equipo.', '<button id="new-profile" class="primary" type="button">+ Nuevo perfil</button>') +
-    `<section class="panel"><h2>Perfiles</h2><p class="muted">Elegí qué pantallas aparecen en el menú de cada persona. Solo los técnicos pueden recibir visitas.</p>
+    `<section class="panel"><h2>Perfiles</h2><p class="muted">Elegí las pantallas habilitadas para cada persona. El perfil Técnico accede a sus visitas y pendientes.</p>
       <ul id="settings-profiles" class="record-list"></ul></section>
       <p id="settings-feedback" class="notice" role="status" hidden></p>
       <dialog id="profile-dialog" class="profile-dialog" aria-labelledby="profile-title"></dialog>`;
@@ -1011,7 +1146,7 @@ function openRecordDialog(title, fields, saveText, save) {
 
 function openClientDialog(kind, afterSave) {
   openRecordDialog('Nuevo cliente', `
-    <label>Tipo de cliente<select name="kind">${['Abonado','Tercero'].map(type =>
+    <label>Tipo de cliente<select name="kind">${allowedCatalogKinds().map(type =>
       `<option ${type === kind ? 'selected' : ''}>${type}</option>`).join('')}</select></label>
     <label>Razón social o nombre<input name="name" required maxlength="160" autocomplete="organization"></label>
   `, 'Guardar cliente', async data => afterSave(await api('clients', 'POST', data)));
@@ -1182,11 +1317,12 @@ async function start() {
   }
   if (!isDemo && (activePerson.must_change || path === '/mi-cuenta')) return passwordPage();
   const views = visibleViews(activePerson);
+  if (!views.length && path !== '/') return openProfileHome('/');
   if (!isDemo && path === '/ajustes' && !activePerson.is_admin) return openProfileHome(views[0]);
   if (!isDemo && Object.hasOwn(profileScreens, path) && path !== '/' && !views.includes(path)) return openProfileHome(views[0]);
   if (!isDemo && path === '/puestos' && !['/cotizaciones','/pedidos','/agenda','/facturacion'].some(view => views.includes(view))) return openProfileHome(views[0]);
   if (!isDemo && path === '/nuevo' && (!views.includes('/') || activePerson.role === 'technician')) return openProfileHome(views[0]);
-  if (path === '/' && !views.includes('/')) {
+  if (path === '/' && views.length && !views.includes('/')) {
     const home = activePerson.role === 'technician' && views.includes('/mis-visitas') ? '/mis-visitas' : views[0];
     return openProfileHome(home);
   }
@@ -1214,7 +1350,8 @@ async function start() {
     catch (error) { document.querySelector('#identity-error').textContent = error.message; }
     finally { change.disabled = false; }
   };
-  if (path === '/nuevo') await newPage();
+  if (!views.length) page.innerHTML = heading('Sin pantallas habilitadas', 'Pedile a Sistemas que revise los permisos de tu perfil.');
+  else if (path === '/nuevo') await newPage();
   else if (id) await detailPage();
   else if (path === '/mis-pendientes') await pendingPage();
   else if (path === '/equipos-internos') await internalEquipmentPage();
