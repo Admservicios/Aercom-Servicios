@@ -29,8 +29,11 @@ app = replace(app, "const visitHref = visit => '/casos/'", "const visitHref = vi
 app = replace(app, 'nav.querySelector(`a[href="', 'nav.querySelector(`a[href="#');
 app = replace(app, 'start().catch(error => {', adapter + `\nwindow.addEventListener('hashchange', () => location.reload());\nstart().catch(error => {`);
 
+const authPhoto = readFileSync(new URL('../public/ingreso-industrial.webp', import.meta.url)).toString('base64');
+const css = replace(read('../public/style.css'), 'url("/ingreso-industrial.webp")', 'url("data:image/webp;base64,' + authPhoto + '")');
+
 let html = read('../public/index.html').replaceAll('href="/', 'href="#/');
-html = replace(html, '<link rel="stylesheet" href="#/style.css">', '<style>\n' + read('../public/style.css') + `
+html = replace(html, '<link rel="stylesheet" href="#/style.css">', '<style>\n' + css + `
 .demo-banner{padding:12px 22px;background:#edf6f3;color:#214b45;border-bottom:1px solid #d7e8e3;font-size:13px}
 </style>`);
 html = replace(html, '<script type="module" src="/app.js"></script>', '');

@@ -38,12 +38,30 @@ const submit = text => `<p class="error" role="alert"></p><div class="buttons"><
 
 const isDemo = false;
 
+function renderAuthShell() {
+  document.body.classList.add('auth-page');
+  page.innerHTML = `<div class="auth-layout">
+    <div class="auth-hero">
+      <a class="auth-wordmark" href="/"><span class="auth-mark" aria-hidden="true">A</span><span>Aercom <span>Servicios</span></span></a>
+      <div class="auth-hero-copy"><p>Coordinación de<br> servicios</p><span>Casos, visitas y seguimiento del equipo.</span></div>
+    </div>
+    <section class="auth-panel" aria-labelledby="auth-title"></section>
+  </div>`;
+  return page.querySelector('.auth-panel');
+}
+
 function signInPage() {
-  page.innerHTML = `<section class="panel picker"><h1>Ingresar a Aercom Servicios</h1>
-    <form class="fields"><label>Usuario<input name="username" autocomplete="username" maxlength="40" required autofocus></label>
-    <label>Contraseña<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
-    ${submit('Ingresar')}</form></section>`;
-  bindForm(page.querySelector('form'), async data => {
+  const panel = renderAuthShell();
+  panel.innerHTML = `<p class="auth-eyebrow">Acceso interno</p>
+    <h1 id="auth-title">Ingresá a tu cuenta</h1>
+    <p class="auth-description">Usá el usuario asignado por Sistemas.</p>
+    <form class="fields auth-form">
+      <label>Usuario<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" required autofocus></label>
+      <label>Contraseña<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+      ${submit('Ingresar')}
+    </form>
+    <p class="auth-help">Si necesitás recuperar el acceso, contactá a Sistemas.</p>`;
+  bindForm(panel.querySelector('form'), async data => {
     await api('login', 'POST', data);
     location.reload();
   });
@@ -55,13 +73,15 @@ async function logout() {
 }
 
 function passwordPage() {
-  page.innerHTML = `<section class="panel picker"><h1>Cambiar contraseña</h1>
-    <p class="muted">${activePerson.must_change ? 'Elegí una contraseña propia para continuar.' : 'Elegí una nueva contraseña para tu cuenta.'}</p>
-    <form class="fields"><label>Contraseña actual<input name="current" type="password" autocomplete="current-password" maxlength="128" required></label>
+  const panel = renderAuthShell();
+  panel.innerHTML = `<p class="auth-eyebrow">Seguridad de la cuenta</p>
+    <h1 id="auth-title">Cambiar contraseña</h1>
+    <p class="auth-description">${activePerson.must_change ? 'Elegí una contraseña propia para continuar.' : 'Elegí una nueva contraseña para tu cuenta.'}</p>
+    <form class="fields auth-form"><label>Contraseña actual<input name="current" type="password" autocomplete="current-password" maxlength="128" required></label>
     <label>Contraseña nueva (mínimo 15 caracteres)<input name="password" type="password" autocomplete="new-password" minlength="15" maxlength="128" required></label>
     <label>Confirmá la contraseña nueva<input name="confirmation" type="password" autocomplete="new-password" minlength="15" maxlength="128" required></label>
     ${submit('Guardar contraseña')}<button type="button" id="password-exit">Cerrar sesión</button></form>
-    <p class="error" id="password-exit-error" role="alert"></p></section>`;
+    <p class="error auth-exit-error" id="password-exit-error" role="alert"></p>`;
   page.querySelector('#password-exit').onclick = () => logout().catch(error => {
     page.querySelector('#password-exit-error').textContent = error.message;
   });
@@ -77,8 +97,9 @@ async function choosePerson({ changing = false } = {}) {
   const people = await api('people');
   const picker = document.createElement('section');
   picker.className = 'panel picker';
-  picker.innerHTML = `<h1>${changing ? 'Cambiar nombre' : 'Elegí tu nombre'}</h1>
-    <p class="muted">${people.length ? 'El historial registra los cambios con el nombre que elijas.' :
+  picker.innerHTML = `${changing ? '' : '<p class="auth-eyebrow">Demo</p>'}
+    <h1${changing ? '' : ' id="auth-title"'}>${changing ? 'Cambiar nombre' : 'Elegí tu nombre'}</h1>
+    <p class="${changing ? 'muted' : 'auth-description'}">${people.length ? 'El historial registra los cambios con el nombre que elijas.' :
       'La lista está vacía. Pedile a Sistemas que cargue los nombres del equipo.'}</p>
     <div class="person-list">${people.map(person => `<button type="button" data-person="${person.id}"
       ${person.id === activePerson?.id ? 'disabled' : ''}>${escapeHtml(person.name)}
@@ -111,7 +132,8 @@ async function choosePerson({ changing = false } = {}) {
     document.body.append(dialog);
     dialog.showModal();
   } else {
-    page.replaceChildren(picker);
+    picker.className = 'auth-demo';
+    renderAuthShell().append(picker);
   }
 }
 

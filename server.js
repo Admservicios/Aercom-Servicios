@@ -28,6 +28,7 @@ const assets = new Map([
   ['/nuevo', ['index.html', 'text/html']],
   ['/app.js', ['app.js', 'text/javascript']],
   ['/style.css', ['style.css', 'text/css']],
+  ['/ingreso-industrial.webp', ['ingreso-industrial.webp', 'image/webp']],
 ].map(([path, [file, type]]) => [path, [readFileSync(new URL('./public/' + file, import.meta.url)), type]]));
 
 async function readJson(req) {
@@ -89,7 +90,7 @@ export function createApp(path) {
       const { pathname, searchParams } = new URL(req.url, 'http://localhost');
       const asset = assets.get(pathname) ?? (/^\/(casos|clientes)\/\d+$/.test(pathname) ? assets.get('/') : null);
       if (req.method === 'GET' && asset) {
-        res.writeHead(200, { 'Content-Type': asset[1] + '; charset=utf-8' });
+        res.writeHead(200, { 'Content-Type': asset[1].startsWith('text/') ? asset[1] + '; charset=utf-8' : asset[1] });
         return res.end(asset[0]);
       }
       if (!pathname.startsWith('/api/')) throw new HttpError(404, 'Página no encontrada.');
