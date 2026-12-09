@@ -6,16 +6,22 @@ const html = fs.readFileSync(process.argv[2], 'utf8');
 const script = html.match(/<script>([\s\S]+)<\/script>/)[1];
 const state = new Map();
 const location = {hash:'#/casos/1?pedido=1#accion-1'};
+const caseRegion = {querySelector:()=>null, replaceChildren() {}};
+const casePage = {querySelector:selector => selector === '#detail' ? caseRegion : {}};
+const document = {
+  querySelector:selector => selector === '#page' ? casePage : {},
+  createElement:()=>({childNodes:[], querySelector:()=>null, querySelectorAll:()=>[]}),
+};
 const context = vm.createContext({
-  URL, structuredClone, atob, location, document:{querySelector:()=>({})},
+  URL, URLSearchParams, structuredClone, atob, location, document, setInterval:()=>{},
   sessionStorage:{getItem:k=>state.get(k)??null,setItem:(k,v)=>state.set(k,v),removeItem:k=>state.delete(k)},
 });
 vm.runInContext(script.slice(0,script.indexOf("window.addEventListener('hashchange'")) +
- '\nObject.assign(this,{api,agendaGrid,agendaList,localDateKey,offsetDay,monday,visitHours,path,route,officeDayKey,officeOverview,visibleViews});', context);
-const {api,agendaGrid,agendaList,localDateKey,offsetDay,monday,visitHours,path,route}=context;
+ '\nObject.assign(this,{api,agendaGrid,agendaList,localDateKey,offsetDay,monday,visitHours,path,pageLocation,officeDayKey,officeOverview,visibleViews,caseStatus,actionCard,submit,displayDate});', context);
+const {api,agendaGrid,agendaList,localDateKey,offsetDay,monday,visitHours,path,pageLocation}=context;
 assert.equal(path,'/casos/1');
-assert.equal(route.searchParams.get('pedido'),'1');
-assert.equal(route.hash,'#accion-1');
+assert.equal(pageLocation.searchParams.get('pedido'),'1');
+assert.equal(pageLocation.hash,'#accion-1');
 for (const nav of ['agenda','cotizaciones','pedidos','facturacion','abonados','terceros']) assert(html.includes('href="#/'+nav+'"'));
 assert(!html.includes('href="#/mis-visitas"'));
 assert(!html.includes('href="/'));
@@ -27,6 +33,21 @@ for (const [, icon] of html.matchAll(/<use href="#(icon-[\w-]+)"/g)) {
   assert(html.includes(`<symbol id="${icon}"`), `Falta el icono ${icon}`);
 }
 await api('selection','POST',{person_id:1});
+await vm.runInContext('(async () => { activePerson = await api("me"); await detailPage(); })()', context);
+assert.match(casePage.innerHTML, /id="detail"/);
+assert.match(context.caseStatus({}), /status-open">Abierto/);
+assert.match(context.caseStatus({without_pending:true}), /status-neutral">Sin pendientes/);
+assert.match(context.caseStatus({closed_at:'2026-12-09'}), /status-neutral">Cerrado/);
+const caseAction = {id:1, kind:'Agendar visita', pending_since:'2026-12-09T18:24:00Z'};
+assert.match(context.actionCard({...caseAction,status:'Pendiente'}, {}, true), /action-target[\s\S]*status-pending">Pendiente/);
+assert.match(context.actionCard({...caseAction,status:'En curso'}, {}, true), /status-in-progress">En curso/);
+assert.match(context.actionCard({...caseAction,status:'Completada'}, {}, false), /status-done">✓ Realizado/);
+assert(!context.actionCard({...caseAction,status:'Completada'}, {}, false).includes('Editar acción'));
+assert.match(context.submit('Guardar acción', '<button type="button">Cancelar</button>'),
+  /class="buttons"><button[^>]*>Guardar acción<\/button><button[^>]*>Cancelar<\/button><\/div>/);
+assert.equal(context.displayDate('2026-12-09T18:24:00Z'), '09/12/2026, 15:24');
+assert.match(html, /\n\.panel\{background:var\(--surface\)[^}]*\}[\s\S]*\n\.next-panel\{background:var\(--selection\)/);
+console.log('Ficha: ruta, estados, controles y formato de fecha verificados.');
 const week=monday(new Date(context.officeDayKey() + 'T12:00:00'));
 const date=localDateKey(week);
 const days=Array.from({length:7},(_,index)=>offsetDay(week,index));

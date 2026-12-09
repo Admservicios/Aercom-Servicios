@@ -69,3 +69,20 @@ Referencias institucionales de identidad y servicios. [Aercom](https://aercom.co
 3. Aplicar esta identidad en los bloques visuales previstos, por pantalla. En las mejoras de usabilidad, priorizar la navegación y la respuesta de las acciones operativas antes de consolidar los estilos. [Diagnóstico y orden de trabajo](AUDITORIA.md#diagnóstico-y-orden-de-trabajo).
 
 La implementación visual debe conservar las funcionalidades, los permisos y las reglas de negocio. Al revisar cada pantalla, comprobar las acciones disponibles por perfil, la identificación de estados y orígenes, y la legibilidad en escritorio y móvil con datos ficticios.
+
+## Ficha de caso y formularios
+
+### Convenciones vigentes
+
+- **Estado operativo.** Azul para Abierto, ámbar para Pendiente, violeta para En curso, verde para Realizado y Listo, y gris para Sin pendientes y Cerrado. Mostrar siempre la etiqueta. El rojo identifica errores y vencimientos. La prioridad por fecha y el origen del servicio tienen sus propios indicadores.
+- **Fechas y horarios.** Mostrar las fechas completas como **DD/MM/AAAA** y las horas como **HH:mm** en 24 horas. Convertir las marcas de tiempo a la zona horaria de Buenos Aires. Los campos de fecha y hora usan los controles nativos del navegador.
+- **Formularios.** Mostrar la validación junto al formulario. Ubicar Guardar y Cancelar en una misma fila, con espacio para que se acomoden en anchos reducidos. Usar el azul de acción para Guardar.
+- **Tarjetas.** Mantener el orden operativo de la ficha. Las acciones en curso y pendientes preceden a las realizadas y cada grupo conserva el orden de origen. Una actualización conserva el formulario abierto mientras esa acción siga admitiendo la edición o el registro de su resultado.
+
+### Plan incremental para revisión
+
+1. **Correcciones técnicas.** Resolver la lectura de enlaces a la ficha en la demo, diferenciar los estados existentes, alinear los controles del formulario, consolidar el estilo base de panel y mantener el orden de tarjetas durante la actualización. Verificar la ficha y los cuatro formularios en escritorio y móvil.
+2. **Composición visual, sujeta a aprobación.** Ubicar el estado junto al título y agrupar en una grilla adaptable los datos del caso, con una sola etiqueta cuando Origen y Tipo repitan el mismo valor. Dar el primer plano a Próxima acción, con responsable y tiempos disponibles. Mostrar pendientes y realizadas en grupos separados y el historial como línea de tiempo. Usar Inter con las jerarquías actuales, bloques de fondo blanco, separación de 16 px entre paneles en escritorio y de 12 px en móvil. Mantener el orden interno de cada grupo.
+3. **Interacción, sujeta a aprobación.** Evaluar un acceso directo a la próxima acción cuando exista un registro visible y un menú compacto para crear acciones. Probar un panel reutilizable de 560–640 px en escritorio y de pantalla completa en móvil, con encabezado de caso y acción, desplazamiento interno y botonera fija. Gestionar el foco al abrir y cerrar, la navegación por teclado, y la confirmación de cambios sin guardar.
+
+En el panel de cotización propuesto, agrupar información general, mano de obra, repuestos y fotografías, y adicionales y documentación. Mostrar las horas totales como un resultado calculado. Evaluar selección, vista previa y retiro de archivos antes de guardar, con los mismos límites y validaciones del servidor. La revisión debe incluir los casos con acceso parcial, visitas vinculadas, superposición de horarios y acciones realizadas en solo lectura. [Auditoría técnica](AUDITORIA.md#diagnóstico-y-orden-de-trabajo).

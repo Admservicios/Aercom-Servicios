@@ -26,14 +26,11 @@ const adapter = [
   read('./demo-data.js'),
 ].join('\n');
 app = replace(app, 'const isDemo = false;', 'const isDemo = true;');
-app = replace(app, 'const path = location.pathname;', `const route = new URL(location.hash.slice(1) || '/', 'https://demo.invalid');
-const path = route.pathname;`);
+app = replace(app, 'const pageLocation = location;', "const pageLocation = new URL(location.hash.slice(1) || '/', 'https://demo.invalid');");
 const apiEnd = app.indexOf('\nfunction formData');
 const apiStart = app.indexOf('async function api(');
 if (apiStart < 0 || apiEnd <= apiStart) throw new Error('No se encontró el acceso al servidor.');
 app = app.slice(0, apiStart) + 'const api = demoApi;\n' + app.slice(apiEnd);
-app = app.replaceAll('location.hash', 'route.hash').replace('new URL(route.hash.slice(1)', 'new URL(location.hash.slice(1)');
-app = app.replaceAll('new URLSearchParams(location.search)', 'route.searchParams');
 app = inlineLogo(demoLinks(app));
 for (const value of ['list', 'create', 'backPath']) app = app.replaceAll('href="${' + value + '}', 'href="#${' + value + '}');
 app = app.replaceAll("location.assign('/", "location.assign('#/");
