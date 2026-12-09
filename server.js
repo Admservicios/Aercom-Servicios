@@ -31,6 +31,9 @@ const assets = new Map([
   ['/app.js', ['app.js', 'text/javascript']],
   ['/style.css', ['style.css', 'text/css']],
   ['/ingreso-industrial.webp', ['ingreso-industrial.webp', 'image/webp']],
+  ['/aercom-logo.png', ['aercom-logo.png', 'image/png']],
+  ['/icons.svg', ['icons.svg', 'image/svg+xml']],
+  ['/fonts/inter-latin.woff2', ['fonts/inter-latin.woff2', 'font/woff2']],
 ].map(([path, [file, type]]) => [path, [readFileSync(new URL('./public/' + file, import.meta.url)), type]]));
 
 const quoteBodyLimit = 4 * Math.ceil(quoteFileLimits.totalBytes / 3) + 32_768;

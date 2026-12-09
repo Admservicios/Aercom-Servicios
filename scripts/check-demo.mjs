@@ -20,6 +20,12 @@ for (const nav of ['agenda','cotizaciones','pedidos','facturacion','abonados','t
 assert(!html.includes('href="#/mis-visitas"'));
 assert(!html.includes('href="/'));
 assert(!script.includes("fetch('/api"));
+assert.match(html, /data:font\/woff2;base64,/);
+assert.match(html, /data:image\/png;base64,/);
+assert.match(html, /data:image\/webp;base64,/);
+for (const [, icon] of html.matchAll(/<use href="#(icon-[\w-]+)"/g)) {
+  assert(html.includes(`<symbol id="${icon}"`), `Falta el icono ${icon}`);
+}
 await api('selection','POST',{person_id:1});
 const week=monday(new Date(context.officeDayKey() + 'T12:00:00'));
 const date=localDateKey(week);

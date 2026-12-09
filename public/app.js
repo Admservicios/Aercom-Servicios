@@ -37,12 +37,13 @@ function bindForm(form, save) {
 const submit = text => `<p class="error" role="alert"></p><div class="buttons"><button class="primary" type="submit">${text}</button></div>`;
 
 const isDemo = false;
+const icon = name => `<svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-${name}"></use></svg>`;
 
 function renderAuthShell() {
   document.body.classList.add('auth-page');
   page.innerHTML = `<div class="auth-layout">
     <div class="auth-hero">
-      <a class="auth-wordmark" href="/"><span class="auth-mark" aria-hidden="true">A</span><span>Aercom <span>Servicios</span></span></a>
+      <a class="auth-wordmark" href="/"><img class="brand-logo" src="/aercom-logo.png" width="138" height="52" alt="Aercom"> <span>Servicios</span></a>
       <div class="auth-hero-copy"><p>Coordinación de<br> servicios</p><span>Casos, visitas y seguimiento del equipo.</span></div>
     </div>
     <section class="auth-panel" aria-labelledby="auth-title"></section>
@@ -103,7 +104,7 @@ async function choosePerson({ changing = false } = {}) {
       'La lista está vacía. Pedile a Sistemas que cargue los nombres del equipo.'}</p>
     <div class="person-list">${people.map(person => `<button type="button" data-person="${person.id}"
       ${person.id === activePerson?.id ? 'disabled' : ''}>${escapeHtml(person.name)}
-      ${person.id === activePerson?.id ? '<small>Activo</small>' : '<span aria-hidden="true">→</span>'}</button>`).join('')}</div>
+      ${person.id === activePerson?.id ? '<small>Activo</small>' : icon('arrow-right')}</button>`).join('')}</div>
     <p class="error" role="alert"></p>
     ${changing ? '<div class="buttons picker-controls"><button type="button" data-cancel>Cancelar</button><button type="button" data-clear>Quitar selección</button></div>' : ''}`;
   function bind(button, route, data) {
@@ -196,9 +197,9 @@ function bindFilters(form, render) {
 const resultText = (count, singular, plural) => count + ' ' + (count === 1 ? singular : plural);
 
 async function casesPage() {
-  page.innerHTML = heading('Casos', 'Seguimiento de pedidos de Servicios', '<a class="button primary" href="/nuevo">+ Nuevo caso</a>') +
-    `<div class="work-links" aria-label="Accesos rápidos"><a href="/mis-pendientes">Mis pendientes <span aria-hidden="true">→</span></a>
-      <a href="/pedidos">Pedidos de servicio <span aria-hidden="true">→</span></a><a href="/agenda">Ver agenda <span aria-hidden="true">→</span></a></div>` +
+  page.innerHTML = heading('Casos', 'Seguimiento de pedidos de Servicios', `<a class="button primary" href="/nuevo">${icon('plus')} Nuevo caso</a>`) +
+    `<div class="work-links" aria-label="Accesos rápidos"><a href="/mis-pendientes">Mis pendientes ${icon('arrow-right')}</a>
+      <a href="/pedidos">Pedidos de servicio ${icon('arrow-right')}</a><a href="/agenda">Ver agenda ${icon('arrow-right')}</a></div>` +
     syncNotice + `<section class="panel"><form class="filters" id="case-filters">
       <label class="filter-search">Buscar casos<input type="search" name="query" placeholder="Cliente, asunto, equipo o número"></label>
       <label>Tipo<select name="kind"><option value="">Todos</option><option>Abonado</option><option>Tercero</option><option>Flota de alquiler</option><option>Stock para venta</option></select></label>
@@ -1018,7 +1019,7 @@ function agendaGrid(days, technicians, rows) {
               <small>${h(visitRange(visit))} · ${h(visit.service || visit.subject)}</small>
               <small class="agenda-card-meta">${h(visit.origin || '')} <span>${workNumber(visit)}</span></small></a>`).join('')}
           ${person.canSchedule === false ? '' : `<button class="agenda-add" type="button" data-date="${date}" data-technician="${person.id}"
-            aria-label="Agendar visita el ${h(label)} para ${h(person.name)}">+</button>`}
+            aria-label="Agendar visita el ${h(label)} para ${h(person.name)}">${icon('plus')}</button>`}
           </div></td>`).join('')}</tr>`;
     }).join('')}</tbody></table>`;
 }
@@ -1046,13 +1047,13 @@ async function agendaPage() {
   let request = 0;
   let snapshot;
   page.innerHTML = heading('Agenda operativa', 'Servicios programados por día y técnico',
-    '<button type="button" class="primary" id="agenda-new">+ Agendar visita</button>') + syncNotice +
+    `<button type="button" class="primary" id="agenda-new">${icon('plus')} Agendar visita</button>`) + syncNotice +
     '<p class="notice success-note" id="agenda-feedback" role="status" hidden></p>' +
     `<section class="panel"><div class="agenda-controls">
       <div class="agenda-nav" aria-label="Navegar por semana">
-        <button type="button" data-week="-1" aria-label="Semana anterior">‹</button>
+        <button type="button" data-week="-1" aria-label="Semana anterior">${icon('chevron-left')}</button>
         <strong id="agenda-period"></strong>
-        <button type="button" data-week="1" aria-label="Semana siguiente">›</button>
+        <button type="button" data-week="1" aria-label="Semana siguiente">${icon('chevron-right')}</button>
         <button class="week-current" type="button" data-week="0">Esta semana</button></div>
       <div class="agenda-tabs" aria-label="Vista de la agenda">
         <button type="button" data-view="grid" aria-pressed="true">Grilla</button>
