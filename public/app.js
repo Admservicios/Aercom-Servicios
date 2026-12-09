@@ -504,14 +504,16 @@ function actionCard(action, choices, closed) {
   const complete = action.status === 'Completada';
   const visit = action.kind === 'Agendar visita';
   const done = visit ? 'Realizado' : 'Listo';
+  const label = h(existingActionLabel(action.kind));
   const canComplete = !closed && !complete && action.canComplete !== false;
-  const completion = canComplete && (visit
-    ? `<details><summary>Marcar realizado</summary><form class="fields" data-complete data-action="${action.id}" data-version="${action.version}">
+  const completion = canComplete ? (visit
+    ? `<form class="fields" data-complete data-action="${action.id}" data-version="${action.version}">
       <label>Observación si quedó algo pendiente<textarea name="observation" rows="3" maxlength="3000"></textarea></label>
-      ${submit('Registrar como realizado')}</form></details>`
+      ${submit('Registrar como realizado')}</form>`
     : `<form class="complete-inline" data-complete data-action="${action.id}" data-version="${action.version}">
-      ${submit('Marcar listo')}</form>`);
-  const edit = closed || complete || action.canEdit === false ? '' : `<details><summary>Editar acción</summary><form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
+      ${submit('Marcar listo')}</form>`) : '';
+  const edit = closed || complete || action.canEdit === false ? '' : `<details class="action-edit"><summary class="button" aria-label="Editar: ${label}">${icon('pencil')}Editar</summary>
+    <form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
       <div class="wide">${submit('Guardar acción')}</div></form></details>`;
   const schedule = actionSchedule(action);
   const dateLabel = !visit && action.due_date ? 'Prevista ' : '';
@@ -525,40 +527,52 @@ function actionCard(action, choices, closed) {
     <div class="action-view">
     <header class="action-heading">
       <span class="case-symbol">${actionIcon(action.kind)}</span>
-      <div class="action-title"><h4>${h(existingActionLabel(action.kind))}</h4>
+      <div class="action-title"><h4>${label}</h4>
         <div class="action-meta">${icon('user-round')}${h(action.owner || 'Sin asignar')}</div>
       </div>
       ${statusBadge(complete ? done : action.status, complete)}
     </header>
-    ${timing ? `<div class="action-meta action-timing">${timing}</div>` : ''}
-    ${complete ? (action.completed_at ? `<p class="action-meta">${h(action.completed_by)} · ${displayDate(action.completed_at)}</p>` : '')
+    ${timing ? `<div class="action-meta action-timing">${timing}</div>` : ''}</div>
+    <div class="action-controls">${edit}
+    <details class="action-detail"><summary class="button primary" aria-label="Ver acción: ${label}">Ver acción</summary>
+    <div class="action-facts">
+    ${complete ? (action.completed_at ? `<p class="action-meta">Registró ${h(action.completed_by)} · ${displayDate(action.completed_at)}</p>` : '')
       : `<p class="action-meta">Desde ${displayDate(action.pending_since)}</p>`}
+    ${visit && action.service ? `<p><strong>Servicio</strong> ${h(action.service)}</p>` : ''}
+    ${visit && action.shift ? `<p><strong>Turno</strong> ${h(action.shift)}</p>` : ''}
     ${action.service_order_id ? `<p class="action-meta">Pedido #${action.service_order_id}</p>` : ''}
     ${action.note ? `<p data-action-note>${h(action.note)}</p>` : ''}
     ${action.kind === 'Solicitar cotización' ? quoteDetails(action) : ''}
     ${action.observation ? `<p><strong>Observación</strong> ${h(action.observation)}</p>` : ''}</div>
-    ${completion || edit ? `<div class="action-controls">${completion || ''}${edit}</div>` : ''}</article>`;
+    ${completion}</details></div></article>`;
 }
 
 const caseActionSections = [
-  { key:'pending', label:'Pendientes', glyph:'clipboard-list' },
-  { key:'completed', label:'Realizadas', glyph:'list-checks' },
+  { key:'pending', label:'Pendientes', matches:action => action.status !== 'Completada' },
+  { key:'completed', label:'Realizadas', matches:action => action.status === 'Completada' },
 ];
 
 function caseActions(row, choices) {
-  return caseActionSections.map(({key, label, glyph}) => {
-    const cards = row.actions.filter(action => (action.status === 'Completada') === (key === 'completed'));
-    return `<section class="case-action-group" aria-labelledby="case-${key}-title">
-      <h3 id="case-${key}-title">${icon(glyph)}${label} <span class="action-count">(${cards.length})</span></h3>
-      <div class="case-action-list" id="case-${key}-actions">${cards.map(action => actionCard(action, choices, row.closed_at)).join('')}</div>
-    </section>`;
-  }).join('');
+  const sections = caseActionSections.map(section => ({...section, actions:row.actions.filter(section.matches)}));
+  const target = sections.find(section => section.actions.some(action => pageLocation.hash === '#accion-' + action.id));
+  const active = target ?? sections.find(section => section.actions.length) ?? sections[0];
+  return `<div class="case-action-tabs" role="tablist" aria-label="Estado de las acciones">${sections.map(({key,label,actions}) =>
+    `<button type="button" role="tab" id="case-${key}-title" aria-controls="case-${key}-panel"
+      aria-selected="${key === active.key}" tabindex="${key === active.key ? 0 : -1}">${label} <span class="action-count">(${actions.length})</span></button>`).join('')}</div>
+    ${sections.map(({key,label,actions}) => `<section class="case-action-group" id="case-${key}-panel" role="tabpanel" tabindex="0"
+      aria-labelledby="case-${key}-title" ${key === active.key ? '' : 'hidden'}>
+      <div class="case-action-list" id="case-${key}-actions">${actions.map(action => actionCard(action, choices, row.closed_at)).join('')}</div>
+      <p class="case-action-empty">No hay acciones ${label.toLowerCase()}.</p>
+    </section>`).join('')}`;
 }
 
 function quickActionPanel(choices, closed) {
-  if (closed || !choices.quickActions.length) return '';
-  return `<h3>Nueva acción</h3><div class="quick-actions">${choices.quickActions.map(kind =>
-    `<button type="button" data-quick="${h(kind)}">${actionIcon(kind)}<span>${h(kind)}</span></button>`).join('')}</div>
+  const title = '<h2 id="case-actions-title">Acciones del caso</h2>';
+  if (closed || !choices.quickActions.length) return title;
+  return title + `<details class="action-menu">
+    <summary class="button primary">${icon('plus')}Nueva acción${icon('chevron-right')}</summary>
+    <div class="quick-actions">${choices.quickActions.map(kind =>
+    `<button type="button" data-quick="${h(kind)}">${actionIcon(kind)}<span>${h(kind)}</span></button>`).join('')}</div></details>
     <details class="quick-editor" hidden><summary></summary><form class="fields two" id="new-action"></form></details>`;
 }
 
@@ -638,11 +652,14 @@ function updateActionCards(container, incoming) {
     let card = next;
     const current = cards.get(next.dataset.card);
     if (current?.isEqualNode(next)) card = current;
-    else if (current?.querySelector('details[open]') && [...current.querySelectorAll('details[open] form')].every(form =>
-      next.querySelector(form.hasAttribute('data-complete') ? '[data-complete]' : '[data-action]:not([data-complete])'))) {
+    else if (current?.querySelector('details[open]') && ['.action-edit', '[data-complete]'].every(selector =>
+      Boolean(current.querySelector(selector)) === Boolean(next.querySelector(selector)))) {
       current.className = next.className;
       current.querySelector('.action-view').replaceWith(next.querySelector('.action-view'));
+      current.querySelector('.action-facts').replaceWith(next.querySelector('.action-facts'));
       card = current;
+    } else if (current?.querySelector('.action-detail[open]')) {
+      next.querySelector('.action-detail').open = true;
     }
     if (card !== cursor) container.insertBefore(card, cursor);
     cursor = card.nextElementSibling;
@@ -687,9 +704,8 @@ async function detailPage() {
       ${nextActionPanel(row)}
       <div class="case-layout">
         <section class="panel case-actions" aria-labelledby="case-actions-title">
-          <h2 id="case-actions-title">Acciones del caso</h2>
+          <div id="action-editor" class="case-actions-head">${quickActionPanel(choices, row.closed_at || row.canAddActions === false)}</div>
           <div id="actions">${caseActions(row, choices)}</div>
-          <div id="action-editor">${quickActionPanel(choices, row.closed_at || row.canAddActions === false)}</div>
         </section>
         <details class="panel case-history">
           <summary>${icon('history')}Historial${icon('chevron-right')}</summary>
@@ -721,6 +737,16 @@ async function detailPage() {
     notice.hidden = false;
   }
 
+  function selectActionTab(tab, focus = false) {
+    for (const option of region.querySelectorAll('[role="tab"]')) {
+      const selected = tab === option;
+      option.setAttribute('aria-selected', String(selected));
+      option.tabIndex = selected ? 0 : -1;
+      region.querySelector('#' + option.getAttribute('aria-controls')).hidden = !selected;
+    }
+    if (focus) tab.focus();
+  }
+
   function bindEditors(container, row) {
     const editor = container.querySelector('.quick-editor');
     if (editor) {
@@ -737,6 +763,7 @@ async function detailPage() {
           if (editor.open && ([...new FormData(form).values()].some(Boolean) ||
               [...form.querySelectorAll('[data-quote-files]')].some(input => input.files.length)) &&
               !window.confirm('¿Cambiar de acción y descartar lo ingresado?')) return;
+          button.closest('.action-menu').open = false;
           form.dataset.kind = kind;
           if (kind !== 'Agendar visita') delete form.dataset.orderId;
           delete form.dataset.overlapSignature;
@@ -767,6 +794,7 @@ async function detailPage() {
             delete form.dataset.orderId;
             delete form.dataset.prefill;
             editor.open = false;
+            region.querySelector('.action-menu summary')?.focus();
           };
           if (kind === 'Agendar visita' && form.dataset.prefill) {
             form.elements.note.value = form.dataset.prefill;
@@ -782,6 +810,7 @@ async function detailPage() {
         delete form.dataset.orderId;
         editor.open = false;
         await refresh(true);
+        region.querySelector('.action-menu summary')?.focus();
       });
     }
     for (const form of container.querySelectorAll('form:not(#new-action)')) {
@@ -801,6 +830,7 @@ async function detailPage() {
           feedback.hidden = false;
         }
         await refresh(true);
+        if ('complete' in form.dataset) selectActionTab(region.querySelector('#case-completed-title'), true);
       });
       details?.addEventListener('toggle', async () => {
         if (!details.isConnected) return;
@@ -834,7 +864,10 @@ async function detailPage() {
     for (const selector of ['#detail-heading', '#case-summary', '#next', '#history', '#case-editor', '#action-editor']) {
       const current = region.querySelector(selector);
       const replacement = next.querySelector(selector);
-      if (current.querySelector('details[open]') && replacement.querySelector('details')) continue;
+      const canKeepOpen = selector === '#action-editor'
+        ? current.querySelector('.quick-actions')?.isEqualNode(replacement.querySelector('.quick-actions'))
+        : replacement.querySelector('details');
+      if (current.querySelector('details[open]') && canKeepOpen) continue;
       if (!current.isEqualNode(replacement)) current.replaceWith(replacement);
     }
     for (const {key} of caseActionSections) {
@@ -857,6 +890,29 @@ async function detailPage() {
     render(row);
   }
   await refresh();
+  region.addEventListener('click', event => {
+    const tab = event.target.closest('[role="tab"]');
+    if (tab) selectActionTab(tab);
+    const menu = region.querySelector('.action-menu[open]');
+    if (menu && !menu.contains(event.target)) menu.open = false;
+  });
+  region.addEventListener('keydown', event => {
+    const menu = event.target.closest('.action-menu[open]');
+    if (menu && event.key === 'Escape') {
+      menu.open = false;
+      menu.querySelector('summary').focus();
+      return;
+    }
+    const tab = event.target.closest('[role="tab"]');
+    if (!tab) return;
+    const tabs = [...region.querySelectorAll('[role="tab"]')];
+    const index = tabs.indexOf(tab);
+    const destinations = {Home:tabs[0], End:tabs.at(-1),
+      ArrowRight:tabs[index + 1] ?? tabs[0], ArrowLeft:tabs[index - 1] ?? tabs.at(-1)};
+    if (!Object.hasOwn(destinations, event.key)) return;
+    event.preventDefault();
+    selectActionTab(destinations[event.key], true);
+  });
   compact.addEventListener('change', arrangeCaseDetails);
   const params = new URLSearchParams(pageLocation.search);
   const serviceRequest = params.get('pedido');
@@ -880,7 +936,7 @@ async function detailPage() {
     if (reprogram && action?.id === 'accion-' + reprogram && action.dataset.kind === 'Agendar visita') {
       const editor = action.querySelector('form[data-action]:not([data-complete])')?.closest('details');
       if (editor) editor.open = true;
-    }
+    } else if (action) action.querySelector('.action-detail').open = true;
     action?.scrollIntoView();
   }
   poll(refresh, page.querySelector('#sync-notice'));

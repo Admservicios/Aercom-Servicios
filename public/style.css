@@ -263,20 +263,27 @@ table th{font-weight:700}
 .next-meta .icon,.action-meta .icon{color:var(--accent)}
 .case-layout{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(245px,1fr);align-items:start;gap:var(--case-gap)}
 .case-actions,.case-history{padding:15px 16px}
-.case-actions>h2{margin-bottom:11px}
-#action-editor:not(:empty){border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
-#action-editor h3{font-size:13px;margin:0 0 6px;color:var(--muted-strong)}
-.quick-actions{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
-.quick-actions button{flex:1 1 auto;justify-content:flex-start;gap:6px;text-align:start;font-size:13px;padding:7px 8px;color:var(--accent)}
+.case-actions-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin-bottom:8px}
+.case-actions-head h2{margin:0}
+.action-menu{position:relative}
+.action-menu>summary,.action-controls>details>summary{list-style:none}
+.action-menu>summary::-webkit-details-marker,.action-controls>details>summary::-webkit-details-marker{display:none}
+.action-menu[open]>summary{margin:0}
+.action-menu>summary .icon:last-child{transform:rotate(90deg)}
+.action-menu[open]>summary .icon:last-child{transform:rotate(-90deg)}
+.quick-actions{position:absolute;z-index:2;inset:calc(100% + 5px) 0 auto auto;min-width:210px;display:grid;gap:4px;padding:5px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 20px #071c3820}
+.quick-actions button{justify-content:flex-start;gap:8px;text-align:start;font-size:13px;padding:7px 8px;border-color:transparent;color:var(--accent)}
 .quick-actions button:hover{border-color:var(--accent);background:var(--selection);filter:none}
-.quick-editor{border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:14px}
+.quick-editor{grid-column:1/-1;border:1px solid var(--line);border-radius:8px;padding:12px;margin-top:4px}
 .quick-editor .buttons{flex-wrap:wrap}
-.case-action-group+.case-action-group{margin-top:12px}
-.case-action-group h3{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding:0 2px 6px;margin:0 0 8px;font-size:13px}
-.case-action-group h3 .icon{color:var(--accent)}
-.action-count{color:var(--muted-strong);font-weight:600}
+.case-action-tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:9px}
+.case-action-tabs button{padding:5px 8px;gap:4px;border:0;border-bottom:2px solid transparent;border-radius:4px 4px 0 0;color:var(--muted-strong);font-size:13px}
+.case-action-tabs button[aria-selected=true]{color:var(--accent);border-bottom-color:var(--brand)}
+.action-count{font-weight:600}
+.case-action-empty{margin:5px 0;color:var(--muted-strong)}
 .case-action-list{display:grid;gap:8px}
 .case-action-list:empty{display:none}
+.case-action-list:not(:empty)+.case-action-empty{display:none}
 .action{min-width:0;padding:9px 11px;border:1px solid var(--line);border-radius:9px}
 .action-target{outline:2px solid var(--brand);outline-offset:2px;scroll-margin-block:12px}
 .action-heading{display:flex;align-items:flex-start;gap:9px;margin-bottom:3px}
@@ -287,10 +294,14 @@ table th{font-weight:700}
 .action-meta,.timeline small{color:var(--muted-strong);font-size:12px}
 .action p{margin:3px 0 0;white-space:pre-wrap}
 .action .action-timing .badge{padding:2px 7px;font-size:11px}
-.action-controls{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;margin-top:5px}
-.action-controls details[open]{flex-basis:100%;min-width:0}
-.action-controls summary{min-height:28px;padding:4px 0;font-size:12px}
-.action-controls button{min-height:32px;padding:5px 9px;font-size:12px}
+.action-controls{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;border-top:1px solid var(--line);margin-top:8px;padding-top:7px}
+.action-controls>details[open]{flex-basis:100%;min-width:0;display:grid;justify-items:end}
+.action-controls>details[open]::details-content{width:100%}
+.action-controls>details[open]>:not(summary){width:100%}
+.action-controls>details[open]>summary{margin-bottom:5px}
+.action-controls summary,.action-controls button{min-height:32px;padding:5px 9px;font-size:12px}
+.action-facts{color:var(--muted-strong)}
+.action-detail form{margin-top:8px}
 .case-history>summary{display:flex;align-items:center;gap:8px;min-height:26px;font-size:17px;color:var(--ink)}
 .case-history>summary .icon{color:var(--accent)}
 :is(.case-history,.case-info)>summary .icon:last-child{margin-inline-start:auto}

@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { quickActions, actionStatuses, visitsReadyForReview } from '../action-types.js';
+import { actionViews, quickActions, actionStatuses, visitsReadyForReview } from '../action-types.js';
 import { quoteFileLimits, quoteHours, quoteFiles } from '../quote-data.js';
 
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
@@ -17,6 +17,7 @@ function replace(source, marker, value) {
 
 let app = read('../public/app.js');
 const adapter = [
+  `const demoActionViews = ${JSON.stringify(actionViews)};`,
   `const demoQuickActions = ${JSON.stringify(quickActions)};`,
   `const demoActionStatuses = ${JSON.stringify(actionStatuses)};`,
   visitsReadyForReview.toString(),

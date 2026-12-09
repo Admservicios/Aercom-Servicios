@@ -6,7 +6,7 @@ const html = fs.readFileSync(process.argv[2], 'utf8');
 const script = html.match(/<script>([\s\S]+)<\/script>/)[1];
 const state = new Map();
 const location = {hash:'#/casos/1?pedido=1#accion-1'};
-const caseRegion = {querySelector:()=>null, replaceChildren() {}};
+const caseRegion = {querySelector:()=>null, replaceChildren() {}, addEventListener() {}};
 const casePage = {classList:{add() {}}, querySelector:selector => selector === '#detail' ? caseRegion : {}};
 const caseTemplate = {childNodes:[], querySelector:()=>null, querySelectorAll:()=>[]};
 const document = {
@@ -40,7 +40,8 @@ assert.match(casePage.innerHTML, /id="detail"/);
 assert.match(caseTemplate.innerHTML, /class="case-title"><h1>Mantenimiento de abono<\/h1><span class="badge status-open">Abierto/);
 assert.match(caseTemplate.innerHTML, /Próxima acción<\/h2><h3>Visita técnica/);
 assert.match(caseTemplate.innerHTML, /id="case-pending-actions"[\s\S]*id="accion-1"[\s\S]*id="case-completed-actions"/);
-assert.match(caseTemplate.innerHTML, /id="case-completed-actions"[\s\S]*id="action-editor"[\s\S]*data-quick="Agendar visita"/);
+assert.match(caseTemplate.innerHTML, /id="action-editor"[\s\S]*Nueva acción[\s\S]*data-quick="Agendar visita"[\s\S]*role="tablist"/);
+assert.match(caseTemplate.innerHTML, /id="case-pending-title" aria-controls="case-pending-panel"\s+aria-selected="true"/);
 const stockSummary = context.caseSummary(await api('cases/4'));
 assert.match(stockSummary, /ST-DEMO-01/);
 assert.equal(stockSummary.match(/Stock para venta/g)?.length, 1);
@@ -58,7 +59,14 @@ const caseAction = {id:1, kind:'Agendar visita', pending_since:'2026-12-09T18:24
 assert.match(context.actionCard({...caseAction,status:'Pendiente'}, {}, true), /action-target[\s\S]*status-pending">Pendiente/);
 assert.match(context.actionCard({...caseAction,status:'En curso'}, {}, true), /status-in-progress">En curso/);
 assert.match(context.actionCard({...caseAction,status:'Completada'}, {}, false), /status-done">✓ Realizado/);
-assert(!context.actionCard({...caseAction,status:'Completada'}, {}, false).includes('Editar acción'));
+const readOnlyCard = context.actionCard({...caseAction,status:'Completada'}, {}, false);
+assert.match(readOnlyCard, /Ver acción/);
+assert(!readOnlyCard.includes('class="action-edit"'));
+assert(!readOnlyCard.includes('data-complete'));
+const restrictedCard = context.actionCard({...caseAction,status:'Pendiente',canEdit:false,canComplete:false}, {}, false);
+assert.match(restrictedCard, /Ver acción/);
+assert(!restrictedCard.includes('class="action-edit"'));
+assert(!restrictedCard.includes('data-complete'));
 const groupMarkup = context.caseActions({closed_at:'2026-12-09', actions:[
   {...caseAction, id:2, status:'Completada'}, {...caseAction, id:3, status:'Pendiente'},
   {...caseAction, id:4, status:'En curso'},
@@ -158,10 +166,14 @@ assert.deepEqual([...context.visibleViews({role:'technician'})], []);
 const editedProfile = await api('profiles/1','PUT',{name:'Ana Coordinación',role:'office',views:['/agenda']});
 assert.deepEqual([...context.visibleViews(editedProfile)], ['/agenda']);
 assert.deepEqual([...(await api('me')).views], ['/agenda']);
+assert.deepEqual([...(await api('options')).quickActions], ['Agendar visita']);
+assert.deepEqual([...(await api('cases/4')).actions].map(action => action.kind), ['Agendar visita']);
 await assert.rejects(api('profiles/1','PUT',{name:'Ana Coordinación',role:'office',views:['/inventado']}),/pantalla válida/);
 assert.match(script,/location\.replace\('#' \+ destination\)/);
 console.log('Preferencias de menú por perfil verificadas.');
 
+await assert.rejects(api(r,'POST',{kind:'Solicitar cotización'}), /perfil no permite/);
+await api('selection','POST',{person_id:4});
 const quote = await api(r,'POST',{
   kind:'Solicitar cotización',owner_id:1,note:'Detalle ficticio',
   quote_technicians:3,quote_hours_per_technician:'2,5',

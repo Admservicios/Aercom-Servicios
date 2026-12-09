@@ -35,6 +35,9 @@ const demoSeed = {
       {caseId:4, id:9, kind:'Solicitar facturación', owner_id:4, due_date:localDateKey(offsetDay(officeTodayDate(), 2))}]
       .filter(action => action.caseId === row.id)
       .map(action => ({...action, status:'Pendiente', pending_since:demoTime, version:1})),
+    ...(row.id === 4 ? [{id:10, kind:'Pedir servicio', owner_id:1, due_date:localDateKey(officeTodayDate()),
+      status:'Completada', pending_since:demoTime, completed_at:demoTime, completed_by:'Ana Coordinación',
+      note:'Revisión inicial del compresor de prueba.', version:1}] : []),
   ],
     history:[{author:'Ana Coordinación',timestamp:demoTime,description:'Caso ficticio disponible para probar'}]})),
 };
@@ -63,6 +66,10 @@ async function demoApi(path, method = 'GET', data = {}) {
   });
   const demoPerson = id => state.profiles.find(row => row.id === Number(id));
   const user = demoPerson(sessionStorage.getItem(demoPersonKey));
+  const views = user ? visibleViews(user) : [];
+  const canManage = kind => views.includes(demoActionViews[kind]);
+  const canReadOwn = action => action.owner_id === user?.id && views.includes('/mis-pendientes');
+  const canRegister = action => canManage(action.kind) || (action.kind !== 'Agendar visita' && canReadOwn(action));
   const now = new Date().toISOString();
   const save = result => {
     try { sessionStorage.setItem(demoKey, JSON.stringify(state)); }
@@ -74,14 +81,17 @@ async function demoApi(path, method = 'GET', data = {}) {
   };
   const view = row => {
     const client = state.clients.find(client => client.id === row.client_id);
-    const actions = row.actions.map(action => ({...action,owner:demoPerson(action.owner_id)?.name,
-      canComplete:action.kind !== 'Agendar visita' || visibleViews(user).includes('/agenda')}));
+    const actions = row.actions.filter(action => canManage(action.kind) || canReadOwn(action))
+      .map(action => ({...action,owner:demoPerson(action.owner_id)?.name,
+        canComplete:canRegister(action), canEdit:action.status !== 'Completada' && canManage(action.kind)}));
     const next = actions.find(action => action.status === 'En curso') || actions.find(action => action.status === 'Pendiente') ||
       (!actions.length ? {kind:'',owner:demoPerson(row.owner_id)?.name,pending_since:row.assigned_at} : null);
     const equipment = demoEquipment(state).find(item => item.id === row.equipment_id);
     const internal = state.internalUnits.find(item => item.id === row.internal_equipment_id);
+    const catalog = internal ? '/equipos-internos' : client?.kind === 'Abonado' ? '/abonados' : '/terceros';
     return {...row,equipment_reference:equipment?.reference ?? internal?.reference,equipment_plant:equipment?.plant ?? internal?.location,client:client?.name ?? internal?.category,kind:client?.kind ?? internal?.category,owner:demoPerson(row.owner_id)?.name,actions,next,
-      without_pending:!row.closed_at && actions.length > 0 && actions.every(action => action.status === 'Completada')};
+      canEdit:views.includes('/') && views.includes(catalog), canAddActions:demoQuickActions.some(canManage),
+      without_pending:!row.closed_at && row.actions.length > 0 && row.actions.every(action => action.status === 'Completada')};
   };
   const log = (row, description) => row.history.unshift({author:user.name,timestamp:now,description});
   if (route === 'people') return state.profiles.filter(person => person.role === 'office');
@@ -129,7 +139,7 @@ async function demoApi(path, method = 'GET', data = {}) {
     state.internalUnits.push(unit);
     return save(unit);
   }
-  if (route === 'options') return {clients:state.clients,users:state.profiles,equipment:demoEquipment(state),quickActions:demoQuickActions,
+  if (route === 'options') return {clients:state.clients,users:state.profiles,equipment:demoEquipment(state),quickActions:demoQuickActions.filter(canManage),
     actionStatuses:demoActionStatuses,quoteFileLimits};
   if (route === 'clients' && method === 'GET') return state.clients;
   const expiryRoute = /^clients\/(\d+)\/contracts\/(\d+)$/.exec(route);
@@ -244,12 +254,17 @@ async function demoApi(path, method = 'GET', data = {}) {
   if (section !== 'actions') throw demoError(404,'Acción no encontrada.');
   const action = row.actions.find(item => item.id === Number(actionId));
   if (actionId && !action) throw demoError(404,'Acción no encontrada.');
-  if (action && data.version !== action.version) throw demoError(409,'Reabrí el editor para aplicar el cambio.');
   const kind = action?.kind ?? data.kind;
   if (!demoQuickActions.includes(kind)) throw demoError(400,'Elegí una acción válida.');
+  const completing = action && data.complete === true;
+  if (!(completing ? canRegister(action) : canManage(kind))) throw demoError(403,'Tu perfil no permite gestionar esta acción.');
+  if (action?.status === 'Completada') {
+    if (completing && (data.observation === undefined || demoLabel(data.observation) === demoLabel(action.observation))) return action;
+    throw demoError(409,'La acción ya está completada.');
+  }
+  if (action && data.version !== action.version) throw demoError(409,'Reabrí el editor para aplicar el cambio.');
   const visit = kind === 'Agendar visita';
-  if (action && data.complete === true) {
-    if (visit && !visibleViews(user).includes('/agenda')) throw demoError(403,'El resultado lo registra Oficina con acceso a Agenda.');
+  if (completing) {
     Object.assign(action,{status:'Completada',completed_at:now,completed_by:user.name,
       observation:demoLabel(data.observation),version:action.version + 1});
     log(row,[kind,visit ? 'Realizado' : 'Listo',action.observation].filter(Boolean).join(' · '));
