@@ -342,6 +342,12 @@ table th{font-weight:700}
 .work-links{gap:5px 18px}
 .work-links a{display:inline-flex;gap:7px;align-items:center;min-height:36px;font-weight:650}
 .work-links .icon{color:var(--accent)}
+#case-filters>label{align-self:end}
+#case-filters>label:has([name=status]){flex-basis:175px}
+#case-filters>label:has([name=owner]){flex-basis:192px}
+.case-filter-help{display:flex;flex-wrap:wrap;gap:3px 16px;padding:0 16px 6px;color:var(--muted-strong)}
+#pending-filters .priority-filters{flex-basis:100%}
+#pending-filters .priority-filters label{flex:0 1 auto}
 /* Case detail */
 .case-page{max-width:1480px;padding-block-start:22px}
 .case-breadcrumb{gap:8px;margin-bottom:14px;color:var(--muted-strong);font-size:13px}
@@ -353,11 +359,12 @@ table th{font-weight:700}
 .case-title h1{margin:0;font-size:clamp(27px,3vw,36px);line-height:1.14}
 #detail-heading>p{margin:5px 0 0;color:var(--muted-strong);font-size:13px}
 .case-editor:empty{display:none}
-.case-editor summary,.case-history summary{list-style:none}
-.case-editor summary::-webkit-details-marker,.case-history summary::-webkit-details-marker{display:none}
+.case-editor summary,.case-history summary,.case-info>summary{list-style:none}
+.case-editor summary::-webkit-details-marker,.case-history summary::-webkit-details-marker,.case-info>summary::-webkit-details-marker{display:none}
 .case-editor:has(details[open]){grid-column:1/-1}
 .case-editor details[open]>summary{margin-bottom:8px}
 .case-info{padding:0}
+.case-info>summary{display:none}
 .case-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,164px),1fr));margin:0;padding:12px 4px;row-gap:10px}
 .case-summary>div{min-width:0;padding:3px 12px;border-inline-start:1px solid var(--line)}
 .case-summary>div:first-child{border-inline-start:0}
@@ -375,6 +382,8 @@ table th{font-weight:700}
 .case-layout{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(245px,1fr);align-items:start;gap:var(--case-gap)}
 .case-actions,.case-history{padding:15px 16px}
 .case-actions>h2{margin-bottom:11px}
+#action-editor:not(:empty){border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
+#action-editor h3{font-size:13px;margin:0 0 6px;color:var(--muted-strong)}
 .quick-actions{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .quick-actions button{flex:1 1 auto;justify-content:flex-start;gap:6px;text-align:start;font-size:13px;padding:7px 8px;color:var(--accent)}
 .quick-actions button:hover{border-color:var(--accent);background:var(--selection);filter:none}
@@ -402,8 +411,8 @@ table th{font-weight:700}
 .action-controls button{min-height:32px;padding:5px 9px;font-size:12px}
 .case-history>summary{display:flex;align-items:center;gap:8px;min-height:26px;font-size:17px;color:var(--ink)}
 .case-history>summary .icon{color:var(--accent)}
-.case-history>summary .icon:last-child{margin-inline-start:auto}
-.case-history[open]>summary .icon:last-child{transform:rotate(90deg)}
+:is(.case-history,.case-info)>summary .icon:last-child{margin-inline-start:auto}
+:is(.case-history,.case-info)[open]>summary .icon:last-child{transform:rotate(90deg)}
 .case-history .muted{margin:0}
 .timeline{list-style:none;margin:0;padding:0 0 0 9px}
 .timeline li{position:relative;border-inline-start:1px solid var(--control-line);padding:0 0 13px 15px}
@@ -419,7 +428,10 @@ table th{font-weight:700}
   .case-file{--case-gap:12px}
   .case-header{grid-template-columns:minmax(0,1fr);gap:8px}
   .case-editor summary{min-height:34px;padding:5px 8px;font-size:13px}
-  .case-summary{padding:8px 0}
+  .case-info>summary{display:flex;align-items:center;gap:7px;min-height:38px;margin:0;padding:7px 12px;font-size:13px}
+  .case-info[open]>summary{border-bottom:1px solid var(--line)}
+  .case-info .case-editor:not(:empty){padding:0 10px 10px}
+  .case-summary{padding:8px 0;row-gap:5px}
   .case-summary>div{padding-inline:10px;border-inline-start:0}
   .next-panel,.case-actions,.case-history{padding:12px}
 }
@@ -1009,13 +1021,15 @@ const searchText = value => String(value ?? '').normalize('NFD').replace(/\p{Dia
 const filterMatches = (query, ...values) => !query || searchText(values.join(' ')).includes(searchText(query));
 
 const caseState = row => row.closed_at ? 'closed' : row.without_pending ? 'done' : 'open';
+const hasCaseFilters = filters => Boolean(filters.query?.trim() || filters.kind || filters.owner);
+const trackingOwner = row => row.next?.owner || row.owner || '';
 
 function matchesCase(row, filters) {
-  const responsible = row.next?.owner || row.owner || '';
+  const responsible = trackingOwner(row);
   return filterMatches(filters.query, '#' + row.id, row.subject, row.client, row.equipment) &&
     (!filters.kind || row.kind === filters.kind) &&
     (filters.status === 'daily'
-      ? Boolean(filters.query?.trim() || filters.kind || filters.owner) || caseState(row) === 'open'
+      ? hasCaseFilters(filters) || caseState(row) === 'open'
       : !filters.status || caseState(row) === filters.status) &&
     (!filters.owner || (filters.owner === 'unassigned' ? !responsible : responsible === filters.owner));
 }
@@ -1034,17 +1048,25 @@ async function casesPage() {
     syncNotice + `<section class="panel"><form class="filters" id="case-filters">
       <label class="filter-search">Buscar casos<input type="search" name="query" placeholder="Cliente, asunto, equipo o número"></label>
       <label>Tipo<select name="kind"><option value="">Todos</option><option>Abonado</option><option>Tercero</option><option>Flota de alquiler</option><option>Stock para venta</option></select></label>
-      <label>Estado<select name="status"><option value="daily">Seguimiento diario</option><option value="">Todos</option><option value="open">Abiertos</option><option value="done">Sin pendientes</option><option value="closed">Cerrados</option></select></label>
-      <label>Responsable<select name="owner" id="case-owner"><option value="">Todos</option><option value="unassigned">Sin asignar</option></select></label>
+      <label>Estado<select name="status" aria-describedby="case-filter-scope"><option value="daily">Seguimiento diario</option><option value="">Todos</option><option value="open">Abiertos</option><option value="done">Sin pendientes</option><option value="closed">Cerrados</option></select></label>
+      <label>Responsable de seguimiento<select name="owner" id="case-owner" aria-describedby="case-filter-owner"><option value="">Todos</option><option value="unassigned">Sin asignar</option></select></label>
       <button type="reset" class="reset-filter">Limpiar filtros</button>
-    </form><p class="result-count" id="case-count" role="status"></p><div id="case-list" class="table-area"></div></section>`;
+    </form><div class="case-filter-help">
+      <small id="case-filter-scope"></small>
+      <small id="case-filter-owner">Responsable de la próxima acción o, si falta, del caso.</small>
+    </div><p class="result-count" id="case-count" role="status"></p><div id="case-list" class="table-area"></div></section>`;
   const filters = page.querySelector('#case-filters');
   const owner = page.querySelector('#case-owner');
   const list = page.querySelector('#case-list');
+  const scope = page.querySelector('#case-filter-scope');
   let cases = [];
   let snapshot;
   function render() {
     const values = formData(filters);
+    scope.hidden = values.status !== 'daily';
+    scope.textContent = hasCaseFilters(values)
+      ? 'La búsqueda y los filtros incluyen todos los estados en Seguimiento diario.'
+      : 'Seguimiento diario muestra solo casos abiertos hasta que buscás o aplicás otro filtro.';
     const rows = cases.filter(row => matchesCase(row, values));
     const count = page.querySelector('#case-count');
     const label = resultText(rows.length, 'caso', 'casos');
@@ -1052,8 +1074,8 @@ async function casesPage() {
     list.innerHTML = rows.length ? `<table class="work-table"><thead><tr><th>Caso</th><th>Cliente o equipo propio</th><th>Estado</th><th>Próxima acción</th></tr></thead>
       <tbody>${rows.map(row => `<tr><td><a href="#/casos/${row.id}">${h(row.subject)}</a><small class="row-meta">#${row.id}</small></td>
       <td data-label="Cliente o equipo propio">${h(row.internal_equipment_id ? row.equipment : row.client)}<small class="row-meta">${h(row.kind)}</small></td><td data-label="Estado">${caseStatus(row)}</td>
-      <td data-label="Próxima acción">${row.next ? `<strong>${h(row.next.kind || 'Por definir')}</strong>
-      <small class="row-meta">${h(row.next.owner || row.owner || 'Sin asignar')}${row.next.pending_since ? ' · Desde ' + displayDate(row.next.pending_since) : ''}</small>` : '—'}</td></tr>`).join('')}</tbody></table>`
+      <td data-label="Próxima acción">${row.next ? `<strong>${h(existingActionLabel(row.next.kind) || 'Por definir')}</strong>` : '—'}
+      <small class="row-meta">${row.next?.kind && row.next.owner ? 'Acción' : 'Caso'} · ${h(trackingOwner(row) || 'Sin asignar')}${row.next?.pending_since ? ' · Desde ' + displayDate(row.next.pending_since) : ''}</small></td></tr>`).join('')}</tbody></table>`
       : `<p class="empty-state">${cases.length ? 'No hay casos que coincidan con los filtros.' : 'Todavía no hay casos. Podés crear el primero desde Nuevo caso.'}</p>`;
   }
   async function refresh() {
@@ -1063,7 +1085,7 @@ async function casesPage() {
     cases = latest;
     snapshot = state;
     const selected = owner.value;
-    const names = [...new Set(cases.map(row => row.next?.owner || row.owner).filter(Boolean))];
+    const names = [...new Set(cases.map(trackingOwner).filter(Boolean))];
     if (selected && selected !== 'unassigned' && !names.includes(selected)) names.push(selected);
     names.sort((a,b) => a.localeCompare(b, 'es-AR'));
     owner.innerHTML = '<option value="">Todos</option><option value="unassigned">Sin asignar</option>' +
@@ -1181,13 +1203,14 @@ const caseStatus = row => statusBadge(row.closed_at ? 'Cerrado' : row.without_pe
 const plannedDate = date => date ? date.split('-').reverse().join('/') : '';
 
 const quickActionDetails = {
-  'Solicitar cotización': { owner: 'Responsable', note: 'Qué hay que cotizar', icon: 'file-text' },
-  'Pedir servicio': { owner: 'Responsable de Coordinación', note: 'Qué servicio hay que hacer', icon: 'clipboard-list' },
-  'Agendar visita': { owner: 'Técnico', note: 'Indicaciones para el técnico (opcional)', icon: 'calendar-days' },
-  'Solicitar facturación': { owner: 'Responsable de Administración', note: 'Qué hay que facturar', icon: 'receipt-text' },
+  'Solicitar cotización': { owner: 'Responsable', note: 'Qué hay que cotizar', icon: 'file-text', label: 'Solicitud de cotización' },
+  'Pedir servicio': { owner: 'Responsable de Coordinación', note: 'Qué servicio hay que hacer', icon: 'clipboard-list', label: 'Pedido de servicio' },
+  'Agendar visita': { owner: 'Técnico', note: 'Indicaciones para el técnico (opcional)', icon: 'calendar-days', label: 'Visita técnica' },
+  'Solicitar facturación': { owner: 'Responsable de Administración', note: 'Qué hay que facturar', icon: 'receipt-text', label: 'Solicitud de facturación' },
 };
 
 const actionIcon = kind => icon(quickActionDetails[kind]?.icon ?? 'clipboard-list');
+const existingActionLabel = kind => quickActionDetails[kind]?.label ?? kind;
 const actionSchedule = action => [
   plannedDate(action.due_date),
   action.kind === 'Agendar visita' && action.start_time && visitRange(action),
@@ -1341,7 +1364,7 @@ function actionCard(action, choices, closed) {
     <div class="action-view">
     <header class="action-heading">
       <span class="case-symbol">${actionIcon(action.kind)}</span>
-      <div class="action-title"><h4>${h(action.kind)}</h4>
+      <div class="action-title"><h4>${h(existingActionLabel(action.kind))}</h4>
         <div class="action-meta">${icon('user-round')}${h(action.owner || 'Sin asignar')}</div>
       </div>
       ${statusBadge(complete ? done : action.status, complete)}
@@ -1373,7 +1396,7 @@ function caseActions(row, choices) {
 
 function quickActionPanel(choices, closed) {
   if (closed || !choices.quickActions.length) return '';
-  return `<div class="quick-actions">${choices.quickActions.map(kind =>
+  return `<h3>Nueva acción</h3><div class="quick-actions">${choices.quickActions.map(kind =>
     `<button type="button" data-quick="${h(kind)}">${actionIcon(kind)}<span>${h(kind)}</span></button>`).join('')}</div>
     <details class="quick-editor" hidden><summary></summary><form class="fields two" id="new-action"></form></details>`;
 }
@@ -1389,7 +1412,7 @@ function nextActionPanel(row) {
   const next = row.next;
   const schedule = next && actionSchedule(next);
   const main = row.closed_at ? `<p>Cerrado el ${displayDate(row.closed_at)}</p>` :
-    next ? `<h3>${h(next.kind || 'Por definir')}</h3><div class="next-meta">
+    next ? `<h3>${h(existingActionLabel(next.kind) || 'Por definir')}</h3><div class="next-meta">
       <span>${icon('user-round')}${h(next.owner || 'Sin asignar')}</span>
       <span>${icon(schedule ? 'calendar-days' : 'clock')}${schedule ? h(schedule) : 'Desde ' + displayDate(next.pending_since)}</span>
     </div>` : '<p>No quedan acciones pendientes.</p>';
@@ -1479,6 +1502,7 @@ async function detailPage() {
   page.innerHTML = `<nav class="case-breadcrumb" aria-label="Ubicación">${back}<span aria-current="page">Caso #${id}</span></nav>` + syncNotice +
     '<p id="case-feedback" class="notice success-note" role="status" hidden></p><div id="detail" class="case-file"></div>';
   const region = page.querySelector('#detail');
+  const compact = matchMedia('(max-width: 700px)');
   let choices = await api('options');
   const caseRoute = 'cases/' + id;
   let snapshot;
@@ -1495,19 +1519,39 @@ async function detailPage() {
         <form id="edit-case" data-version="${row.version}" class="panel fields two">${caseInputs(choices, row)}
           <div class="wide">${submit('Guardar datos')}</div></form></details>`}</div>
       </div>
-      <section class="panel case-info" id="case-summary" aria-label="Información del caso">${caseSummary(row)}</section>
+      <details class="panel case-info" id="case-overview" open>
+        <summary>${icon('file-text')}Datos del caso${icon('chevron-right')}</summary>
+        <div id="case-summary">${caseSummary(row)}</div>
+      </details>
       ${nextActionPanel(row)}
       <div class="case-layout">
         <section class="panel case-actions" aria-labelledby="case-actions-title">
           <h2 id="case-actions-title">Acciones del caso</h2>
-          <div id="action-editor">${quickActionPanel(choices, row.closed_at || row.canAddActions === false)}</div>
           <div id="actions">${caseActions(row, choices)}</div>
+          <div id="action-editor">${quickActionPanel(choices, row.closed_at || row.canAddActions === false)}</div>
         </section>
         <details class="panel case-history">
           <summary>${icon('history')}Historial${icon('chevron-right')}</summary>
           <div id="history">${row.history.length ? historyEntries(row.history) : '<p class="muted">Sin entradas para mostrar.</p>'}</div>
         </details>
       </div>`;
+  }
+
+  function arrangeCaseDetails() {
+    const overview = region.querySelector('#case-overview');
+    if (!overview) return;
+    const editor = region.querySelector('#case-editor');
+    const next = region.querySelector('#next');
+    const focused = document.activeElement;
+    if (compact.matches) {
+      next.after(overview);
+      overview.append(editor);
+    } else {
+      next.before(overview);
+      region.querySelector('.case-header').append(editor);
+    }
+    overview.open = !compact.matches || Boolean(editor.querySelector('details[open]'));
+    if (editor.contains(focused) && document.activeElement !== focused) focused.focus({preventScroll:true});
   }
 
   function showDetailError(error) {
@@ -1623,6 +1667,7 @@ async function detailPage() {
     bindEditors(next, row);
     if (!region.firstElementChild) {
       region.replaceChildren(...next.childNodes);
+      arrangeCaseDetails();
       return;
     }
     for (const selector of ['#detail-heading', '#case-summary', '#next', '#history', '#case-editor', '#action-editor']) {
@@ -1651,6 +1696,7 @@ async function detailPage() {
     render(row);
   }
   await refresh();
+  compact.addEventListener('change', arrangeCaseDetails);
   const params = new URLSearchParams(pageLocation.search);
   const serviceRequest = params.get('pedido');
   if (serviceRequest && /^\d+$/.test(serviceRequest)) {
@@ -1765,17 +1811,21 @@ async function pendingPage(mode = 'personal', view) {
     const count = page.querySelector('#pending-count');
     const label = resultText(rows.length, 'pendiente', 'pendientes');
     if (count.textContent !== label) count.textContent = label;
-    list.innerHTML = rows.length ? `<table class="work-table"><thead><tr><th>Caso</th><th>Acción</th>
+    list.innerHTML = rows.length ? `<table class="work-table"><thead><tr><th>Caso</th><th>${team ? 'Acción' : 'Asignación'}</th>
       ${team ? '<th>Responsable</th>' : ''}<th>Estado</th><th>Fechas</th>${orders ? '<th>Agenda</th>' : ''}</tr></thead><tbody>
       ${rows.map(row => {
         const urgency = duePriority(row.due_date, today);
-        const priorityLabel = urgency === 'late' ? 'Vencido' : priorities[urgency];
+        const caseAssignment = !team && row.action_id == null;
+        const priorityLabel = caseAssignment ? '' : urgency === 'late' ? 'Vencido' : priorities[urgency];
+        const assignment = team ? h(existingActionLabel(row.kind)) :
+          caseAssignment ? '<strong>Caso a cargo</strong>' :
+          `<strong>${h(existingActionLabel(row.kind))}</strong><small class="row-meta">Acción asignada</small>`;
         return `<tr><td><a href="${actionHref(row.case_id, row.action_id)}">${h(row.subject)}</a>
           <small class="row-meta">${h(row.client)} · #${row.case_id}</small></td>
-          <td data-label="Acción">${h(row.kind)}${row.note ? `<small class="row-meta clamp-note">${h(row.note)}</small>` : ''}</td>
+          <td data-label="${team ? 'Acción' : 'Asignación'}">${assignment}${row.note ? `<small class="row-meta clamp-note">${h(row.note)}</small>` : ''}</td>
           ${team ? `<td data-label="Responsable">${h(row.owner)}</td>` : ''}
           <td data-label="Estado">${statusBadge(row.status)}</td>
-          <td data-label="Fechas">${plannedDate(row.due_date)}
+          <td data-label="Fechas">${row.due_date ? `<time datetime="${h(row.due_date)}">${plannedDate(row.due_date)}</time>` : ''}
             ${priorityLabel ? `<span class="badge date-${urgency}">${priorityLabel}</span>` : ''}
             <small class="row-meta">Desde ${displayDate(row.pending_since)}</small></td>
           ${orders ? `<td data-label="Agenda">${orderVisitLinks(row)}</td>` : ''}</tr>`;

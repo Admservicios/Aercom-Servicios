@@ -15,10 +15,11 @@ const document = {
 };
 const context = vm.createContext({
   URL, URLSearchParams, structuredClone, atob, location, document, setInterval:()=>{},
+  matchMedia:()=>({matches:false, addEventListener() {}}),
   sessionStorage:{getItem:k=>state.get(k)??null,setItem:(k,v)=>state.set(k,v),removeItem:k=>state.delete(k)},
 });
 vm.runInContext(script.slice(0,script.indexOf("window.addEventListener('hashchange'")) +
- '\nObject.assign(this,{api,agendaGrid,agendaList,localDateKey,offsetDay,monday,visitHours,path,pageLocation,officeDayKey,officeOverview,visibleViews,caseStatus,caseSummary,caseActions,actionCard,submit,displayDate});', context);
+ '\nObject.assign(this,{api,agendaGrid,agendaList,localDateKey,offsetDay,monday,visitHours,path,pageLocation,officeDayKey,officeOverview,visibleViews,caseStatus,caseSummary,caseActions,actionCard,submit,displayDate,matchesCase});', context);
 const {api,agendaGrid,agendaList,localDateKey,offsetDay,monday,visitHours,path,pageLocation}=context;
 assert.equal(path,'/casos/1');
 assert.equal(pageLocation.searchParams.get('pedido'),'1');
@@ -37,11 +38,19 @@ await api('selection','POST',{person_id:1});
 await vm.runInContext('(async () => { activePerson = await api("me"); await detailPage(); })()', context);
 assert.match(casePage.innerHTML, /id="detail"/);
 assert.match(caseTemplate.innerHTML, /class="case-title"><h1>Mantenimiento de abono<\/h1><span class="badge status-open">Abierto/);
-assert.match(caseTemplate.innerHTML, /Próxima acción<\/h2><h3>Agendar visita/);
+assert.match(caseTemplate.innerHTML, /Próxima acción<\/h2><h3>Visita técnica/);
 assert.match(caseTemplate.innerHTML, /id="case-pending-actions"[\s\S]*id="accion-1"[\s\S]*id="case-completed-actions"/);
+assert.match(caseTemplate.innerHTML, /id="case-completed-actions"[\s\S]*id="action-editor"[\s\S]*data-quick="Agendar visita"/);
 const stockSummary = context.caseSummary(await api('cases/4'));
 assert.match(stockSummary, /ST-DEMO-01/);
 assert.equal(stockSummary.match(/Stock para venta/g)?.length, 1);
+const stockCase = await api('cases/4');
+const doneCase = {...stockCase, without_pending:true, next:null};
+assert(context.matchesCase(stockCase, {status:'daily', owner:stockCase.next.owner}));
+assert(!context.matchesCase(stockCase, {status:'daily', owner:stockCase.owner}));
+assert(!context.matchesCase(doneCase, {status:'daily'}));
+assert(context.matchesCase(doneCase, {status:'daily', query:'stock', owner:doneCase.owner}));
+assert(!context.matchesCase(doneCase, {status:'open', query:'stock'}));
 assert.match(context.caseStatus({}), /status-open">Abierto/);
 assert.match(context.caseStatus({without_pending:true}), /status-neutral">Sin pendientes/);
 assert.match(context.caseStatus({closed_at:'2026-12-09'}), /status-neutral">Cerrado/);
