@@ -327,10 +327,21 @@ async function newPage() {
   });
 }
 
-function summary(row) {
-  const items = [[row.internal_equipment_id ? 'Origen' : 'Cliente', row.client], ['Tipo', row.kind], ['Responsable', row.owner || 'Sin asignar'],
-    ['Equipo', [row.equipment, row.equipment_plant, row.equipment_reference].filter(Boolean).join(' · ') || 'Sin registrar'], ['Alta', displayDate(row.created_at)]];
-  return `<dl class="summary">${items.map(([label, value]) => `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>`;
+function caseSummary(row) {
+  const internal = Boolean(row.internal_equipment_id);
+  const sameOrigin = internal && row.client === row.kind;
+  const origin = originBadge(row.kind) || h(row.kind);
+  const equipmentLocation = [row.equipment_plant, row.equipment_reference].filter(Boolean).join(' · ');
+  const equipment = h(row.equipment || 'Sin registrar') + (equipmentLocation
+    ? `<small class="muted">${h(equipmentLocation)}</small>` : '');
+  const items = [
+    ['box', 'Equipo', equipment],
+    [internal ? 'layers' : 'building-2', internal ? 'Origen' : 'Cliente', sameOrigin ? origin : h(row.client)],
+    ['user-round', 'Responsable del caso', h(row.owner || 'Sin asignar')],
+    ...(!sameOrigin ? [['layers', 'Tipo', origin]] : []),
+  ];
+  return `<dl class="case-summary">${items.map(([glyph, label, value]) =>
+    `<div><dt>${icon(glyph)}${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
 }
 
 const statusTone = new Map([
@@ -343,11 +354,17 @@ const caseStatus = row => statusBadge(row.closed_at ? 'Cerrado' : row.without_pe
 const plannedDate = date => date ? date.split('-').reverse().join('/') : '';
 
 const quickActionDetails = {
-  'Solicitar cotización': { owner: 'Responsable', note: 'Qué hay que cotizar', description: 'Asigná qué hay que cotizar.' },
-  'Pedir servicio': { owner: 'Responsable de Coordinación', note: 'Qué servicio hay que hacer', description: 'Pasá el trabajo a Coordinación.' },
-  'Agendar visita': { owner: 'Técnico', note: 'Indicaciones para el técnico (opcional)', description: 'Elegí fecha y técnico.' },
-  'Solicitar facturación': { owner: 'Responsable de Administración', note: 'Qué hay que facturar', description: 'Enviá el pedido a Administración.' },
+  'Solicitar cotización': { owner: 'Responsable', note: 'Qué hay que cotizar', icon: 'file-text' },
+  'Pedir servicio': { owner: 'Responsable de Coordinación', note: 'Qué servicio hay que hacer', icon: 'clipboard-list' },
+  'Agendar visita': { owner: 'Técnico', note: 'Indicaciones para el técnico (opcional)', icon: 'calendar-days' },
+  'Solicitar facturación': { owner: 'Responsable de Administración', note: 'Qué hay que facturar', icon: 'receipt-text' },
 };
+
+const actionIcon = kind => icon(quickActionDetails[kind]?.icon ?? 'clipboard-list');
+const actionSchedule = action => [
+  plannedDate(action.due_date),
+  action.kind === 'Agendar visita' && action.start_time && visitRange(action),
+].filter(Boolean).join(' · ');
 
 const serviceTypes = ['Control periódico', 'Mantenimiento preventivo', 'Mantenimiento correctivo', 'Control de ingreso'];
 const localDateKey = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2,'0'),
@@ -483,34 +500,76 @@ function actionCard(action, choices, closed) {
       ${submit('Registrar como realizado')}</form></details>`
     : `<form class="complete-inline" data-complete data-action="${action.id}" data-version="${action.version}">
       ${submit('Marcar listo')}</form>`);
-  return `<article class="action${pageLocation.hash === `#accion-${action.id}` ? ' action-target' : ''}" id="accion-${action.id}" data-card="${action.id}">
-    <div class="action-view"><div class="section-head">
-    <h3>${h(action.kind)}</h3>${statusBadge(complete ? done : action.status, complete)}</div>
-    <div class="action-meta">${h(action.owner)}${action.due_date ? ' · ' + (visit ? 'Visita ' : 'Prevista ') + plannedDate(action.due_date) : ''}
-    ${visit && action.start_time ? ' · ' + h(visitRange(action)) : ''}
-    ${visit && action.visit_location ? ' · ' + h(action.visit_location) : ''}
-    ${complete ? '' : ' · Desde ' + displayDate(action.pending_since)}</div>
-    ${complete && action.completed_at ? `<p class="done-meta">${h(action.completed_by)} · ${displayDate(action.completed_at)}</p>` : ''}
+  const edit = closed || complete || action.canEdit === false ? '' : `<details><summary>Editar acción</summary><form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
+      <div class="wide">${submit('Guardar acción')}</div></form></details>`;
+  const schedule = actionSchedule(action);
+  const dateLabel = !visit && action.due_date ? 'Prevista ' : '';
+  const priority = !closed && !complete && action.due_date ? duePriority(action.due_date, officeDayKey()) : '';
+  const timing = [
+    schedule && `<span>${icon('calendar-days')}${dateLabel}${h(schedule)}</span>`,
+    priority && `<span class="badge date-${priority}">${priority === 'late' ? 'Vencido' : priorities[priority]}</span>`,
+    visit && action.visit_location && `<span>${icon('map-pin')}${h(action.visit_location)}</span>`,
+  ].filter(Boolean).join('');
+  return `<article class="action${pageLocation.hash === `#accion-${action.id}` ? ' action-target' : ''}" id="accion-${action.id}" data-card="${action.id}" data-kind="${h(action.kind)}">
+    <div class="action-view">
+    <header class="action-heading">
+      <span class="case-symbol">${actionIcon(action.kind)}</span>
+      <div class="action-title"><h4>${h(action.kind)}</h4>
+        <div class="action-meta">${icon('user-round')}${h(action.owner || 'Sin asignar')}</div>
+      </div>
+      ${statusBadge(complete ? done : action.status, complete)}
+    </header>
+    ${timing ? `<div class="action-meta action-timing">${timing}</div>` : ''}
+    ${complete ? (action.completed_at ? `<p class="action-meta">${h(action.completed_by)} · ${displayDate(action.completed_at)}</p>` : '')
+      : `<p class="action-meta">Desde ${displayDate(action.pending_since)}</p>`}
     ${action.service_order_id ? `<p class="action-meta">Pedido #${action.service_order_id}</p>` : ''}
     ${action.note ? `<p data-action-note>${h(action.note)}</p>` : ''}
     ${action.kind === 'Solicitar cotización' ? quoteDetails(action) : ''}
     ${action.observation ? `<p><strong>Observación</strong> ${h(action.observation)}</p>` : ''}</div>
-    ${completion || ''}
-    ${closed || complete || action.canEdit === false ? '' : `<details><summary>Editar acción</summary><form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
-      <div class="wide">${submit('Guardar acción')}</div></form></details>`}</article>`;
+    ${completion || edit ? `<div class="action-controls">${completion || ''}${edit}</div>` : ''}</article>`;
+}
+
+const caseActionSections = [
+  { key:'pending', label:'Pendientes', glyph:'clipboard-list' },
+  { key:'completed', label:'Realizadas', glyph:'list-checks' },
+];
+
+function caseActions(row, choices) {
+  return caseActionSections.map(({key, label, glyph}) => {
+    const cards = row.actions.filter(action => (action.status === 'Completada') === (key === 'completed'));
+    return `<section class="case-action-group" aria-labelledby="case-${key}-title">
+      <h3 id="case-${key}-title">${icon(glyph)}${label} <span class="action-count">(${cards.length})</span></h3>
+      <div class="case-action-list" id="case-${key}-actions">${cards.map(action => actionCard(action, choices, row.closed_at)).join('')}</div>
+    </section>`;
+  }).join('');
 }
 
 function quickActionPanel(choices, closed) {
   if (closed || !choices.quickActions.length) return '';
   return `<div class="quick-actions">${choices.quickActions.map(kind =>
-    `<button type="button" data-quick="${h(kind)}"><strong>${h(kind)}</strong><small>${quickActionDetails[kind].description}</small></button>`).join('')}</div>
+    `<button type="button" data-quick="${h(kind)}">${actionIcon(kind)}<span>${h(kind)}</span></button>`).join('')}</div>
     <details class="quick-editor" hidden><summary></summary><form class="fields two" id="new-action"></form></details>`;
 }
 
 function historyEntries(history) {
   return `<ol class="timeline">${history.map(entry => `<li>
-    <strong>${h(entry.author)}</strong> <small>${displayDate(entry.timestamp)}</small>
-    <div>${h(entry.description)}</div></li>`).join('')}</ol>`;
+    <p>${h(entry.description)}</p>
+    <small>${h(entry.author)} · <time datetime="${h(entry.timestamp)}">${displayDate(entry.timestamp)}</time></small>
+    </li>`).join('')}</ol>`;
+}
+
+function nextActionPanel(row) {
+  const next = row.next;
+  const schedule = next && actionSchedule(next);
+  const main = row.closed_at ? `<p>Cerrado el ${displayDate(row.closed_at)}</p>` :
+    next ? `<h3>${h(next.kind || 'Por definir')}</h3><div class="next-meta">
+      <span>${icon('user-round')}${h(next.owner || 'Sin asignar')}</span>
+      <span>${icon(schedule ? 'calendar-days' : 'clock')}${schedule ? h(schedule) : 'Desde ' + displayDate(next.pending_since)}</span>
+    </div>` : '<p>No quedan acciones pendientes.</p>';
+  return `<section class="panel next-panel" id="next" aria-labelledby="next-title">
+    <span class="case-symbol">${next && !row.closed_at ? actionIcon(next.kind) : icon('list-checks')}</span>
+    <div><h2 id="next-title">Próxima acción</h2>${main}</div>
+  </section>`;
 }
 
 async function submitAction(form, target, method, data) {
@@ -561,14 +620,14 @@ async function submitAction(form, target, method, data) {
 }
 
 function updateActionCards(container, incoming) {
-  const editors = new Map([...container.querySelectorAll('[data-card]:has(details[open])')]
-    .map(card => [card.dataset.card, card]));
+  const cards = new Map([...container.children].map(card => [card.dataset.card, card]));
   const focused = document.activeElement;
   let cursor = container.firstElementChild;
   for (const next of [...incoming.children]) {
     let card = next;
-    const current = editors.get(next.dataset.card);
-    if (current && [...current.querySelectorAll('details[open] form')].every(form =>
+    const current = cards.get(next.dataset.card);
+    if (current?.isEqualNode(next)) card = current;
+    else if (current?.querySelector('details[open]') && [...current.querySelectorAll('details[open] form')].every(form =>
       next.querySelector(form.hasAttribute('data-complete') ? '[data-complete]' : '[data-action]:not([data-complete])'))) {
       current.className = next.className;
       current.querySelector('.action-view').replaceWith(next.querySelector('.action-view'));
@@ -588,9 +647,10 @@ function updateActionCards(container, incoming) {
 async function detailPage() {
   const views = visibleViews(activePerson);
   const backPath = ['/', '/mis-pendientes', '/agenda'].find(view => views.includes(view)) ?? views[0];
-  const back = backPath ? `<p><a href="${backPath}">← ${h(profileScreens[backPath])}</a></p>` : '';
-  page.innerHTML = back + syncNotice +
-    '<p id="case-feedback" class="notice success-note" role="status" hidden></p><div id="detail"></div>';
+  const back = backPath ? `<a href="${backPath}">${h(profileScreens[backPath])}</a>${icon('chevron-right')}` : '';
+  page.classList.add('case-page');
+  page.innerHTML = `<nav class="case-breadcrumb" aria-label="Ubicación">${back}<span aria-current="page">Caso #${id}</span></nav>` + syncNotice +
+    '<p id="case-feedback" class="notice success-note" role="status" hidden></p><div id="detail" class="case-file"></div>';
   const region = page.querySelector('#detail');
   let choices = await api('options');
   const caseRoute = 'cases/' + id;
@@ -599,19 +659,28 @@ async function detailPage() {
   let applied = 0;
 
   function markup(row) {
-    const next = row.closed_at ? `<p>Cerrado el ${displayDate(row.closed_at)}</p>`
-      : row.next ? `<h3>${h(row.next.kind || 'Por definir')}</h3><p>${h(row.next.owner || 'Sin asignar')}<br>
-      <span class="muted">Desde ${displayDate(row.next.pending_since)}</span></p>`
-      : '<p>No quedan acciones pendientes.</p>';
-    return `<div id="detail-heading">${heading(h(row.subject), 'Caso #' + row.id, caseStatus(row))}</div>
-      <section class="panel"><div id="case-summary">${summary(row)}</div><div id="case-editor">
-      ${row.closed_at || row.canEdit === false ? '' : `<details class="client-create"><summary>Editar datos del caso</summary>
-        <form id="edit-case" data-version="${row.version}" class="fields two">${caseInputs(choices, row)}<div class="wide">${submit('Guardar datos')}</div></form></details>`}</div></section>
-      <div class="details case-layout"><section class="panel case-actions"><h2>Acciones del caso</h2><div id="action-editor">
-      ${quickActionPanel(choices, row.closed_at || row.canAddActions === false)}</div>
-      <div id="actions">${row.actions.length ? [...row.actions].sort((a,b) => Number(a.status === 'Completada') - Number(b.status === 'Completada')).map(action => actionCard(action, choices, row.closed_at)).join('') : '<p class="muted">Todavía no hay acciones.</p>'}</div>
-      </section><section class="panel next-panel"><h2>Próxima acción</h2><div id="next">${next}</div></section>
-      <details class="panel case-history"><summary>Historial</summary><div id="history">${row.history.length ? historyEntries(row.history) : '<p class="muted">Sin entradas para mostrar.</p>'}</div></details></div>`;
+    return `<div class="case-header">
+      <header id="detail-heading"><div class="case-title"><h1>${h(row.subject)}</h1>${caseStatus(row)}</div>
+        <p>Alta · <time datetime="${h(row.created_at)}">${displayDate(row.created_at)}</time></p>
+      </header>
+      <div id="case-editor" class="case-editor">${row.closed_at || row.canEdit === false ? '' :
+        `<details><summary class="button">${icon('pencil')}Editar datos del caso</summary>
+        <form id="edit-case" data-version="${row.version}" class="panel fields two">${caseInputs(choices, row)}
+          <div class="wide">${submit('Guardar datos')}</div></form></details>`}</div>
+      </div>
+      <section class="panel case-info" id="case-summary" aria-label="Información del caso">${caseSummary(row)}</section>
+      ${nextActionPanel(row)}
+      <div class="case-layout">
+        <section class="panel case-actions" aria-labelledby="case-actions-title">
+          <h2 id="case-actions-title">Acciones del caso</h2>
+          <div id="action-editor">${quickActionPanel(choices, row.closed_at || row.canAddActions === false)}</div>
+          <div id="actions">${caseActions(row, choices)}</div>
+        </section>
+        <details class="panel case-history">
+          <summary>${icon('history')}Historial${icon('chevron-right')}</summary>
+          <div id="history">${row.history.length ? historyEntries(row.history) : '<p class="muted">Sin entradas para mostrar.</p>'}</div>
+        </details>
+      </div>`;
   }
 
   function showDetailError(error) {
@@ -725,15 +794,22 @@ async function detailPage() {
     const next = document.createElement('div');
     next.innerHTML = markup(row);
     bindEditors(next, row);
-    if (!region.querySelector('details[open]')) {
+    if (!region.firstElementChild) {
       region.replaceChildren(...next.childNodes);
       return;
     }
     for (const selector of ['#detail-heading', '#case-summary', '#next', '#history', '#case-editor', '#action-editor']) {
       const current = region.querySelector(selector);
-      if (!current.querySelector('details[open]')) current.replaceWith(next.querySelector(selector));
+      const replacement = next.querySelector(selector);
+      if (current.querySelector('details[open]') && replacement.querySelector('details')) continue;
+      if (!current.isEqualNode(replacement)) current.replaceWith(replacement);
     }
-    updateActionCards(region.querySelector('#actions'), next.querySelector('#actions'));
+    for (const {key} of caseActionSections) {
+      const count = `#case-${key}-title .action-count`;
+      const list = `#case-${key}-actions`;
+      region.querySelector(count).textContent = next.querySelector(count).textContent;
+      updateActionCards(region.querySelector(list), next.querySelector(list));
+    }
   }
 
   async function refresh(force = false) {
@@ -752,7 +828,7 @@ async function detailPage() {
   const serviceRequest = params.get('pedido');
   if (serviceRequest && /^\d+$/.test(serviceRequest)) {
     const request = region.querySelector('#accion-' + serviceRequest);
-    if (request?.querySelector('h3')?.textContent === 'Pedir servicio') {
+    if (request?.dataset.kind === 'Pedir servicio') {
       const schedule = region.querySelector('[data-quick="Agendar visita"]');
       const openOrder = request.querySelector('form[data-complete]');
       if (schedule && openOrder) {
@@ -767,7 +843,7 @@ async function detailPage() {
   if (!serviceRequest && /^#accion-\d+$/.test(pageLocation.hash)) {
     const action = document.getElementById(pageLocation.hash.slice(1));
     const reprogram = params.get('reprogramar');
-    if (reprogram && action?.id === 'accion-' + reprogram && action.querySelector('h3')?.textContent === 'Agendar visita') {
+    if (reprogram && action?.id === 'accion-' + reprogram && action.dataset.kind === 'Agendar visita') {
       const editor = action.querySelector('form[data-action]:not([data-complete])')?.closest('details');
       if (editor) editor.open = true;
     }
