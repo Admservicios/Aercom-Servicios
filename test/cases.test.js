@@ -6,6 +6,12 @@ import { initializeClientRecords, clientRecord, saveClientItem } from '../client
 import { addPerson } from '../identity.js';
 import { detail, actionQueue, myPending, saveAction, updateCase, createCase, createClient, getCase, initializeCases, listCases } from '../cases.js';
 
+function addActivePerson(db, name, role) {
+  const person = addPerson(db, name, role);
+  db.prepare('UPDATE users SET enabled = 1 WHERE id = ?').run(person.id);
+  return person;
+}
+
 test('base de casos vacía y alta mínima con clasificación del cliente', t => {
   const dir = mkdtempSync('/tmp/aercom-cases-');
   const db = openDatabase(dir + '/test.sqlite');
@@ -14,7 +20,7 @@ test('base de casos vacía y alta mínima con clasificación del cliente', t => 
   initializeCases(db);
   initializeClientRecords(db);
   assert.deepEqual(listCases(db), []);
-  addPerson(db, 'Ana');
+  addActivePerson(db, 'Ana');
   assert.throws(() => createCase(db, { subject: 'Visita' }), { status: 400 });
   for (const kind of ['Abonado', 'Tercero']) {
     const client = createClient(db, { name: kind + ' de prueba', kind });
@@ -35,9 +41,8 @@ test('abono directo a agenda y tercero con cotización, visita y facturación', 
   initializePeople(db);
   initializeCases(db);
   initializeClientRecords(db);
-  const ana = addPerson(db, 'Ana');
-  const luis = addPerson(db, 'Luis', 'technician');
-  db.prepare('UPDATE users SET enabled = 1 WHERE id = ?').run(luis.id);
+  const ana = addActivePerson(db, 'Ana');
+  const luis = addActivePerson(db, 'Luis', 'technician');
   const subscriber = createClient(db, { name: 'Abonado de prueba', kind: 'Abonado' });
   const third = createClient(db, { name: 'Tercero de prueba', kind: 'Tercero' });
   const first = createCase(db, { client_id: subscriber.id, subject: 'Servicio de abono' }, ana.id).id;
@@ -47,9 +52,10 @@ test('abono directo a agenda y tercero con cotización, visita y facturación', 
   assert.throws(() => saveAction(db, first, { ...visit, due_date: '' }, ana.id), { status: 400 });
   const direct = saveAction(db, first, visit, ana.id);
   const finish = { version: 1, complete: true };
-  assert.throws(() => saveAction(db, first, finish, ana.id, direct.id), { status: 403 });
-  const completed = saveAction(db, first, { ...finish, observation: 'Revisar filtro' }, luis.id, direct.id);
-  assert.equal(completed.completed_by, 'Luis');
+  assert.throws(() => saveAction(db, first, finish, luis.id, direct.id), { status: 403 });
+  const completed = saveAction(db, first, { ...finish, observation: 'Revisar filtro' }, ana.id, direct.id);
+  assert.equal(completed.completed_by, 'Ana');
+  assert.equal(completed.owner_id, luis.id);
   assert.ok(Date.parse(completed.completed_at));
   assert.equal(completed.observation, 'Revisar filtro');
   assert.equal(getCase(db, first).closed_at, null);
@@ -63,7 +69,7 @@ test('abono directo a agenda y tercero con cotización, visita y facturación', 
   assert.deepEqual(actionQueue(db, 'Agendar visita', ana.id), []);
   assert.equal(actionQueue(db, 'Pedir servicio')[0].action_id, service.id);
   assert.equal(detail(db, second).actions.find(action => action.id === scheduled.id).status, 'Pendiente');
-  saveAction(db, second, finish, luis.id, scheduled.id);
+  saveAction(db, second, finish, ana.id, scheduled.id);
 
   const billing = saveAction(db, second, { ...pending, kind: 'Solicitar facturación', note: 'Facturar la reparación' }, ana.id);
   saveAction(db, second, finish, luis.id, billing.id);
@@ -83,8 +89,8 @@ test('ficha de abonado, equipo del cliente y pendientes por responsable', t => {
   initializePeople(db);
   initializeCases(db);
   initializeClientRecords(db);
-  const ana = addPerson(db, 'Ana');
-  const luis = addPerson(db, 'Luis');
+  const ana = addActivePerson(db, 'Ana');
+  const luis = addActivePerson(db, 'Luis');
   const client = createClient(db, { name: 'Abonado de prueba', kind: 'Abonado' });
   const third = createClient(db, { name: 'Tercero de prueba', kind: 'Tercero' });
   const plant = saveClientItem(db, client.id, 'plants', { name: 'Planta' });
@@ -103,13 +109,13 @@ test('ficha de abonado, equipo del cliente y pendientes por responsable', t => {
   const { id } = createCase(db, input, ana.id);
   assert.equal(getCase(db, id).kind, 'Abonado');
   assert.equal(getCase(db, id).equipment_reference, 'B-1');
-  const action = saveAction(db, id, { kind: 'Visita', owner_id: luis.id, status: 'Pendiente', due_date: '2026-12-01' }, ana.id);
-  saveAction(db, id, { kind: 'Análisis', owner_id: luis.id, status: 'En curso' }, ana.id);
+  const action = saveAction(db, id, { kind: 'Pedir servicio', owner_id: luis.id, status: 'Pendiente', note: 'Revisión' }, ana.id);
+  saveAction(db, id, { kind: 'Solicitar cotización', owner_id: luis.id, status: 'En curso', note: 'Revisión' }, ana.id);
   assert.deepEqual(myPending(db, ana.id).map(row => row.kind), ['Responsable del caso']);
   assert.equal(myPending(db, luis.id).length, 2);
   assert.ok(myPending(db, luis.id).every(row => row.case_id === id && Date.parse(row.pending_since)));
-  saveAction(db, id, { version: 1, owner_id: luis.id, status: 'Completada' }, luis.id, action.id);
-  assert.deepEqual(myPending(db, luis.id).map(row => row.kind), ['Análisis']);
+  saveAction(db, id, { version: 1, complete: true }, luis.id, action.id);
+  assert.deepEqual(myPending(db, luis.id).map(row => row.kind), ['Solicitar cotización']);
   assert.equal(clientRecord(db, client.id).cases[0].id, id);
 });
 
@@ -120,7 +126,7 @@ test('el seguimiento diario cambia con la última acción y se reactiva con una 
   initializePeople(db);
   initializeCases(db);
   initializeClientRecords(db);
-  const office = addPerson(db, 'Persona de Oficina ficticia');
+  const office = addActivePerson(db, 'Persona de Oficina ficticia');
   const client = createClient(db, {name:'Abonado ficticio', kind:'Abonado'});
   const {id} = createCase(db, {client_id:client.id, subject:'Revisión ficticia'}, office.id);
   const pendingInput = {status:'Pendiente', owner_id:office.id, note:'Seguimiento de prueba'};
@@ -150,15 +156,14 @@ test('la migración conserva las visitas anteriores sin inferir vínculos por el
   initializePeople(db);
   initializeCases(db);
   initializeClientRecords(db);
-  const office = addPerson(db, 'Oficina ficticia');
-  const tech = addPerson(db, 'Técnico ficticio', 'technician');
-  db.prepare('UPDATE users SET enabled = 1 WHERE id = ?').run(tech.id);
+  const office = addActivePerson(db, 'Oficina ficticia');
+  const tech = addActivePerson(db, 'Técnico ficticio', 'technician');
   const client = createClient(db, {name:'Abonado ficticio',kind:'Abonado'});
   const {id} = createCase(db,{client_id:client.id,subject:'Revisión ficticia'},office.id);
   const note = 'Mismo texto en el pedido y la visita';
   const order = saveAction(db,id,{kind:'Pedir servicio',status:'Pendiente',owner_id:office.id,note},office.id);
   const visit = saveAction(db,id,{kind:'Agendar visita',status:'Pendiente',owner_id:tech.id,due_date:'2026-12-02',note},office.id);
-  const done = saveAction(db,id,{complete:true,version:visit.version,observation:'Resultado ficticio'},tech.id,visit.id);
+  const done = saveAction(db,id,{complete:true,version:visit.version,observation:'Resultado ficticio'},office.id,visit.id);
   db.exec('DROP INDEX visit_service_order; ALTER TABLE actions DROP COLUMN service_order_id');
   initializeCases(db);
   initializeCases(db);

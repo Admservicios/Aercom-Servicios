@@ -191,7 +191,7 @@ function matchesCase(row, filters) {
 function bindFilters(form, render) {
   form.addEventListener('submit', event => event.preventDefault());
   for (const event of ['input','change']) form.addEventListener(event, render);
-  form.addEventListener('reset', () => queueMicrotask(render));
+  form.addEventListener('reset', () => requestAnimationFrame(render));
 }
 const resultText = (count, singular, plural) => count + ' ' + (count === 1 ? singular : plural);
 
@@ -362,17 +362,89 @@ function visitFields(action = {}) {
 }
 
 function quoteInputs(action = {}) {
-  return `<label>Horas de mano de obra (opcional)<input type="number" min="0" step="any" name="quote_hours" value="${h(action.quote_hours)}"></label>
-    <label class="wide">Repuestos (opcional)<textarea name="quote_parts" rows="2" maxlength="3000">${h(action.quote_parts)}</textarea></label>
-    <label class="wide">Adicionales (opcional)<textarea name="quote_extras" rows="2" maxlength="3000" placeholder="Por ejemplo, traslados o banco de pruebas">${h(action.quote_extras)}</textarea></label>`;
+  const legacy = action.quote_technicians == null ? quoteNumber(action.quote_hours) : '';
+  const hint = 'quote-photos-hint-' + (action.id ?? 'new');
+  return `<fieldset class="wide quote-hours"><legend>Mano de obra (opcional)</legend>
+      <label>Cantidad de técnicos<input type="number" min="1" step="1" name="quote_technicians" value="${h(action.quote_technicians)}"></label>
+      <label>Horas por técnico<input type="number" min="0" step="any" name="quote_hours_per_technician" value="${h(action.quote_hours_per_technician)}"></label>
+      <label>Horas totales<input data-quote-total data-legacy="${h(legacy)}" readonly value="${quoteNumber(action.quote_hours)}"></label>
+      ${legacy ? '<small>Total de una cotización anterior sin desglose.</small>' : ''}
+    </fieldset>
+    <label class="wide">Repuestos (opcional)<textarea name="quote_parts" rows="2" maxlength="3000" aria-describedby="${hint}">${h(action.quote_parts)}</textarea>
+      <small id="${hint}">Podés pegar una captura directamente acá.</small></label>
+    <label class="wide">Fotos de repuestos (opcional)<input type="file" data-quote-files="parts" multiple accept="image/png,image/jpeg,image/webp"></label>
+    <label class="wide">Adicionales (opcional)<textarea name="quote_extras" rows="2" maxlength="3000" placeholder="Por ejemplo, traslados o banco de pruebas">${h(action.quote_extras)}</textarea></label>
+    <label class="wide">Adjuntar archivos (opcional)<input type="file" data-quote-files="attachment" multiple>
+      <small>Hasta 5 MB por archivo y 15 MB en total.</small></label>`;
+}
+
+const quoteNumber = value => value == null ? '' : value.toLocaleString('es-AR', {maximumFractionDigits:15});
+
+function bindQuoteInputs(form) {
+  const total = form.querySelector('[data-quote-total]');
+  if (!total) return;
+  const {quote_technicians: technicians, quote_hours_per_technician: hours, quote_parts: parts} = form.elements;
+  const input = form.querySelector('[data-quote-files="parts"]');
+  function calculate() {
+    technicians.required = hours.value !== '';
+    hours.required = technicians.value !== '';
+    total.value = technicians.value && hours.value && technicians.validity.valid && hours.validity.valid
+      ? quoteNumber(technicians.valueAsNumber * hours.valueAsNumber)
+      : !technicians.value && !hours.value ? total.dataset.legacy : '';
+  }
+  technicians.addEventListener('input', calculate);
+  hours.addEventListener('input', calculate);
+  calculate();
+  parts.addEventListener('paste', event => {
+    const photos = [...(event.clipboardData?.files ?? [])].filter(file => file.type.startsWith('image/'));
+    if (!photos.length) return;
+    event.preventDefault();
+    const transfer = new DataTransfer();
+    for (const file of [...input.files, ...photos]) transfer.items.add(file);
+    input.files = transfer.files;
+  });
+}
+
+async function selectedQuoteFiles(form) {
+  const files = [...form.querySelectorAll('[data-quote-files]')].flatMap(input =>
+    [...input.files].map(file => ({file, category:input.dataset.quoteFiles})));
+  if (!files.length) return [];
+  const {count, fileBytes, totalBytes} = form.quoteFileLimits;
+  if (files.length > count) throw new Error('Podés guardar hasta 10 archivos por solicitud.');
+  let total = 0;
+  const encoded = [];
+  for (const {file, category} of files) {
+    total += file.size;
+    if (!file.size || file.size > fileBytes || total > totalBytes) {
+      throw new Error('Podés adjuntar hasta 5 MB por archivo y 15 MB en total.');
+    }
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+      reader.onerror = () => reject(new Error('No se pudo leer el archivo ' + file.name + '.'));
+      reader.readAsDataURL(file);
+    });
+    encoded.push({name:file.name, category, data});
+  }
+  return encoded;
 }
 
 function quoteDetails(action) {
-  const hours = action.quote_hours == null ? '' : action.quote_hours.toLocaleString('es-AR', {maximumFractionDigits:15});
-  const fields = [['Horas de mano de obra', hours], ['Repuestos', action.quote_parts], ['Adicionales', action.quote_extras]]
+  const fields = [['Cantidad de técnicos', quoteNumber(action.quote_technicians)],
+    ['Horas por técnico', quoteNumber(action.quote_hours_per_technician)], ['Horas totales', quoteNumber(action.quote_hours)],
+    ['Repuestos', action.quote_parts], ['Adicionales', action.quote_extras]]
     .filter(([,value]) => value);
-  return fields.length ? `<dl class="quote-details">${fields.map(([label,value]) =>
-    `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>` : '';
+  const files = action.attachments ?? [];
+  const photos = files.filter(file => file.category === 'parts');
+  const documents = files.filter(file => file.category === 'attachment');
+  const url = file => h(isDemo ? `data:${file.mime};base64,${file.data}` :
+    `/api/cases/${action.case_id}/actions/${action.id}/attachments/${file.id}`);
+  return (fields.length ? `<dl class="quote-details">${fields.map(([label,value]) =>
+    `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>` : '') +
+    (photos.length ? `<div class="quote-files"><strong>Fotos de repuestos</strong><ul class="quote-photos">${photos.map(file =>
+      `<li><a href="${url(file)}" download="${h(file.name)}"><img src="${url(file)}" alt="${h(file.name)}" loading="lazy"></a></li>`).join('')}</ul></div>` : '') +
+    (documents.length ? `<div class="quote-files"><strong>Adjuntos</strong><ul>${documents.map(file =>
+      `<li><a href="${url(file)}" download="${h(file.name)}">${h(file.name)}</a></li>`).join('')}</ul></div>` : '');
 }
 
 function actionInputs(choices, action, kind = action?.kind) {
@@ -393,7 +465,7 @@ function actionCard(action, choices, closed) {
   const complete = action.status === 'Completada';
   const visit = action.kind === 'Agendar visita';
   const done = visit ? 'Realizado' : 'Listo';
-  const canComplete = !closed && !complete && (!visit || action.owner_id === activePerson.id);
+  const canComplete = !closed && !complete && action.canComplete !== false;
   const completion = canComplete && (visit
     ? `<details><summary>Marcar realizado</summary><form class="fields" data-complete data-action="${action.id}" data-version="${action.version}">
       <label>Observación si quedó algo pendiente<textarea name="observation" rows="3" maxlength="3000"></textarea></label>
@@ -418,7 +490,7 @@ function actionCard(action, choices, closed) {
 }
 
 function quickActionPanel(choices, closed) {
-  if (closed || !choices.quickActions.length || (!isDemo && activePerson.role === 'technician')) return '';
+  if (closed || !choices.quickActions.length) return '';
   return `<div class="quick-actions">${choices.quickActions.map(kind =>
     `<button type="button" data-quick="${h(kind)}"><strong>${h(kind)}</strong><small>${quickActionDetails[kind].description}</small></button>`).join('')}</div>
     <details class="quick-editor" hidden><summary></summary><form class="fields two" id="new-action"></form></details>`;
@@ -442,8 +514,10 @@ async function submitAction(form, target, method, data) {
   }
   if (form.dataset.overlapSignature !== signature) clearWarning();
   try {
+    const files = await selectedQuoteFiles(form);
     await api(target, method, {
       ...data,
+      ...(files.length && {quote_files:files}),
       ...(form.dataset.overlapSignature === signature && {overlap_confirmation:form.dataset.overlapConfirmation}),
     });
     return true;
@@ -477,7 +551,7 @@ async function submitAction(form, target, method, data) {
 
 async function detailPage() {
   const views = visibleViews(activePerson);
-  const backPath = ['/', '/mis-visitas', '/mis-pendientes', '/agenda'].find(view => views.includes(view)) ?? views[0];
+  const backPath = ['/', '/mis-pendientes', '/agenda'].find(view => views.includes(view)) ?? views[0];
   const back = backPath ? `<p><a href="${backPath}">← ${h(profileScreens[backPath])}</a></p>` : '';
   page.innerHTML = back + syncNotice +
     '<p id="case-feedback" class="notice success-note" role="status" hidden></p><div id="detail"></div>';
@@ -523,7 +597,8 @@ async function detailPage() {
         button.onclick = async () => {
           const kind = button.dataset.quick;
           if (editor.open && form.dataset.kind === kind) return;
-          if (editor.open && [...new FormData(form).values()].some(Boolean) &&
+          if (editor.open && ([...new FormData(form).values()].some(Boolean) ||
+              [...form.querySelectorAll('[data-quote-files]')].some(input => input.files.length)) &&
               !window.confirm('¿Cambiar de acción y descartar lo ingresado?')) return;
           form.dataset.kind = kind;
           if (kind !== 'Agendar visita') delete form.dataset.orderId;
@@ -548,6 +623,8 @@ async function detailPage() {
             ? `<p class="muted wide">Visita vinculada al pedido #${h(form.dataset.orderId)}.</p>` : '';
           form.innerHTML = linkNotice + actionInputs(latest, null, kind) +
             `<div class="wide">${submit('Guardar acción')}<button type="button" data-cancel-action>Cancelar</button></div>`;
+          form.quoteFileLimits = latest.quoteFileLimits;
+          bindQuoteInputs(form);
           form.querySelector('[data-cancel-action]').onclick = () => {
             delete form.dataset.orderId;
             delete form.dataset.prefill;
@@ -571,6 +648,8 @@ async function detailPage() {
     }
     for (const form of container.querySelectorAll('form:not(#new-action)')) {
       if (form.id === 'edit-case') bindEquipment(form, choices, row.equipment_id);
+      form.quoteFileLimits = choices.quoteFileLimits;
+      bindQuoteInputs(form);
       const target = form.id === 'edit-case' ? route : route + '/actions/' + form.dataset.action;
       const details = form.closest('details');
       bindForm(form, async data => {
@@ -645,12 +724,14 @@ async function detailPage() {
     const request = region.querySelector('#accion-' + serviceRequest);
     if (request?.querySelector('h3')?.textContent === 'Pedir servicio') {
       const schedule = region.querySelector('[data-quick="Agendar visita"]');
-      if (schedule) {
+      const openOrder = request.querySelector('form[data-complete]');
+      if (schedule && openOrder) {
         const editor = region.querySelector('#new-action');
         editor.dataset.prefill = request.querySelector('[data-action-note]')?.textContent || '';
         editor.dataset.orderId = serviceRequest;
         schedule.click();
       }
+      if (!openOrder) request.scrollIntoView();
     }
   }
   if (!serviceRequest && /^#accion-\d+$/.test(location.hash)) {
@@ -674,7 +755,7 @@ const queues = {
 
 const queueViews = {
   '/cotizaciones': { title: 'Solicitudes de cotización', kind: 'Solicitar cotización', description: 'Pedidos de presupuesto pendientes de preparar.' },
-  '/pedidos': { title: 'Pedidos de servicio', kind: 'Pedir servicio', description: 'Trabajos pendientes de coordinar.' },
+  '/pedidos': { title: 'Pedidos de servicio', kind: 'Pedir servicio', description: 'Coordiná las visitas y revisá los pedidos que quedan por cerrar.' },
   '/facturacion': { title: 'Solicitudes de facturación', kind: 'Solicitar facturación', description: 'Pedidos pendientes de gestionar en Administración.' },
 };
 
@@ -700,8 +781,10 @@ function actionHref(caseId, actionId) {
 function orderVisitLinks(row) {
   const visits = row.linked_visits ?? [];
   const scheduled = visits.length > 0 || row.has_schedule;
-  const status = `<span class="badge ${scheduled ? 'open' : ''}">${scheduled ? 'Agendado' : 'Sin agendar'}</span>`;
-  if (!visibleViews(activePerson).includes('/agenda')) return status;
+  const canSeeAgenda = visibleViews(activePerson).includes('/agenda');
+  const label = canSeeAgenda && row.awaiting_review ? 'Para revisar cierre' : scheduled ? 'Agendado' : 'Sin agendar';
+  const status = `<span class="badge ${scheduled ? 'open' : ''}">${label}</span>`;
+  if (!canSeeAgenda) return status;
   return status + `<ul class="order-visits">${visits.map(visit =>
     `<li><a href="${actionHref(row.case_id, visit.id)}">Abrir visita · ${plannedDate(visit.due_date)} ${h(visitRange(visit))}</a>
       ${visit.status === 'Completada' ? '<small>✓ Realizada</small>' :
@@ -712,6 +795,10 @@ function orderVisitLinks(row) {
 async function pendingPage(mode = 'personal', view) {
   const team = mode === 'team';
   const orders = view?.kind === 'Pedir servicio';
+  const trackOrderReview = orders && visibleViews(activePerson).includes('/agenda');
+  const search = new URLSearchParams(location.search);
+  const reviewOnly = trackOrderReview && search.get('revision') === '1';
+  const overdueVisitsOnly = view?.kind === 'Agendar visita' && search.get('visitas') === 'vencidas';
   const title = team ? (view?.title ?? 'Pendientes por puesto') : 'Mis pendientes';
   page.innerHTML = heading(title, team ? (view?.description ?? 'Elegí un puesto para ver sus acciones abiertas') : 'A cargo de ' + h(activePerson.name)) +
     syncNotice + `<section class="panel">
@@ -721,6 +808,7 @@ async function pendingPage(mode = 'personal', view) {
         <label class="filter-search">Buscar<input name="query" type="search" placeholder="Cliente, caso o tarea"></label>
         <label>Estado<select name="status"><option value="">Todos</option><option>Pendiente</option><option>En curso</option>
         ${team ? '' : '<option>Abierto</option>'}</select></label>
+        ${trackOrderReview ? '<label class="checkbox-label"><input type="checkbox" name="review">Solo para revisar cierre</label>' : ''}
         <button type="reset" class="reset-filter">Limpiar filtros</button>
         ${priorityFilters()}
       </form><p class="result-count" id="pending-count" role="status"></p>
@@ -728,15 +816,19 @@ async function pendingPage(mode = 'personal', view) {
   const list = page.querySelector('#pending-list');
   const queue = page.querySelector('#queue-kind');
   const filters = page.querySelector('#pending-filters');
+  if (reviewOnly) filters.elements.review.checked = true;
+  if (overdueVisitsOnly) filters.elements.priority.value = 'late';
   let items = [];
   let snapshot;
   let request = 0;
   function render() {
-    const {query, status, priority} = formData(filters);
+    const {query, status, priority, review} = formData(filters);
     const today = officeDayKey();
     const rows = items.filter(row => (!status || status === row.status) &&
       (!priority || duePriority(row.due_date, today) === priority) &&
+      (!review || row.awaiting_review) &&
       filterMatches(query, '#' + row.case_id, row.subject, row.client, row.kind, row.equipment, row.note, row.owner));
+    if (trackOrderReview) rows.sort((a, b) => Number(Boolean(b.awaiting_review)) - Number(Boolean(a.awaiting_review)));
     const count = page.querySelector('#pending-count');
     const label = resultText(rows.length, 'pendiente', 'pendientes');
     if (count.textContent !== label) count.textContent = label;
@@ -774,63 +866,6 @@ async function pendingPage(mode = 'personal', view) {
   });
   await refresh();
   poll(refresh, notice);
-}
-
-const visitModes = {today:'Hoy', upcoming:'Próximas', completed:'Realizadas'};
-
-async function myVisitsPage() {
-  page.innerHTML = heading('Mis visitas', 'A cargo de ' + h(activePerson.name)) + syncNotice +
-    `<div class="segments visits-modes" aria-label="Filtrar visitas">
-      ${Object.entries(visitModes).map(([mode, label]) =>
-        `<button type="button" data-visit-mode="${mode}" aria-pressed="${mode === 'today'}">${label}</button>`).join('')}
-    </div><p class="result-count" id="visit-count" role="status"></p>
-    <ul class="visit-cards" id="my-visit-list"></ul><p id="visit-empty" class="empty-state" hidden></p>`;
-  const list = page.querySelector('#my-visit-list');
-  const empty = page.querySelector('#visit-empty');
-  let mode = 'today';
-  let items = [];
-  let snapshot;
-  function render() {
-    const today = officeDayKey();
-    const rows = items.filter(row => mode === 'completed' ? row.status === 'Completada' :
-      row.status !== 'Completada' && (mode === 'today' ? !row.due_date || row.due_date <= today : row.due_date > today));
-    if (mode === 'completed') rows.sort((a,b) => (b.completed_at || '').localeCompare(a.completed_at || '') || b.action_id - a.action_id);
-    page.querySelector('#visit-count').textContent = resultText(rows.length, 'visita', 'visitas');
-    list.innerHTML = rows.map(row => {
-      const late = duePriority(row.due_date, today) === 'late';
-      const source = ['Flota de alquiler','Stock para venta'].includes(row.origin) ? row.equipment : row.client;
-      return `<li class="visit-card"><div>
-        <a href="${actionHref(row.case_id, row.action_id)}"><strong>${h(row.subject)}</strong></a>
-        <p class="muted">${h(source)}${row.visit_location ? ' · ' + h(row.visit_location) : ''}</p>
-        <p>${plannedDate(row.due_date) || 'Sin fecha'} · ${h(visitRange(row))}</p>
-        ${mode === 'completed' ? `<p><strong>Realizada:</strong> ${displayDate(row.completed_at)}</p>
-          <p class="visit-observation">${row.observation ? '<strong>Observación:</strong> ' + h(row.observation) : 'Sin observación'}</p>` : ''}
-        </div><span class="badge ${late && mode !== 'completed' ? 'date-late' : 'open'}">
-          ${mode === 'completed' ? '✓ Realizada' : late ? 'Vencida' : h(row.status)}</span></li>`;
-    }).join('');
-    empty.hidden = rows.length > 0;
-    empty.textContent = {
-      today:'No tenés visitas pendientes para hoy ni de días anteriores.',
-      upcoming:'No tenés visitas futuras asignadas.',
-      completed:'Todavía no registraste visitas realizadas.',
-    }[mode];
-  }
-  const buttons = page.querySelectorAll('[data-visit-mode]');
-  for (const button of buttons) button.onclick = () => {
-    mode = button.dataset.visitMode;
-    buttons.forEach(tab => tab.setAttribute('aria-pressed', String(button === tab)));
-    render();
-  };
-  async function refresh() {
-    const latest = await api('my-visits?realizadas=1');
-    const state = JSON.stringify([officeDayKey(), latest]);
-    if (state === snapshot) return;
-    snapshot = state;
-    items = latest;
-    render();
-  }
-  await refresh();
-  poll(refresh, page.querySelector('#sync-notice'));
 }
 
 async function clientsPage(kind) {
@@ -1201,13 +1236,12 @@ const profileScreens = {
   '/': 'Casos', '/mis-pendientes': 'Mis pendientes', '/cotizaciones': 'Solicitudes de cotización',
   '/pedidos': 'Pedidos de servicio', '/agenda': 'Agenda', '/facturacion': 'Solicitudes de facturación',
   '/pantalla-oficina': 'Pantalla de oficina', '/abonados': 'Abonados', '/terceros': 'Terceros',
-  '/equipos-internos': 'Equipos propios', '/mis-visitas': 'Mis visitas',
+  '/equipos-internos': 'Equipos propios',
 };
-const defaultViews = role => role === 'technician'
-  ? ['/mis-visitas', '/mis-pendientes'] : Object.keys(profileScreens);
+const defaultViews = role => role === 'office' ? Object.keys(profileScreens) : [];
 const visibleViews = profile => {
   const defaults = defaultViews(profile.role);
-  if (profile.is_admin) return Object.keys(profileScreens);
+  if (profile.is_admin) return defaults;
   return (profile.views ?? defaults).filter(view => defaults.includes(view));
 };
 const allowedCatalogKinds = () => {
@@ -1242,12 +1276,12 @@ function profileChoices(profile) {
 
 function profileFields(profile = {role:'office'}) {
   return `<label>Nombre<input name="name" required maxlength="120" value="${h(profile.name)}"></label>
-    ${isDemo ? '' : `<label>Usuario<input name="username" maxlength="40" autocomplete="off" required value="${h(profile.username)}"></label>
-      <label class="checkbox-label"><input type="checkbox" name="enabled" ${profile.enabled || !profile.username ? 'checked' : ''}>Cuenta habilitada</label>
-      <label class="checkbox-label"><input type="checkbox" name="reset" ${!profile.username ? 'checked' : ''}>Generar contraseña temporal</label>`}
     <label>Perfil<select name="role">${Object.entries(profileRoles).map(([key, label]) =>
       `<option value="${key}" ${profile.role === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
-    <fieldset class="profile-screens"><legend>Pantallas visibles</legend>
+    ${isDemo ? '' : `<label data-office-field>Usuario<input name="username" maxlength="40" autocomplete="off" required value="${h(profile.username)}"></label>
+      <label class="checkbox-label"><input type="checkbox" name="enabled" ${!profile.id || profile.enabled ? 'checked' : ''}><span data-enabled-label></span></label>
+      <label class="checkbox-label" data-office-field><input type="checkbox" name="reset" ${!profile.username || profile.role === 'technician' ? 'checked' : ''}>Generar contraseña temporal</label>`}
+    <fieldset class="profile-screens" data-office-field><legend>Pantallas visibles</legend>
       <div data-screen-options>${profileChoices(profile)}</div>
       <button type="button" data-default-screens>Usar pantallas del tipo de perfil</button></fieldset>`;
 }
@@ -1305,7 +1339,7 @@ function bindAccountAudit(container) {
 
 async function settingsPage() {
   page.innerHTML = heading('Ajustes', 'Administrá los perfiles del equipo.', '<button id="new-profile" class="primary" type="button">+ Nuevo perfil</button>') +
-    `<section class="panel"><h2>Perfiles</h2><p class="muted">Elegí las pantallas habilitadas para cada persona. El perfil Técnico accede a sus visitas y pendientes.</p>
+    `<section class="panel"><h2>Perfiles</h2><p class="muted">Configurá el acceso de Oficina y los técnicos disponibles para la Agenda.</p>
       <ul id="settings-profiles" class="record-list"></ul></section>
       ${isDemo ? '' : `<details class="panel" id="account-audit"><summary>Auditoría de cuentas</summary>
         <p class="muted" role="status">Cargando eventos…</p><div class="table-area"><table aria-label="Auditoría de cuentas">
@@ -1322,8 +1356,10 @@ async function settingsPage() {
 
   function render() {
     list.innerHTML = profiles.map(profile => `<li><div><strong>${h(profile.name)}</strong>
-      <span class="muted">${profile.is_admin ? 'Administrador de Sistemas' : h(profileRoles[profile.role])} · ${resultText(visibleViews(profile).length, 'pantalla', 'pantallas')}
-      ${isDemo ? '' : ' · ' + (profile.username ? h(profile.username) + (profile.enabled ? '' : ' (desactivado)') : 'Sin cuenta')}</span></div>
+      <span class="muted">${profile.role === 'technician'
+        ? 'Técnico · ' + (profile.enabled === 0 ? 'No disponible en Agenda' : 'Disponible en Agenda')
+        : `${profile.is_admin ? 'Administrador de Sistemas' : 'Oficina'} · ${resultText(visibleViews(profile).length, 'pantalla', 'pantallas')}
+          ${isDemo ? '' : ' · ' + (profile.username ? h(profile.username) + (profile.enabled ? '' : ' (desactivado)') : 'Sin cuenta')}`}</span></div>
       ${profile.is_admin && !isDemo ? '' : `<button type="button" data-profile="${profile.id}" aria-label="Editar perfil de ${h(profile.name)}">Editar</button>`}</li>`).join('');
   }
 
@@ -1337,11 +1373,21 @@ async function settingsPage() {
     const form = dialog.querySelector('form');
     const options = form.querySelector('[data-screen-options]');
     const reset = () => { options.innerHTML = profileChoices({role:form.elements.role.value}); };
+    function showRoleFields() {
+      const agendaOnly = form.elements.role.value === 'technician';
+      for (const field of form.querySelectorAll('[data-office-field]')) {
+        field.hidden = agendaOnly;
+        for (const control of field.querySelectorAll('input, button')) control.disabled = agendaOnly;
+      }
+      const label = form.querySelector('[data-enabled-label]');
+      if (label) label.textContent = agendaOnly ? 'Disponible en Agenda' : 'Cuenta habilitada';
+    }
     form.querySelector('[data-default-screens]').onclick = reset;
-    form.elements.role.addEventListener('change', reset);
+    form.elements.role.addEventListener('change', () => { reset(); showRoleFields(); });
+    showRoleFields();
     bindForm(form, async data => {
-      const views = [...options.querySelectorAll('input:checked')].map(input => input.value);
-      if (!views.length) throw new Error('Elegí al menos una pantalla.');
+      const views = data.role === 'technician' ? null : [...options.querySelectorAll('input:checked')].map(input => input.value);
+      if (views && !views.length) throw new Error('Elegí al menos una pantalla.');
       const saved = await api(profile ? 'profiles/' + profile.id : 'profiles', profile ? 'PUT' : 'POST', {...data, views,
         ...(isDemo ? {} : {enabled:form.elements.enabled.checked, reset:form.elements.reset.checked})});
       if (saved.id === activePerson.id) {
@@ -1497,11 +1543,21 @@ async function officeScreen() {
 
   function render() {
     if (!data) return;
-    const {today, overview, queues} = data;
+    const {today, overview, queues, overdueVisits, ordersAwaitingReview} = data;
     const {days, deadlines, expiredContracts, upcomingContracts, late, completed} = overview;
+    const views = visibleViews(activePerson);
+    const canOpenAgenda = views.includes('/agenda');
     const stats = [[completed + ' / ' + days[0].length,'Visitas realizadas hoy'],
       ...tvQueueKinds.map(([,label],index) => [queues[index].length,label + ' pendientes']),
-      [late,'Tareas vencidas']];
+      [late,'Tareas vencidas']].map(([value, label]) => [value, `<span>${label}</span>`]);
+    stats.push(
+      [overdueVisits, canOpenAgenda
+        ? '<a href="/puestos?visitas=vencidas">Visitas vencidas</a>'
+        : '<span>Visitas vencidas</span>'],
+      [ordersAwaitingReview, canOpenAgenda && views.includes('/pedidos')
+        ? '<a href="/pedidos?revision=1">Pedidos para revisar cierre</a>'
+        : '<span>Pedidos para revisar cierre</span>'],
+    );
     function section(title, rows, draw, empty) {
       const pages = Math.max(1, Math.ceil(rows.length / size));
       const index = slide % pages;
@@ -1514,7 +1570,8 @@ async function officeScreen() {
       <div><strong>${h(task.client)}</strong><small>${h(task.label)}${task.due_date < today ? ' · Vencida' : ''}</small></div></li>`;
     const contractLine = expired => contract => `<li><time class="${expired ? 'tv-late' : ''}">${plannedDate(contract.due_date)}</time>
       <strong>${h(contract.client)}</strong></li>`;
-    content.innerHTML = `<div class="tv-stats">${stats.map(([value,label]) => `<div><strong>${value}</strong><span>${label}</span></div>`).join('')}</div>
+    content.innerHTML = `<div class="tv-stats">${stats.map(([value,label]) =>
+      `<div><strong>${value}</strong>${label}</div>`).join('')}</div>
       <div class="tv-columns">${section('Agenda de hoy', days[0], visitRow, 'Hoy no hay visitas programadas.')}
         ${section('Agenda de mañana', days[1], visitRow, 'Mañana no hay visitas programadas.')}
         <div class="tv-expirations">${section('Contratos vencidos', expiredContracts, contractLine(true), 'Sin contratos vencidos.')}
@@ -1530,9 +1587,9 @@ async function officeScreen() {
     const tomorrow = localDateKey(offsetDay(base, 1));
     const until = localDateKey(offsetDay(base, 7));
     try {
-      const {visits, contracts, queues} = await api('office-summary?date=' + today);
+      const {visits, contracts, queues, overdue_visits, orders_awaiting_review} = await api('office-summary?date=' + today);
       const overview = officeOverview(today, tomorrow, until, visits, queues, contracts);
-      data = {today, overview, queues};
+      data = {today, overview, queues, overdueVisits:overdue_visits, ordersAwaitingReview:orders_awaiting_review};
       notice.hidden = true;
       render();
       page.querySelector('#tv-updated').textContent = 'Actualizado a las ' + officeClock.format(new Date()) + ' · Vencimientos de los próximos 7 días y tareas atrasadas';
@@ -1569,15 +1626,13 @@ async function start() {
   }
   if (!isDemo && (activePerson.must_change || path === '/mi-cuenta')) return passwordPage();
   const views = visibleViews(activePerson);
+  if (path === '/mis-visitas') return openProfileHome(views.includes('/agenda') ? '/agenda' : views[0] ?? '/');
   if (!views.length && path !== '/') return openProfileHome('/');
   if (!isDemo && path === '/ajustes' && !activePerson.is_admin) return openProfileHome(views[0]);
   if (!isDemo && Object.hasOwn(profileScreens, path) && path !== '/' && !views.includes(path)) return openProfileHome(views[0]);
   if (!isDemo && path === '/puestos' && !['/cotizaciones','/pedidos','/agenda','/facturacion'].some(view => views.includes(view))) return openProfileHome(views[0]);
-  if (!isDemo && path === '/nuevo' && (!views.includes('/') || activePerson.role === 'technician')) return openProfileHome(views[0]);
-  if (path === '/' && views.length && !views.includes('/')) {
-    const home = activePerson.role === 'technician' && views.includes('/mis-visitas') ? '/mis-visitas' : views[0];
-    return openProfileHome(home);
-  }
+  if (!isDemo && path === '/nuevo' && !views.includes('/')) return openProfileHome(views[0]);
+  if (path === '/' && views.length && !views.includes('/')) return openProfileHome(views[0]);
   if (path === '/pantalla-oficina') return officeScreen();
   applyProfileMenu();
   nav.hidden = account.hidden = false;
@@ -1610,8 +1665,12 @@ async function start() {
   else if (path === '/ajustes') await settingsPage();
   else if (path === '/agenda') await agendaPage();
   else if (queueViews[path]) await pendingPage('team', queueViews[path]);
-  else if (path === '/puestos') await pendingPage('team');
-  else if (path === '/mis-visitas') await myVisitsPage();
+  else if (path === '/puestos') {
+    const overdueVisits = views.includes('/agenda') && new URLSearchParams(location.search).get('visitas') === 'vencidas';
+    await pendingPage('team', overdueVisits
+      ? {title:'Visitas pendientes', kind:'Agendar visita', description:'Visitas que todavía necesitan un resultado.'}
+      : undefined);
+  }
   else if (path === '/abonados' || path === '/terceros') await clientsPage(path === '/abonados' ? 'Abonado' : 'Tercero');
   else if (/^\/clientes\/\d+$/.test(path)) await clientPage(path.split('/').at(-1));
   else await casesPage();

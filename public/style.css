@@ -289,11 +289,12 @@ body.office-screen{display:block;background:#121b2a;color:#eef4fc}
 .tv-controls{display:flex;gap:6px;flex-wrap:wrap}
 .tv-controls button,.tv-controls .button{background:#23334a;border-color:#52677f;color:#fff}
 .tv-stats,.tv-columns{display:grid;gap:14px}
-.tv-stats{grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:18px}
+.tv-stats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:18px}
 .tv-stats>div,.tv-panel{background:#1d2a3e;border:1px solid #344761;border-radius:12px;min-width:0}
 .tv-stats>div{display:grid;gap:3px;padding:12px 16px}
 .tv-stats strong{font-size:clamp(25px,2.7vw,42px);line-height:1.15}
 .tv-stats span,.tv-panel small,.tv-panel>p,.tv-updated{color:#bdcde0}
+.tv-stats a{color:#a7d8ce;text-decoration:underline}
 .tv-columns{grid-template-columns:repeat(3,minmax(0,1fr))}
 .tv-panel header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid #344761}
 .tv-panel h2{font-size:clamp(18px,1.5vw,27px);margin:0}
@@ -368,6 +369,13 @@ body.office-screen{display:block;background:#121b2a;color:#eef4fc}
 .tv-expirations time{font-size:clamp(14px,1.15vw,20px)}
 .quote-details{display:grid;gap:8px;padding:10px 12px;background:#f4f6fa;border-radius:6px;margin:8px 0}
 .quote-details dd{font-weight:500;white-space:pre-wrap;overflow-wrap:anywhere}
+.quote-hours{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;border:1px solid var(--line);border-radius:6px;padding:10px;margin:0;min-width:0}
+.quote-hours small{grid-column:1/-1}
+.quote-files{margin:8px 0;overflow-wrap:anywhere}
+.quote-files ul{margin:6px 0}
+.quote-photos{display:flex;flex-wrap:wrap;gap:8px;padding:0;list-style:none}
+.quote-photos img{display:block;max-width:160px;max-height:120px;border-radius:6px}
+@media(max-width:540px){.quote-hours{grid-template-columns:1fr}}
 
 /* UI 2.0 tokens. The sign-in screens are the first consumers. */
 :root {

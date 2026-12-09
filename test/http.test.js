@@ -53,7 +53,7 @@ test('API compartida, conflictos, reinicio y restauración de un respaldo', asyn
   assert.equal(saved.status, 200);
   assert.equal(saved.body.owner_id, 2);
   assert.equal((await request(route, { cookie: ana, method: 'PUT', data: { ...data, equipment: 'Obsoleto', version: 1 } })).status, 409);
-  const actionData = { kind: 'Resultado', owner_id: 2, status: 'Pendiente' };
+  const actionData = { kind: 'Pedir servicio', owner_id: 2, status: 'Pendiente', note: 'Coordinar servicio' };
   const action = await request(route + '/actions', { cookie: ana, method: 'POST', data: actionData });
   assert.equal(action.status, 201);
   const actionRoute = route + '/actions/' + action.body.id;
@@ -98,7 +98,7 @@ test('contratos, detalle de cotización y auditoría exclusiva de Sistemas', asy
   const db = openDatabase(path);
   const systems = addPerson(db, 'Sistemas ficticio');
   const office = addPerson(db, 'Oficina ficticia');
-  const limited = addPerson(db, 'Solo terceros ficticio', 'office', JSON.stringify(['/terceros']));
+  const limited = addPerson(db, 'Solo terceros ficticio', 'office', JSON.stringify(['/terceros', '/cotizaciones']));
   await enableTestAccounts(db, [systems, office, limited], systems.id);
   db.close();
 
@@ -155,6 +155,61 @@ test('contratos, detalle de cotización y auditoría exclusiva de Sistemas', asy
   const detail = (await request('cases/' + created.body.id, operator)).body;
   assert.equal(detail.actions.find(action => action.id === legacy.body.id).note, source.note);
   assert.equal(detail.actions.find(action => action.id === quote.body.id).quote_extras, 'Banco de pruebas ficticio');
+
+  const quoteRoute = route + '/' + quote.body.id;
+  const draft = detail.actions.find(action => action.id === quote.body.id);
+  const preserved = await request(quoteRoute, operator, 'PUT', {...source, version:draft.version,
+    quote_technicians:'', quote_hours_per_technician:''});
+  assert.equal(preserved.body.quote_hours, 1.5);
+  assert.equal(preserved.body.quote_technicians, null);
+  assert.equal((await request(quoteRoute, operator, 'PUT', {
+    ...source, version:preserved.body.version, quote_technicians:3,
+  })).status, 400);
+
+  const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/VtUAAAAASUVORK5CYII=';
+  const document = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(36_000, 32)]);
+  const savedQuote = await request(quoteRoute, operator, 'PUT', {
+    ...source, version:preserved.body.version, quote_technicians:3, quote_hours_per_technician:'2,5', quote_hours:99,
+    quote_files:[
+      {category:'parts',name:'Captura.png',data:image},
+      {category:'attachment',name:'Plano técnico.pdf',data:document.toString('base64')},
+    ],
+  });
+  assert.equal(savedQuote.status, 200);
+  assert.equal(savedQuote.body.quote_hours, 7.5);
+  assert.equal(savedQuote.body.quote_technicians, 3);
+  assert.equal(savedQuote.body.quote_hours_per_technician, 2.5);
+  assert.equal(savedQuote.body.attachments.length, 2);
+  const [photo, attachment] = savedQuote.body.attachments;
+  assert.equal(photo.mime, 'image/png');
+  assert.equal(attachment.size, document.length);
+  assert.equal(attachment.content, undefined);
+
+  const photoRoute = quoteRoute + '/attachments/' + photo.id;
+  const photoResponse = await fetch(base + photoRoute, {headers:{Cookie:operator.cookie}});
+  assert.equal(photoResponse.status, 200);
+  assert.equal(photoResponse.headers.get('content-type'), 'image/png');
+  assert.match(photoResponse.headers.get('content-disposition'), /^inline/);
+  assert.equal(Buffer.from(await photoResponse.arrayBuffer()).toString('base64'), image);
+  const download = await fetch(base + quoteRoute + '/attachments/' + attachment.id, {headers:{Cookie:operator.cookie}});
+  assert.match(download.headers.get('content-disposition'), /^attachment;.*Plano%20t%C3%A9cnico.pdf/);
+  assert.equal(download.headers.get('content-type'), 'application/octet-stream');
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), document);
+  assert.equal((await request(photoRoute, null)).status, 401);
+  assert.equal((await request(photoRoute, thirdOnly)).status, 403);
+  assert.equal((await request(route + '/' + legacy.body.id + '/attachments/' + photo.id, operator)).status, 404);
+
+  const invalidImage = await request(quoteRoute, operator, 'PUT', {
+    ...source, version:savedQuote.body.version, note:'Esta edición se rechaza',
+    quote_files:[{category:'parts',name:'Imagen.svg',data:Buffer.from('<svg/>').toString('base64')}],
+  });
+  assert.equal(invalidImage.status, 400);
+  const refreshed = (await request('cases/' + created.body.id, operator)).body;
+  const savedAction = refreshed.actions.find(action => action.id === quote.body.id);
+  assert.equal(savedAction.note, draft.note);
+  assert.equal(savedAction.version, savedQuote.body.version);
+  assert.deepEqual(savedAction.attachments, savedQuote.body.attachments);
+  assert.match(refreshed.history[0].description, /Captura.png.*Plano técnico.pdf/);
 
   assert.equal((await request('account-audit', null)).status, 401);
   assert.equal((await request('account-audit', operator)).status, 403);

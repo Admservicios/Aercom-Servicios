@@ -40,3 +40,21 @@ Se abrieron 20 combinaciones de pantalla y resolución en Chromium con la demo d
 Las ocho pruebas de Node pasan con las regresiones HTTP incorporadas. Se probaron altas y edición con IDs de catálogos restringidos, acceso directo de Técnicos con vistas heredadas de Oficina, permisos de Sistemas y Coordinación, cruces, intervalos contiguos, confirmación obsoleta y visitas conservadas al desactivar una cuenta. También pasaron la compilación y los controles de la demo local.
 
 En Chromium se usaron sesiones independientes de Sistemas, Oficina, Coordinación y Técnico, con la misma base temporal. Se verificaron la carga de opciones al abrir, la advertencia en alta y reprogramación, el cambio de padrón desde otra sesión y la realización desde una vista móvil. Los cuatro ejemplos ficticios de abono, tercero con cotización, flota y stock mostraron el resultado, autor y fecha en la ficha de la segunda sesión.
+
+## Bloque 1 de la auditoría independiente
+
+| Hallazgo | Corrección y comportamiento conservado |
+| --- | --- |
+| SEC-01 · Autorización de acciones | El servidor permite altas de cotización, pedido de servicio, visita y facturación con el permiso de la pantalla correspondiente y un caso dentro del alcance del perfil. La ficha debe ser accesible, salvo el alta de visitas desde el selector habilitado de Agenda. Las bandejas conservan el acceso operativo según el alcance de catálogos. Las acciones históricas se consultan con permiso de Casos y del catálogo del caso, en modo de solo lectura. |
+| DB-01 · Responsables inactivos | Las nuevas asignaciones requieren una cuenta activa. Quien abre el caso sigue siendo su responsable inicial. Una asignación anterior se conserva si el responsable no cambia y puede reasignarse a una cuenta activa. Las altas, reasignaciones y reprogramaciones de visitas conservan los controles de técnico activo y superposición. |
+| SEC-03 · Acciones realizadas | La edición ordinaria y la reapertura de una acción completada se rechazan. Solo el técnico asignado puede realizar su visita. Un reintento autorizado con la misma observación, o sin observación, devuelve el registro existente sin actualizarlo. Un reintento con una observación distinta se rechaza. La fecha, el autor, la observación, la versión y el historial se conservan. Las demás acciones del caso siguen su flujo habitual. |
+
+### Evidencia
+
+- En Node.js 24.22.3 pasaron las 14 pruebas de `npm test`. Las tres regresiones HTTP de `test/operational-integrity.test.js` comprueban el acceso por origen y bandeja, el rechazo de altas históricas sin cambios en los datos, las asignaciones de los cuatro tipos vigentes y la inmutabilidad de la realización.
+- Pasaron la generación y el verificador de la demo, además de `node --check` para los módulos modificados.
+- En Chromium, Oficina consultó un registro histórico en modo de solo lectura. Coordinación agendó una visita desde el selector sin acceso a catálogos. El técnico asignado la marcó como realizada y Coordinación consultó el resultado sin controles de edición.
+
+### Compatibilidad y decisiones pendientes
+
+El esquema de SQLite permanece igual y el bloque conserva los registros históricos existentes. Las comprobaciones usaron exclusivamente bases temporales y cuentas ficticias. No se accedió a producción ni se realizó un despliegue. La reapertura, la cancelación y la corrección excepcional requieren definir el procedimiento con Servicios. Este bloque queda pendiente de revisión independiente.

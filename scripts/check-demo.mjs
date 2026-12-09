@@ -7,7 +7,7 @@ const script = html.match(/<script>([\s\S]+)<\/script>/)[1];
 const state = new Map();
 const location = {hash:'#/casos/1?pedido=1#accion-1'};
 const context = vm.createContext({
-  URL, structuredClone, location, document:{querySelector:()=>({})},
+  URL, structuredClone, atob, location, document:{querySelector:()=>({})},
   sessionStorage:{getItem:k=>state.get(k)??null,setItem:(k,v)=>state.set(k,v),removeItem:k=>state.delete(k)},
 });
 vm.runInContext(script.slice(0,script.indexOf("window.addEventListener('hashchange'")) +
@@ -16,7 +16,8 @@ const {api,agendaGrid,agendaList,localDateKey,offsetDay,monday,visitHours,path,r
 assert.equal(path,'/casos/1');
 assert.equal(route.searchParams.get('pedido'),'1');
 assert.equal(route.hash,'#accion-1');
-for (const nav of ['agenda','cotizaciones','pedidos','facturacion','abonados','terceros','mis-visitas']) assert(html.includes('href="#/'+nav+'"'));
+for (const nav of ['agenda','cotizaciones','pedidos','facturacion','abonados','terceros']) assert(html.includes('href="#/'+nav+'"'));
+assert(!html.includes('href="#/mis-visitas"'));
 assert(!html.includes('href="/'));
 assert(!script.includes("fetch('/api"));
 await api('selection','POST',{person_id:1});
@@ -45,17 +46,40 @@ const reassigned=await api(caseRoute,'PUT',{...created,owner_id:2});
 assert.equal(reassigned.owner_id,2);
 assert.match((await api(caseRoute)).history[0].description,/Responsable/);
 const r=caseRoute+'/actions';
-await api(r,'POST',{kind:'Pedir servicio',owner_id:1,note:'Coordinar revisión'});
-assert.equal((await api('queue?kind=Pedir%20servicio'))[0].case_id,c.id);
-const v=await api(r,'POST',{kind:'Agendar visita',owner_id:2,due_date:date,start_time:'13:00',end_time:'15:30'});
+const order = await api(r,'POST',{kind:'Pedir servicio',owner_id:1,note:'Coordinar revisión'});
+const orders = () => api('queue?kind=Pedir%20servicio');
+const openOrder = async () => (await orders()).find(row => row.case_id === c.id);
+const summary = () => api('office-summary?date=' + localDateKey(offsetDay(week,7)));
+const initialSummary = await summary();
+assert.equal((await openOrder()).awaiting_review,false);
+const visit = {kind:'Agendar visita',owner_id:2,due_date:date,service_order_id:order.id};
+const v=await api(r,'POST',{...visit,start_time:'13:00',end_time:'15:30'});
+const followUp=await api(r,'POST',{...visit,due_date:localDateKey(offsetDay(week,1))});
+assert.equal((await openOrder()).awaiting_review,false);
+assert.equal((await summary()).overdue_visits,initialSummary.overdue_visits + 2);
 assert.equal(visitHours(v),'2,5');
 assert.match(agendaGrid(days,people,await agenda()),new RegExp('#/casos/'+c.id+'#accion-'+v.id));
-await api('selection','POST',{person_id:2});
-assert((await api('my-visits')).some(row=>row.case_id===c.id));
+assert.equal((await api('people')).some(person=>person.id===2),false);
+await assert.rejects(api('selection','POST',{person_id:2}),/Oficina/);
+await api('selection','POST',{person_id:4});
 await api(r+'/'+v.id,'PUT',{version:v.version,complete:true,observation:'Realizado en prueba'});
+const result = (await api(caseRoute)).actions.find(action=>action.id===v.id);
+assert.equal(result.owner_id,2);
+assert.equal(result.completed_by,'Marta Administración');
 assert.match(agendaList(await agenda()),/✓ Realizado/);
+assert.equal((await openOrder()).awaiting_review,false);
+assert.equal((await summary()).overdue_visits,initialSummary.overdue_visits + 1);
+await api(r+'/'+followUp.id,'PUT',{version:followUp.version,complete:true});
+assert.equal((await openOrder()).awaiting_review,true);
+assert.equal((await summary()).orders_awaiting_review,initialSummary.orders_awaiting_review + 1);
+assert.equal((await summary()).overdue_visits,initialSummary.overdue_visits);
 assert.equal((await api('cases/'+c.id)).actions.filter(action=>action.status==='Pendiente').length,1);
-console.log('Demo unificada verificada: rutas, ficha de abonado, pedido, agenda, duración y check independiente.');
+await api('selection','POST',{person_id:1});
+await api(r+'/'+order.id,'PUT',{version:order.version,complete:true});
+assert.equal(await openOrder(),undefined);
+assert.equal((await summary()).orders_awaiting_review,initialSummary.orders_awaiting_review);
+await assert.rejects(api(r,'POST',visit), /pedido ya está listo/);
+console.log('Demo unificada verificada: rutas, ficha de abonado, agenda y revisión de pedidos con todas las visitas realizadas.');
 
 const {officeDayKey, officeOverview}=context;
 assert.equal(officeDayKey(new Date('2026-12-01T02:00:00Z')), '2026-11-30');
@@ -82,10 +106,19 @@ assert.match(html,/\.agenda-tech-track\{width:216px\}/);
 assert.match(html,/data-view="day"/);
 console.log('Agenda: verificadas las 12 columnas, los 84 accesos para agendar y el control Por día.');
 
-assert.deepEqual([...context.visibleViews({role:'technician'})], ['/mis-visitas','/mis-pendientes']);
-const editedProfile = await api('profiles/2','PUT',{name:'Luis Técnico',role:'technician',views:['/mis-visitas','/agenda']});
-assert.deepEqual([...context.visibleViews(editedProfile)], ['/mis-visitas']);
-assert.deepEqual([...(await api('me')).views], ['/mis-visitas','/agenda']);
-await assert.rejects(api('profiles/2','PUT',{name:'Luis Técnico',role:'technician',views:['/inventado']}),/pantalla válida/);
+assert.deepEqual([...context.visibleViews({role:'technician'})], []);
+const editedProfile = await api('profiles/1','PUT',{name:'Ana Coordinación',role:'office',views:['/agenda']});
+assert.deepEqual([...context.visibleViews(editedProfile)], ['/agenda']);
+assert.deepEqual([...(await api('me')).views], ['/agenda']);
+await assert.rejects(api('profiles/1','PUT',{name:'Ana Coordinación',role:'office',views:['/inventado']}),/pantalla válida/);
 assert.match(script,/location\.replace\('#' \+ destination\)/);
 console.log('Preferencias de menú por perfil verificadas.');
+
+const quote = await api(r,'POST',{
+  kind:'Solicitar cotización',owner_id:1,note:'Detalle ficticio',
+  quote_technicians:3,quote_hours_per_technician:'2,5',
+  quote_files:[{name:'Repuestos.png',category:'parts',data:'iVBORw0KGgo='}],
+});
+assert.equal(quote.quote_hours,7.5);
+assert.equal((await api(caseRoute)).actions.find(action=>action.id===quote.id).attachments[0].mime,'image/png');
+console.log('Cotizaciones: cálculo y guardado de fotos verificados en la demo.');

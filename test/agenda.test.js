@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { test } from 'node:test';
-import { randomBytes } from 'node:crypto';
 import { createApp } from '../server.js';
 import { openDatabase } from '../db.js';
-import { addPerson } from '../identity.js';
+import { addPerson, selectPerson } from '../identity.js';
 import { credentials, enableTestAccounts } from '../test-support/accounts.js';
 
-test('Agenda comparte la visita con Mis visitas y conserva el realizado y los horarios', async t => {
+test('Oficina coordina y registra visitas sin alterar la asignación ni los horarios', async t => {
   const directory = mkdtempSync('/tmp/aercom-agenda-');
   const database = directory + '/test.sqlite';
   const server = createApp(database);
@@ -21,6 +20,7 @@ test('Agenda comparte la visita con Mis visitas y conserva el realizado y los ho
   const ana = addPerson(db, 'Ana Coordinación');
   const luis = addPerson(db, 'Luis Técnico', 'technician');
   await enableTestAccounts(db, [ana,luis], ana.id);
+  const technician = {id:luis.id, cookie:'aercom_session=' + selectPerson(db, luis.id).token};
   db.close();
 
   async function request(url, { method = 'GET', data, session } = {}) {
@@ -40,33 +40,23 @@ test('Agenda comparte la visita con Mis visitas y conserva el realizado y los ho
     return { id: person.id, cookie: result.cookie };
   }
   const office = await select(ana);
-  const technician = await select(luis);
+  const blockedLogin = await request('login', {method:'POST', data:credentials(luis)});
+  assert.equal(blockedLogin.status, 401);
+  assert.equal(blockedLogin.cookie, undefined);
+  assert.equal((await request('me', {session:technician})).status, 401);
+  assert.equal((await request('agenda?week=2026-11-30', {session:technician})).status, 401);
   assert.equal((await fetch(base + '/agenda')).status, 200);
   assert.equal((await fetch(base + '/ajustes')).status, 200);
   assert.equal((await request('profiles')).status, 401);
-  const newProfile = await request('profiles', { method: 'POST', session: office, data: { name: 'Eva', role: 'office', username:'eva', reset:true } });
+  const viewData = {name:'Eva Técnica', role:'technician'};
+  const newProfile = await request('profiles', {method:'POST', session:office, data:{...viewData, reset:true}});
   assert.equal(newProfile.status, 201);
-  const update = await request('profiles/' + newProfile.body.id, { method: 'PUT', session: office, data: { name: 'Eva Técnica', role: 'technician', username:'eva' } });
-  assert.equal(update.body.role, 'technician');
-  const viewData = {name:'Eva Técnica', role:'technician', username:'eva', views:['/mis-visitas','/agenda']};
-  assert.equal((await request('profiles/' + update.body.id, {method:'PUT', session:office, data:{...viewData, views:['/inventado']}})).status, 400);
-  const configured = await request('profiles/' + update.body.id, {method:'PUT', session:office, data:viewData});
-  assert.equal(configured.status, 200);
-  const evaLogin = await request('login', {method:'POST', data:{username:'eva',password:newProfile.body.temporary}});
-  assert.equal(evaLogin.status, 200);
-  const eva = {id:update.body.id, cookie:evaLogin.cookie};
-  assert.equal((await request('my-visits', {session:eva})).status, 403);
-  const permanent = randomBytes(18).toString('base64url');
-  const changed = await request('password', {method:'POST', session:eva, data:{current:newProfile.body.temporary,password:permanent}});
-  assert.equal(changed.status, 200);
-  assert.equal(changed.body.must_change, 0);
-  assert.equal((await request('me', {session:eva})).status, 401);
-  const activeEva = {id:eva.id, cookie:changed.cookie};
-  assert.equal((await request('my-visits', {session:activeEva})).status, 200);
-  assert.equal((await request('login', {method:'POST', data:{username:'eva',password:newProfile.body.temporary}})).status, 401);
-  assert.deepEqual((await request('me', {session:activeEva})).body.views, viewData.views);
-  assert.equal((await request('me', {session:technician})).body.views, null);
-  assert.equal((await request('options', { session: office })).body.users.find(user => user.id === update.body.id).name, 'Eva Técnica');
+  const eva = newProfile.body;
+  assert.equal(eva.role, 'technician');
+  assert.equal(eva.enabled, 1);
+  assert.equal(eva.username, null);
+  assert.equal(eva.temporary, undefined);
+  assert.equal((await request('options', {session:office})).body.users.find(user => user.id === eva.id).name, eva.name);
   assert.equal((await request('agenda?week=2026-11-30')).status, 401);
   assert.equal((await request('agenda?week=2026-11-31', { session: office })).status, 400);
   const client = await request('clients', { method: 'POST', session: office, data: { name: 'Planta ficticia', kind: 'Abonado' } });
@@ -84,34 +74,28 @@ test('Agenda comparte la visita con Mis visitas y conserva el realizado y los ho
   };
   assert.equal((await request(route, { method: 'POST', session: office, data: { ...data, end_time: '12:00' } })).status, 400);
   assert.equal((await request(route, { method: 'POST', session: office, data: { ...data, owner_id: ana.id } })).status, 400);
-  assert.equal((await request('queue?kind=' + encodeURIComponent('Solicitar facturación'), {session:technician})).status, 403);
-  assert.equal((await request('profiles', {session:technician})).status, 403);
-  assert.equal((await request('cases/' + serviceCase.body.id, {session:technician})).status, 403);
   const scheduled = await request(route, { method: 'POST', session: office, data });
   assert.equal(scheduled.status, 201);
-  const assigned = await request('cases/' + serviceCase.body.id, {session:technician});
-  assert.equal(assigned.status, 200);
-  assert.equal(assigned.body.canEdit, false);
-  assert.equal(assigned.body.actions[0].canEdit, false);
-  const demotion = await request('profiles/' + luis.id, { method: 'PUT', session: office, data: { name: luis.name, role: 'office', username:credentials(luis).username } });
+  assert.equal(scheduled.body.owner_id, luis.id);
+  const demotion = await request('profiles/' + luis.id, {method:'PUT', session:office, data:{
+    name:luis.name, role:'office', username:credentials(luis).username, reset:true,
+  }});
   assert.equal(demotion.status, 400);
   const noHours = await request(route, { method: 'POST', session: office, data: { ...data, start_time: '', end_time: '' } });
   assert.equal(noHours.status, 201);
   const agenda = () => request('agenda?week=2026-11-30', { session: office });
   assert.deepEqual((await agenda()).body.map(row => row.id), [scheduled.body.id, noHours.body.id]);
   assert.deepEqual((await request('agenda?week=2026-12-07', { session: office })).body, []);
-  const pending = (await request('my-visits', { session: technician })).body;
-  assert.equal(pending.length, 2);
   const mutation = { method: 'PUT', data: { version: scheduled.body.version, complete: true, observation: 'Equipo revisado' } };
-  assert.equal((await request(route + '/' + scheduled.body.id, { ...mutation, session: office })).status, 403);
-  assert.equal((await request(route + '/' + scheduled.body.id, { ...mutation, session: technician })).status, 200);
+  assert.equal((await request(route + '/' + scheduled.body.id, { ...mutation, session: technician })).status, 401);
+  assert.equal((await request(route + '/' + scheduled.body.id, { ...mutation, session: office })).status, 200);
   const [done] = (await agenda()).body;
   assert.equal(done.status, 'Completada');
-  assert.equal(done.completed_by, luis.name);
+  assert.equal(done.completed_by, ana.name);
+  assert.equal(done.owner, luis.name);
   assert.equal(done.end_time, data.end_time);
   assert.equal(done.visit_location, data.visit_location);
   assert.equal(done.origin, 'Abonado');
-  assert.equal((await request('my-visits', { session: technician })).body.length, 1);
   for (const [category, reference] of [['Flota de alquiler', 'FL-01'], ['Stock para venta', 'ST-01']]) {
     const unit = await request('internal-equipment', {method:'POST', session:office, data:{
       name:'Equipo ' + reference, category, reference, location:'Galpón de prueba',
@@ -133,11 +117,10 @@ test('Agenda comparte la visita con Mis visitas y conserva el realizado y los ho
     assert.equal(agendaRow.internal_equipment_id, unit.body.id);
     assert.equal(agendaRow.origin, category);
     assert.equal(agendaRow.equipment_plant, 'Galpón de prueba');
-    assert((await request('my-visits', {session:technician})).body.some(row => row.case_id === internal.body.id));
   }
   assert.equal((await request('clients', {session:office})).body.length, 1);
   const setup = openDatabase(database);
-  const subscriberOnly = addPerson(setup, 'Oficina Abonados', 'office', JSON.stringify(['/', '/abonados', '/agenda']));
+  const subscriberOnly = addPerson(setup, 'Oficina Abonados', 'office', JSON.stringify(['/', '/abonados', '/agenda', '/pantalla-oficina']));
   const coordinator = addPerson(setup, 'Coordinación', 'office', JSON.stringify(['/agenda','/pedidos']));
   await enableTestAccounts(setup, [subscriberOnly, coordinator]);
   setup.close();
@@ -161,19 +144,20 @@ test('Agenda comparte la visita con Mis visitas y conserva el realizado y los ho
   assert.equal((await request('clients/' + client.body.id, {session:coord})).status, 403);
   assert.equal((await request('cases', {method:'POST',session:coord,data:{client_id:client.body.id,subject:'No autorizado'}})).status, 403);
 
-  // Even a stored Oficina view may never grant a Técnico access to that API.
-  assert.equal((await request('agenda?week=2026-11-30', {session:activeEva})).status, 403);
-  const combined = {...viewData, views:['/mis-visitas','/agenda','/abonados','/equipos-internos','/']};
-  assert.equal((await request('profiles/' + eva.id, {method:'PUT',session:office,data:combined})).status, 200);
-  assert.equal((await request('options', {session:activeEva})).body.clients.length, 0);
-  assert.equal((await request('clients/' + client.body.id, {session:activeEva})).status, 403);
-  assert.equal((await request('internal-equipment', {method:'POST',session:activeEva,data:{}})).status, 403);
-
   const conflictDay = '2026-12-01';
+  const officeSummary = async (session = office, date = '2026-12-07') => {
+    const response = await request('office-summary?date=' + date, {session});
+    assert.equal(response.status, 200);
+    return response.body;
+  };
+  const priorOverdue = (await officeSummary()).overdue_visits;
+  const priorScopedOverdue = (await officeSummary(scoped)).overdue_visits;
   const block = {...data, due_date:conflictDay, start_time:'09:00', end_time:'10:00'};
   const otherRoute = 'cases/' + restricted.body.id + '/actions';
   const occupied = await request(otherRoute, {method:'POST',session:office,data:block});
   assert.equal(occupied.status, 201);
+  assert.equal((await officeSummary()).overdue_visits, priorOverdue + 1);
+  assert.equal((await officeSummary(scoped)).overdue_visits, priorScopedOverdue);
   const across = {...block,start_time:'09:30',end_time:'10:30'};
   const warning = await request(route, {method:'POST', session:scoped, data:across});
   assert.equal(warning.status, 409);
@@ -205,6 +189,7 @@ test('Agenda comparte la visita con Mis visitas y conserva el realizado y los ho
   const orderKind = 'queue?kind=' + encodeURIComponent('Pedir servicio');
   const orderRow = async session => (await request(orderKind, {session})).body.find(row => row.action_id === order.body.id);
   assert.deepEqual((await orderRow(office)).linked_visits, []);
+  assert.equal((await orderRow(office)).awaiting_review, false);
   const linkedInput = {...data, due_date:'2026-12-06', service_order_id:order.body.id};
   assert.equal((await request(otherRoute, {method:'POST',session:office,data:linkedInput})).status, 400);
   assert.equal((await request(route, {method:'POST',session:office,data:{
@@ -220,27 +205,44 @@ test('Agenda comparte la visita con Mis visitas y conserva el realizado y los ho
     data:{...data,due_date:'2026-12-06',start_time:'11:00',end_time:'12:00',version:linked.body.version}});
   assert.equal(moved.body.service_order_id, order.body.id);
   assert.equal((await request(route + '/' + scheduled.body.id, {method:'PUT',session:office,
-    data:{...linkedInput,version:done.version}})).status, 400);
+    data:{...linkedInput,version:done.version}})).status, 409);
   assert.deepEqual((await orderRow(office)).linked_visits.map(visit => visit.id), [linked.body.id, secondVisit.body.id]);
+  const beforeCompletion = await officeSummary();
+  assert.equal((await officeSummary(office, '2026-12-06')).overdue_visits, beforeCompletion.overdue_visits - 2);
 
-  const recorded = await request(route + '/' + linked.body.id, {method:'PUT',session:technician,
+  const recorded = await request(route + '/' + linked.body.id, {method:'PUT',session:coord,
     data:{complete:true,version:moved.body.version,observation:'Observación ficticia guardada'}});
   assert.equal(recorded.status, 200);
-  const visitHistory = (await request('my-visits?realizadas=1', {session:technician})).body;
-  const myCompleted = visitHistory.find(visit => visit.action_id === linked.body.id);
+  const myCompleted = (await agenda()).body.find(visit => visit.id === linked.body.id);
   assert.equal(myCompleted.observation, 'Observación ficticia guardada');
-  assert.equal(myCompleted.completed_by, luis.name);
+  assert.equal(myCompleted.completed_by, coordinator.name);
+  assert.equal(myCompleted.owner_id, luis.id);
   assert.ok(Date.parse(myCompleted.completed_at));
   assert.equal((await orderRow(office)).linked_visits[0].status, 'Completada');
-  assert(!(await request('my-visits', {session:technician})).body.some(row => row.action_id === linked.body.id));
-  assert(!(await request('my-visits?realizadas=1', {session:activeEva})).body.some(row => row.action_id === linked.body.id));
+  assert.equal((await orderRow(office)).awaiting_review, false);
+  assert.equal((await officeSummary()).overdue_visits, beforeCompletion.overdue_visits - 1);
+  assert.equal((await officeSummary()).orders_awaiting_review, beforeCompletion.orders_awaiting_review);
+
+  const secondRecorded = await request(route + '/' + secondVisit.body.id, {method:'PUT',session:coord,
+    data:{complete:true,version:secondVisit.body.version}});
+  assert.equal(secondRecorded.status, 200);
+  assert.equal((await orderRow(office)).awaiting_review, true);
+  assert.equal((await officeSummary()).orders_awaiting_review, beforeCompletion.orders_awaiting_review + 1);
+  const closedOrder = await request(route + '/' + order.body.id, {method:'PUT',session:office,
+    data:{complete:true,version:order.body.version}});
+  assert.equal(closedOrder.status, 200);
+  assert.equal((await officeSummary()).orders_awaiting_review, beforeCompletion.orders_awaiting_review);
+  const storedCase = async () => (await request('cases/' + serviceCase.body.id, {session:office})).body;
+  const beforeRejectedVisit = await storedCase();
+  const fromClosedOrder = await request(route, {method:'POST',session:office,data:linkedInput});
+  assert.equal(fromClosedOrder.status, 409);
+  assert.match(fromClosedOrder.body.error, /pedido ya está listo/);
+  assert.deepEqual(await storedCase(), beforeRejectedVisit);
 
   const historic = await request(route, {method:'POST',session:office,data:{...block,owner_id:eva.id}});
   assert.equal(historic.status, 201);
   const disabled = await request('profiles/' + eva.id, {method:'PUT', session:office, data:{...viewData, enabled:false}});
   assert.equal(disabled.body.enabled, 0);
-  assert.equal((await request('me', {session:activeEva})).status, 401);
-  assert.equal((await request('login', {method:'POST', data:{username:'eva',password:permanent}})).status, 401);
   assert(!(await request('options', {session:office})).body.users.some(row => row.id === eva.id));
   assert((await agenda()).body.some(row => row.id === historic.body.id && row.owner_id === eva.id));
   assert.equal((await request(route, {method:'POST',session:office,data:{...block,owner_id:eva.id}})).status, 400);

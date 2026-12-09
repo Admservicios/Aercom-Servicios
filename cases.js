@@ -1,4 +1,8 @@
 import { createHash } from 'node:crypto';
+import { quickActions, actionStatuses, visitsReadyForReview } from './action-types.js';
+import { quoteFiles, quoteHours } from './quote-data.js';
+
+export { quickActions, actionStatuses } from './action-types.js';
 
 export class HttpError extends Error {
   constructor(status, message, details) {
@@ -13,8 +17,10 @@ const visitLabels = {
   visit_location: 'ubicación', shift: 'turno',
 };
 const visitColumns = Object.keys(visitLabels);
-const quoteLabels = {quote_hours:'Horas de mano de obra', quote_parts:'Repuestos', quote_extras:'Adicionales'};
+const quoteLabels = {quote_hours:'Horas totales', quote_technicians:'Cantidad de técnicos',
+  quote_hours_per_technician:'Horas por técnico', quote_parts:'Repuestos', quote_extras:'Adicionales'};
 const quoteColumns = Object.keys(quoteLabels);
+const quoteColumnTypes = {quote_hours:'REAL', quote_technicians:'INTEGER', quote_hours_per_technician:'REAL'};
 const editableActionColumns = ['owner_id','status','due_date','note', ...visitColumns, ...quoteColumns];
 
 export function initializeCases(db) {
@@ -35,6 +41,12 @@ export function initializeCases(db) {
       due_date TEXT NOT NULL, note TEXT NOT NULL, pending_since TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1
     );
     CREATE INDEX IF NOT EXISTS actions_case ON actions(case_id);
+    CREATE TABLE IF NOT EXISTS quote_attachments (
+      id INTEGER PRIMARY KEY, action_id INTEGER NOT NULL REFERENCES actions(id),
+      category TEXT NOT NULL CHECK(category IN ('parts', 'attachment')),
+      name TEXT NOT NULL, mime TEXT NOT NULL, content BLOB NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS quote_attachments_action ON quote_attachments(action_id);
     CREATE TABLE IF NOT EXISTS history (
       id INTEGER PRIMARY KEY, case_id INTEGER NOT NULL REFERENCES cases(id),
       author_id INTEGER NOT NULL REFERENCES users(id), timestamp TEXT NOT NULL,
@@ -52,8 +64,7 @@ export function initializeCases(db) {
     }
     for (const column of quoteColumns) {
       if (!actionColumns.some(item => item.name === column)) {
-        db.exec(column === 'quote_hours' ? 'ALTER TABLE actions ADD COLUMN quote_hours REAL'
-          : `ALTER TABLE actions ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
+        db.exec(`ALTER TABLE actions ADD COLUMN ${column} ${quoteColumnTypes[column] ?? "TEXT NOT NULL DEFAULT ''"}`);
       }
     }
     if (!actionColumns.some(column => column.name === 'service_order_id')) {
@@ -87,6 +98,15 @@ export function linkedId(db, table, value, label, optional = false) {
     throw new HttpError(400, 'Seleccioná ' + label + ' válido.');
   }
   return Number(value);
+}
+
+function responsibleId(db, value, previousId, optional = false) {
+  const id = linkedId(db, 'users', value, 'un responsable', optional);
+  if (id !== null && id !== previousId &&
+      !db.prepare('SELECT enabled FROM users WHERE id = ?').get(id).enabled) {
+    throw new HttpError(400, 'Seleccioná un responsable activo.');
+  }
+  return id;
 }
 
 export function createClient(db, data) {
@@ -148,8 +168,8 @@ function caseEquipment(db, clientId, value) {
 
 function caseFields(db, data, previous, author) {
   const owner = previous
-    ? data.owner_id === undefined ? previous.owner_id : linkedId(db, 'users', data.owner_id, 'un responsable', true)
-    : author;
+    ? data.owner_id === undefined ? previous.owner_id : responsibleId(db, data.owner_id, previous.owner_id, true)
+    : responsibleId(db, author);
   const internalId = data.internal_equipment_id ?? previous?.internal_equipment_id;
   if (internalId) {
     if (data.client_id || data.equipment_id) throw new HttpError(400, 'Elegí un cliente o un equipo propio.');
@@ -206,10 +226,6 @@ export function createCase(db, data, author) {
   });
 }
 
-export const quickActions = ['Solicitar cotización', 'Pedir servicio', 'Agendar visita', 'Solicitar facturación'];
-const legacyActions = ['Análisis', 'Cotización', 'Aprobación', 'Pedido', 'Visita', 'Resultado', 'Factura', 'Cierre'];
-export const actionStatuses = ['Pendiente', 'En curso', 'Completada'];
-
 function readSnapshot(db, operation) {
   return transaction(db, operation, 'BEGIN');
 }
@@ -233,10 +249,24 @@ export function actionsFor(db, id) {
   `).all(id);
 }
 
+function quoteAttachments(db, actionId) {
+  return db.prepare(`
+    SELECT id, category, name, mime, length(content) AS size
+    FROM quote_attachments WHERE action_id = ? ORDER BY id
+  `).all(actionId);
+}
+
+export function quoteAttachment(db, actionId, fileId) {
+  const file = db.prepare('SELECT name, mime, content FROM quote_attachments WHERE id = ? AND action_id = ?').get(fileId, actionId);
+  if (!file) throw new HttpError(404, 'Adjunto no encontrado.');
+  return file;
+}
+
 export function detail(db, id) {
   return readSnapshot(db, () => {
     const row = getCase(db, id);
-    const actions = actionsFor(db, id);
+    const actions = actionsFor(db, id).map(action => action.kind === 'Solicitar cotización'
+      ? {...action, attachments:quoteAttachments(db, action.id)} : action);
     const history = db.prepare(`
       SELECT id, timestamp, description, author_name AS author
       FROM history WHERE case_id = ? ORDER BY history.id DESC
@@ -269,9 +299,9 @@ export function updateCase(db, id, data, author) {
   });
 }
 
-function actionFields(db, data, kind) {
-  if (![...quickActions, ...legacyActions].includes(kind) || !actionStatuses.includes(data.status)) {
-    throw new HttpError(400, 'Seleccioná un tipo y un estado válidos.');
+function actionFields(db, data, kind, previous) {
+  if (!actionStatuses.includes(data.status)) {
+    throw new HttpError(400, 'Seleccioná un estado válido.');
   }
   const due = field(data.due_date, 'fecha prevista', 10);
   if (kind === 'Agendar visita' && !due) throw new HttpError(400, 'Elegí la fecha de la visita.');
@@ -279,9 +309,9 @@ function actionFields(db, data, kind) {
       !Number.isFinite(Date.parse(due)) || new Date(due).toISOString().slice(0, 10) !== due)) {
     throw new HttpError(400, 'Ingresá una fecha válida.');
   }
-  const owner = linkedId(db, 'users', data.owner_id, 'un responsable');
+  const owner = responsibleId(db, data.owner_id, previous?.owner_id);
   return [owner, data.status, due,
-    field(data.note, 'detalle', 3000, quickActions.includes(kind) && kind !== 'Agendar visita')];
+    field(data.note, 'detalle', 3000, kind !== 'Agendar visita')];
 }
 
 function visitFields(data, previous, kind) {
@@ -302,7 +332,7 @@ function visitFields(data, previous, kind) {
 function checkVisitSchedule(db, values, previous, confirmation) {
   const [owner, status, date, , start, end] = values;
   const changed = !previous || previous.owner_id !== owner || previous.due_date !== date ||
-    previous.start_time !== start || previous.end_time !== end || previous.status === 'Completada';
+    previous.start_time !== start || previous.end_time !== end;
   if (!changed || status === 'Completada' && previous?.owner_id === owner) return;
   const person = db.prepare('SELECT name, role, enabled FROM users WHERE id = ?').get(owner);
   if (person.role !== 'technician' || !person.enabled) throw new HttpError(400, 'Seleccioná un técnico activo para la visita.');
@@ -330,26 +360,40 @@ function checkVisitSchedule(db, values, previous, confirmation) {
 function visitOrder(db, caseId, kind, data, previous) {
   if (data.service_order_id == null || data.service_order_id === '') return previous?.service_order_id ?? null;
   const orderId = Number(data.service_order_id);
-  if (kind !== 'Agendar visita' || !Number.isSafeInteger(orderId) || orderId <= 0 ||
-      !db.prepare("SELECT id FROM actions WHERE id = ? AND case_id = ? AND kind = 'Pedir servicio'").get(orderId, caseId)) {
+  const order = kind === 'Agendar visita' && Number.isSafeInteger(orderId) && orderId > 0 &&
+    db.prepare("SELECT status FROM actions WHERE id = ? AND case_id = ? AND kind = 'Pedir servicio'").get(orderId, caseId);
+  if (!order) {
     throw new HttpError(400, 'Seleccioná un pedido de servicio del mismo caso.');
   }
   if (previous && orderId !== previous.service_order_id) {
     throw new HttpError(400, 'El vínculo con el pedido se establece al agendar desde la bandeja.');
   }
+  if (!previous && order.status === 'Completada') {
+    throw new HttpError(409, 'El pedido ya está listo. Si necesitás otra visita, agendala desde un pedido abierto o directamente desde el caso.');
+  }
   return orderId;
 }
 
 function quoteFields(data, previous, kind) {
-  if (kind !== 'Solicitar cotización') return [null, '', ''];
+  if (kind !== 'Solicitar cotización') return [null, null, null, '', ''];
   const read = key => Object.hasOwn(data, key) ? data[key] : previous?.[key];
-  const raw = read('quote_hours');
-  const text = typeof raw === 'number' ? String(raw) : field(raw, 'horas de mano de obra', 20);
-  const hours = text ? Number(text.replace(',', '.')) : null;
-  if (text && (!/^\d+(?:[.,]\d+)?$/.test(text) || !Number.isFinite(hours))) {
-    throw new HttpError(400, 'Ingresá horas de mano de obra como un número mayor o igual a cero.');
+  try {
+    return [...quoteHours(data, previous), field(read('quote_parts'), 'repuestos', 3000),
+      field(read('quote_extras'), 'adicionales', 3000)];
+  } catch (error) {
+    throw new HttpError(400, error.message);
   }
-  return [hours, field(read('quote_parts'), 'repuestos', 3000), field(read('quote_extras'), 'adicionales', 3000)];
+}
+
+function newQuoteAttachments(db, kind, data, previous) {
+  if (!Object.hasOwn(data, 'quote_files')) return [];
+  if (kind !== 'Solicitar cotización') throw new HttpError(400, 'Los adjuntos se guardan en solicitudes de cotización.');
+  try {
+    return quoteFiles(data.quote_files, previous ? quoteAttachments(db, previous.id) : [],
+      encoded => Buffer.from(encoded, 'base64'));
+  } catch (error) {
+    throw new HttpError(400, error.message);
+  }
 }
 
 export function saveAction(db, caseId, data, author, actionId) {
@@ -357,45 +401,58 @@ export function saveAction(db, caseId, data, author, actionId) {
     ensureOpen(getCase(db, caseId));
     const previous = actionId && actionsFor(db, caseId).find(action => action.id === actionId);
     if (actionId && !previous) throw new HttpError(404, 'Acción no encontrada.');
-    if (previous) checkVersion(previous, data);
-    if (previous && data.complete === true) {
-      data = { ...previous, status: 'Completada', observation: data.observation };
-    }
     const kind = previous ? previous.kind : data.kind;
-    const orderId = visitOrder(db, caseId, kind, data, previous);
-    if (!previous && kind === 'Cierre') throw new HttpError(400, 'El cierre administrativo quedó fuera del seguimiento.');
-    const completing = data.status === 'Completada' && previous?.status !== 'Completada';
-    if (completing && kind === 'Agendar visita' &&
-        (Number(data.owner_id) !== author || (previous && previous.owner_id !== author))) {
-      throw new HttpError(403, 'La visita la marca como realizada el técnico asignado.');
+    if (!quickActions.includes(kind)) throw new HttpError(400, 'Seleccioná un tipo de acción vigente.');
+    const complete = data.complete === true;
+    if (complete && !previous) throw new HttpError(400, 'Registrá la acción antes de completarla.');
+    if (kind === 'Agendar visita' && previous && (complete || (previous.status !== 'Completada' && data.status === 'Completada')) &&
+        !db.prepare("SELECT id FROM users WHERE id = ? AND enabled = 1 AND role = 'office'").get(author)) {
+      throw new HttpError(403, 'El resultado lo registra una cuenta activa de Oficina.');
     }
+    if (previous?.status === 'Completada') {
+      if (complete && (data.observation === undefined ||
+          field(data.observation, 'observación', 3000) === previous.observation)) return previous;
+      throw new HttpError(409, 'La acción ya está completada.');
+    }
+    if (previous) checkVersion(previous, data);
+    if (complete) data = { ...previous, status: 'Completada', observation: data.observation };
+    const orderId = visitOrder(db, caseId, kind, data, previous);
     const observation = data.observation === undefined ? previous?.observation ?? '' : field(data.observation, 'observación', 3000);
-    const values = [...actionFields(db, data, kind), ...visitFields(data, previous, kind), ...quoteFields(data, previous, kind)];
+    const values = [...actionFields(db, data, kind, previous), ...visitFields(data, previous, kind), ...quoteFields(data, previous, kind)];
+    const attachments = newQuoteAttachments(db, kind, data, previous);
     if (kind === 'Agendar visita') {
       if (!previous && values[1] === 'Completada') throw new HttpError(400, 'Agendá la visita antes de marcarla como realizada.');
       checkVisitSchedule(db, values, previous, data.overlap_confirmation);
     }
-    if (previous && previous.observation === observation && values.every((value, index) => value === previous[editableActionColumns[index]])) return previous;
+    if (previous && !attachments.length && previous.observation === observation &&
+        values.every((value, index) => value === previous[editableActionColumns[index]])) return previous;
     const timestamp = new Date().toISOString();
-    const since = previous && previous.owner_id === values[0] && previous.status !== 'Completada'
-      ? previous.pending_since : timestamp;
-    const completedAt = completing ? timestamp : data.status === 'Completada' ? previous?.completed_at ?? '' : '';
-    const completedBy = completing ? db.prepare('SELECT name FROM users WHERE id = ?').get(author).name
-      : data.status === 'Completada' ? previous?.completed_by ?? '' : '';
-    const completion = [completedAt, completedBy, data.status === 'Completada' ? observation : ''];
+    const since = previous && previous.owner_id === values[0] ? previous.pending_since : timestamp;
+    const completion = values[1] === 'Completada'
+      ? [timestamp, db.prepare('SELECT name FROM users WHERE id = ?').get(author).name, observation]
+      : ['', '', ''];
     const row = previous
-      ? db.prepare('UPDATE actions SET owner_id = ?, status = ?, due_date = ?, note = ?, start_time = ?, end_time = ?, service = ?, visit_location = ?, shift = ?, quote_hours = ?, quote_parts = ?, quote_extras = ?, pending_since = ?, completed_at = ?, completed_by = ?, observation = ?, version = version + 1 WHERE id = ? RETURNING *')
+      ? db.prepare(`UPDATE actions SET owner_id = ?, status = ?, due_date = ?, note = ?, start_time = ?, end_time = ?, service = ?, visit_location = ?, shift = ?,
+        ${quoteColumns.map(column => column + ' = ?').join(', ')}, pending_since = ?, completed_at = ?, completed_by = ?, observation = ?,
+        version = version + 1 WHERE id = ? RETURNING *`)
         .get(...values, since, ...completion, actionId)
-      : db.prepare('INSERT INTO actions (case_id, kind, owner_id, status, due_date, note, start_time, end_time, service, visit_location, shift, quote_hours, quote_parts, quote_extras, pending_since, completed_at, completed_by, observation, service_order_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *')
+      : db.prepare(`INSERT INTO actions (case_id, kind, owner_id, status, due_date, note, start_time, end_time, service, visit_location, shift,
+        ${quoteColumns.join(', ')}, pending_since, completed_at, completed_by, observation, service_order_id)
+        VALUES (?, ?, ${values.map(() => '?').join(', ')}, ?, ?, ?, ?, ?) RETURNING *`)
         .get(caseId, kind, ...values, since, ...completion, orderId);
     const owner = db.prepare('SELECT name FROM users WHERE id = ?').get(row.owner_id).name;
     const description = previous
-      ? 'Acción actualizada · ' + kind + ' · ' + changedFields(previous, { ...row, owner }, {
+      ? ['Acción actualizada', kind, changedFields(previous, { ...row, owner }, {
         status: 'Estado', owner: 'Responsable', due_date: 'Fecha prevista', note: 'Detalle', observation: 'Observación', ...visitLabels, ...quoteLabels,
-      })
+      })].filter(Boolean).join(' · ')
       : ['Acción registrada', kind, row.status, owner, row.due_date, row.note, orderId && 'Pedido #' + orderId].filter(Boolean).join(' · ');
-    record(db, caseId, author, timestamp, description);
-    return row;
+    if (attachments.length) {
+      const insert = db.prepare('INSERT INTO quote_attachments (action_id, category, name, mime, content) VALUES (?, ?, ?, ?, ?)');
+      for (const file of attachments) insert.run(row.id, file.category, file.name, file.mime, file.content);
+    }
+    const fileHistory = attachments.length ? ' · Archivos agregados: ' + attachments.map(file => file.name).join(', ') : '';
+    record(db, caseId, author, timestamp, description + fileHistory);
+    return kind === 'Solicitar cotización' ? {...row, attachments:quoteAttachments(db, row.id)} : row;
   });
 }
 
@@ -457,8 +514,12 @@ export function actionQueue(db, kind, personId = null, includeCompleted = false)
     ) AND (? IS NULL OR actions.owner_id = ?)
     ORDER BY NULLIF(actions.due_date, '') IS NULL, actions.due_date, actions.pending_since, actions.id
   `).all(kind, Number(includeCompleted), personId, personId);
-  return rows.map(({linked_visits, ...row}) => kind === 'Pedir servicio'
-    ? {...row, linked_visits:JSON.parse(linked_visits)} : row);
+  return rows.map(({linked_visits, ...row}) => {
+    if (kind !== 'Pedir servicio') return row;
+    const visits = JSON.parse(linked_visits);
+    return {...row, linked_visits:visits,
+      awaiting_review:row.status !== 'Completada' && visitsReadyForReview(visits)};
+  });
 }
 
 

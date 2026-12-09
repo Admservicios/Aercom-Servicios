@@ -3,8 +3,6 @@ const demoPeople = [
   {id:3,name:'Eva Técnica'}, {id:4,name:'Marta Administración'},
   {id:5,name:'Bruno Técnico'}, {id:6,name:'Vera Técnica de campo'},
 ].map(person => ({...person, role:[2,5,6].includes(person.id) ? 'technician' : 'office'}));
-const demoQuickActions = ['Solicitar cotización','Pedir servicio','Agendar visita','Solicitar facturación'];
-const demoActionStatuses = ['Pendiente','En curso','Completada'];
 const demoKey = 'aercom-demo-unificada-v1';
 const demoPersonKey = demoKey + '-person';
 const demoTime = new Date().toISOString();
@@ -66,10 +64,18 @@ async function demoApi(path, method = 'GET', data = {}) {
   const demoPerson = id => state.profiles.find(row => row.id === Number(id));
   const user = demoPerson(sessionStorage.getItem(demoPersonKey));
   const now = new Date().toISOString();
-  const save = result => { sessionStorage.setItem(demoKey, JSON.stringify(state)); return result; };
+  const save = result => {
+    try { sessionStorage.setItem(demoKey, JSON.stringify(state)); }
+    catch (error) {
+      if (error.name !== 'QuotaExceededError') throw error;
+      throw demoError(413,'La demo alcanzó el espacio disponible en esta pestaña. Probá con archivos más chicos.');
+    }
+    return result;
+  };
   const view = row => {
     const client = state.clients.find(client => client.id === row.client_id);
-    const actions = row.actions.map(action => ({...action,owner:demoPerson(action.owner_id)?.name}));
+    const actions = row.actions.map(action => ({...action,owner:demoPerson(action.owner_id)?.name,
+      canComplete:action.kind !== 'Agendar visita' || visibleViews(user).includes('/agenda')}));
     const next = actions.find(action => action.status === 'En curso') || actions.find(action => action.status === 'Pendiente') ||
       (!actions.length ? {kind:'',owner:demoPerson(row.owner_id)?.name,pending_since:row.assigned_at} : null);
     const equipment = demoEquipment(state).find(item => item.id === row.equipment_id);
@@ -78,14 +84,14 @@ async function demoApi(path, method = 'GET', data = {}) {
       without_pending:!row.closed_at && actions.length > 0 && actions.every(action => action.status === 'Completada')};
   };
   const log = (row, description) => row.history.unshift({author:user.name,timestamp:now,description});
-  if (route === 'people') return state.profiles;
+  if (route === 'people') return state.profiles.filter(person => person.role === 'office');
   if (route === 'selection') {
     const chosen = demoPerson(data.person_id);
-    if (!chosen) throw demoError(400,'Elegí un nombre de la lista.');
+    if (chosen?.role !== 'office') throw demoError(400,'Elegí un nombre de Oficina de la lista.');
     sessionStorage.setItem(demoPersonKey, String(chosen.id));
     return chosen;
   }
-  if (!user) throw demoError(401,'Elegí tu nombre para continuar.');
+  if (user?.role !== 'office') throw demoError(401,'Elegí tu nombre para continuar.');
   if (route === 'me') return user;
   if (route === 'clear-selection') { sessionStorage.removeItem(demoPersonKey); return {}; }
   if (route === 'profiles' && method === 'GET') return state.profiles;
@@ -123,7 +129,8 @@ async function demoApi(path, method = 'GET', data = {}) {
     state.internalUnits.push(unit);
     return save(unit);
   }
-  if (route === 'options') return {clients:state.clients,users:state.profiles,equipment:demoEquipment(state),quickActions:demoQuickActions,actionStatuses:demoActionStatuses};
+  if (route === 'options') return {clients:state.clients,users:state.profiles,equipment:demoEquipment(state),quickActions:demoQuickActions,
+    actionStatuses:demoActionStatuses,quoteFileLimits};
   if (route === 'clients' && method === 'GET') return state.clients;
   const expiryRoute = /^clients\/(\d+)\/contracts\/(\d+)$/.exec(route);
   if (expiryRoute && method === 'PUT') {
@@ -171,11 +178,14 @@ async function demoApi(path, method = 'GET', data = {}) {
   }
   if (route === 'office-summary') {
     const date = url.searchParams.get('date');
-    const [visits, contracts, ...queues] = await Promise.all([
+    const [visits, contracts, openVisits, ...queues] = await Promise.all([
       demoApi('agenda?week=' + date), demoApi('contract-deadlines'),
+      demoApi('queue?kind=Agendar%20visita'),
       ...tvQueueKinds.map(([kind]) => demoApi('queue?kind=' + encodeURIComponent(kind))),
     ]);
-    return {visits, contracts, queues};
+    return {visits, contracts, queues,
+      overdue_visits:openVisits.filter(row => row.due_date && row.due_date < date).length,
+      orders_awaiting_review:queues[1].filter(row => row.awaiting_review).length};
   }
   if (route === 'contract-deadlines') return state.contracts.filter(row => row.expires_on)
     .map(row => ({due_date:row.expires_on,client:state.clients.find(client => client.id === row.client_id).name}));
@@ -183,15 +193,18 @@ async function demoApi(path, method = 'GET', data = {}) {
     .filter(action => action.kind === 'Agendar visita' && demoPerson(action.owner_id)?.role === 'technician' && action.due_date >= url.searchParams.get('week') &&
       action.due_date < localDateKey(offsetDay(new Date(url.searchParams.get('week') + 'T12:00:00'), 7)))
     .map(action => ({...action, case_id: row.id, subject: row.subject, client: row.client, origin:row.kind, equipment: row.equipment, internal_equipment_id: row.internal_equipment_id, equipment_plant: row.equipment_plant})));
-  if (route === 'my-pending' || route === 'my-visits' || route === 'queue') {
-    const kind = route === 'my-visits' ? 'Agendar visita' : url.searchParams.get('kind');
+  if (route === 'my-pending' || route === 'queue') {
+    const kind = url.searchParams.get('kind');
     return state.cases.flatMap(view).flatMap(row => {
       const info = {case_id:row.id,subject:row.subject,client:row.client,equipment:row.equipment,origin:row.kind};
-      const includeDone = route === 'my-visits' && url.searchParams.get('realizadas') === '1';
-      const open = row.actions.filter(action => (action.status !== 'Completada' || includeDone) &&
+      const open = row.actions.filter(action => action.status !== 'Completada' &&
         (!kind || action.kind === kind) && (route === 'queue' || action.owner_id === user.id))
-        .map(action => ({...action,...info,action_id:action.id,
-          ...(action.kind === 'Pedir servicio' && {linked_visits:row.actions.filter(visit => visit.service_order_id === action.id)})}));
+        .map(action => {
+          const result = {...action,...info,action_id:action.id};
+          if (action.kind !== 'Pedir servicio') return result;
+          const visits = row.actions.filter(visit => visit.service_order_id === action.id);
+          return {...result, linked_visits:visits, awaiting_review:visitsReadyForReview(visits)};
+        });
       if (route === 'my-pending' && !row.without_pending && row.owner_id === user.id) open.unshift({...info,kind:'Responsable del caso',
         status:'Abierto',pending_since:row.assigned_at,due_date:''});
       return open;
@@ -236,7 +249,7 @@ async function demoApi(path, method = 'GET', data = {}) {
   if (!demoQuickActions.includes(kind)) throw demoError(400,'Elegí una acción válida.');
   const visit = kind === 'Agendar visita';
   if (action && data.complete === true) {
-    if (visit && action.owner_id !== user.id) throw demoError(403,'La visita la marca como realizada el técnico asignado.');
+    if (visit && !visibleViews(user).includes('/agenda')) throw demoError(403,'El resultado lo registra Oficina con acceso a Agenda.');
     Object.assign(action,{status:'Completada',completed_at:now,completed_by:user.name,
       observation:demoLabel(data.observation),version:action.version + 1});
     log(row,[kind,visit ? 'Realizado' : 'Listo',action.observation].filter(Boolean).join(' · '));
@@ -267,9 +280,12 @@ async function demoApi(path, method = 'GET', data = {}) {
     }
   }
   const orderId = data.service_order_id ? Number(data.service_order_id) : null;
-  if (orderId && (!visit || !row.actions.some(item => item.id === orderId && item.kind === 'Pedir servicio') ||
-      (action && action.service_order_id !== orderId))) {
+  const order = orderId && row.actions.find(item => item.id === orderId && item.kind === 'Pedir servicio');
+  if (orderId && (!visit || !order || (action && action.service_order_id !== orderId))) {
     throw demoError(400,'Seleccioná un pedido de servicio del mismo caso.');
+  }
+  if (!action && order?.status === 'Completada') {
+    throw demoError(409, 'El pedido ya está listo. Si necesitás otra visita, agendala desde un pedido abierto o directamente desde el caso.');
   }
   const visitDetails = visit ? {
     service_order_id:action?.service_order_id ?? orderId,
@@ -277,14 +293,23 @@ async function demoApi(path, method = 'GET', data = {}) {
     visit_location: demoLabel(data.visit_location ?? action?.visit_location),
     shift: demoLabel(data.shift ?? action?.shift),
   } : {};
-  const rawHours = demoLabel(data.quote_hours ?? action?.quote_hours);
-  const quoteDetails = kind === 'Solicitar cotización' ? {
-    quote_hours:rawHours ? Number(rawHours.replace(',', '.')) : null,
-    quote_parts:demoLabel(data.quote_parts ?? action?.quote_parts),
-    quote_extras:demoLabel(data.quote_extras ?? action?.quote_extras),
-  } : {};
-  if (kind === 'Solicitar cotización' && rawHours && !/^\d+(?:[,.]\d+)?$/.test(rawHours)) {
-    throw demoError(400,'Ingresá horas de mano de obra como un número mayor o igual a cero.');
+  let quoteDetails = {};
+  if (kind === 'Solicitar cotización') {
+    try {
+      const [total, technicians, hours] = quoteHours(data, action);
+      const saved = action?.attachments ?? [];
+      const added = quoteFiles(data.quote_files ?? [], saved,
+        encoded => Uint8Array.from(atob(encoded), char => char.charCodeAt(0)));
+      quoteDetails = {
+        quote_hours:total, quote_technicians:technicians, quote_hours_per_technician:hours,
+        quote_parts:demoLabel(data.quote_parts ?? action?.quote_parts),
+        quote_extras:demoLabel(data.quote_extras ?? action?.quote_extras),
+        attachments:saved.concat(added.map(({name,category,mime,size}, index) =>
+          ({id:demoId(saved) + index, name, category, mime, size, data:data.quote_files[index].data}))),
+      };
+    } catch (error) {
+      throw demoError(400,error.message);
+    }
   }
   const updated = {...visitDetails,...quoteDetails,id:action?.id ?? demoId(row.actions),kind,owner_id:owner.id,note,due_date,
     status:data.status === 'En curso' ? 'En curso' : 'Pendiente',

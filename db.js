@@ -1,6 +1,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { initializeCases } from './cases.js';
+import { initializeClientRecords } from './client-records.js';
 
 export const databasePath = () => resolve(process.env.AERCOM_DB || 'data/aercom.sqlite');
 
@@ -9,6 +11,19 @@ export function openDatabase(path = databasePath()) {
   const db = new DatabaseSync(path, { timeout: 5000 });
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON');
   return db;
+}
+
+export function openApplicationDatabase(path) {
+  const db = openDatabase(path);
+  try {
+    initializePeople(db);
+    initializeCases(db);
+    initializeClientRecords(db);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 }
 
 const usersSchema = `CREATE TABLE IF NOT EXISTS users (

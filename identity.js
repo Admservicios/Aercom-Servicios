@@ -9,7 +9,7 @@ export function people(db) {
 }
 
 export const menuViews = new Set(['/', '/mis-pendientes', '/cotizaciones', '/pedidos', '/agenda',
-  '/facturacion', '/pantalla-oficina', '/abonados', '/terceros', '/equipos-internos', '/mis-visitas']);
+  '/facturacion', '/pantalla-oficina', '/abonados', '/terceros', '/equipos-internos']);
 
 function readProfile({menu_views, ...person}) {
   return {...person, views:menu_views ? JSON.parse(menu_views) : null};
