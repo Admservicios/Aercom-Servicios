@@ -1,19 +1,16 @@
-name: Publicar demo de Aercom Servicios
+name: Verificar demo de Aercom Servicios
 
-on: workflow_dispatch
+on:
+  push:
+    branches: [entrega/seguimiento-de-casos]
+  workflow_dispatch:
 
-permissions: {}
-
-concurrency:
-  group: github-pages
-  cancel-in-progress: false
+permissions:
+  contents: read
 
 jobs:
-  build:
-    if: github.ref == 'refs/heads/entrega/seguimiento-de-casos'
+  verify:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -23,24 +20,11 @@ jobs:
           node-version: '24'
       - name: Probar la aplicación
         run: npm test
-      - name: Generar y verificar la demo
+      - name: Verificar la página de entrada de la demo
         run: |
-          mkdir -p _site
-          node scripts/build-demo.mjs _site/index.html
-          node scripts/check-demo.mjs _site/index.html
-      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
-        with:
-          path: _site
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+          node scripts/build-demo.mjs "$RUNNER_TEMP/aercom-demo.html"
+          if ! cmp -s index.html "$RUNNER_TEMP/aercom-demo.html"; then
+            echo "Regenerá index.html con node scripts/build-demo.mjs index.html"
+            exit 1
+          fi
+          node scripts/check-demo.mjs index.html

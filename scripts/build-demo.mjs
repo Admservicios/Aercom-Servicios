@@ -46,7 +46,7 @@ let html = read('../public/index.html').replaceAll('href="/', 'href="#/');
 html = replace(html, '<link rel="stylesheet" href="#/style.css">', '<style>\n' + css + `
 .demo-banner{padding:12px 22px;background:#edf6f3;color:#214b45;border-bottom:1px solid #d7e8e3;font-size:13px}
 </style>`);
-html = replace(html, '<script type="module" src="/app.js"></script>', '');
+html = replace(html, '  <script type="module" src="/app.js"></script>\n', '');
 html = replace(html, '<div class="workspace"><main', '<div class="workspace"><div class="demo-banner"><strong>Demo de oficina y agenda</strong> · Datos ficticios. Los cambios se guardan en esta pestaña.</div><main');
 html = replace(html, '</body>', '<script>\n' + app.replaceAll('</script', '<\\/script') + '\n</script>\n</body>');
 writeFileSync(destination, html);

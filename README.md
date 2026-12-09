@@ -39,11 +39,16 @@ La base predeterminada es `data/aercom.sqlite`. Las pruebas usan bases temporale
 
 ## Demo en GitHub Pages
 
-La rama `entrega/seguimiento-de-casos` es la fuente del sistema y de la demo. El flujo **Publicar demo de Aercom Servicios** ejecuta las pruebas y genera un único `index.html` con datos ficticios. Se activa manualmente.
+GitHub Pages publica el `index.html` de la raíz de `entrega/seguimiento-de-casos`. En **Settings → Pages**, la fuente es **Deploy from a branch**, con esa rama y **/ (root)**. La demo abre el selector de Oficina y usa datos ficticios. [Abrir la demo](https://admservicios.github.io/Aercom-Servicios/).
 
-1. Cuando el flujo esté en esa rama, elegir **GitHub Actions** en **Settings → Pages → Source**.
-2. En **Actions → Publicar demo de Aercom Servicios**, ejecutar el flujo desde `entrega/seguimiento-de-casos`.
-3. Verificar la demo desde **Visit site** en Pages. Una vez verificado el sitio publicado desde el flujo nuevo, se puede retirar `demo-pages`.
+Al actualizar la demo, regenerá y verificá el HTML antes de incluirlo en el mismo commit que el código fuente.
+
+```bash
+node scripts/build-demo.mjs index.html
+node scripts/check-demo.mjs index.html
+```
+
+El flujo **Verificar demo de Aercom Servicios** comprueba que la página publicada coincida con el código fuente.
 
 La instalación de Oficina y su base SQLite se administran en el [servidor interno](#instalación-para-sistemas).
 
