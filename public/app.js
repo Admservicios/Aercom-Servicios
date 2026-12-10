@@ -2,6 +2,7 @@ const page = document.querySelector('#page');
 const nav = document.querySelector('#nav');
 const account = document.querySelector('#account');
 let activePerson;
+let casePageDrafts;
 const pageLocation = location;
 const path = pageLocation.pathname;
 const id = /^\/casos\/(\d+)$/.exec(path)?.[1];
@@ -22,16 +23,65 @@ function formData(form) {
   return Object.fromEntries(new FormData(form));
 }
 
+function caseDrafts() {
+  const initial = new Map();
+  const state = form => JSON.stringify([
+    [...new FormData(form)],
+    [...form.elements].filter(control => control.validity?.badInput).map(control => control.name),
+    [...form.querySelectorAll('input[type=file]')].map(input =>
+      [...input.files].map(({name, size, type, lastModified}) => [name, size, type, lastModified])),
+  ]);
+  const dirty = form => initial.has(form) && initial.get(form) !== state(form);
+  function beforeUnload(event) {
+    if (![...initial.keys()].some(dirty)) return;
+    event.preventDefault();
+    event.returnValue = '';
+  }
+  function update() {
+    const changed = [...initial.keys()].some(dirty);
+    if (changed) window.addEventListener('beforeunload', beforeUnload);
+    else window.removeEventListener('beforeunload', beforeUnload);
+  }
+  function end(form) {
+    if (form && initial.delete(form)) {
+      form.removeEventListener('input', update);
+      form.removeEventListener('change', update);
+      update();
+    }
+  }
+  return {
+    start(form) {
+      if (!form || initial.has(form)) return;
+      initial.set(form, state(form));
+      form.addEventListener('input', update);
+      form.addEventListener('change', update);
+    },
+    end,
+    dirty,
+    prune() { for (const form of initial.keys()) if (!form.isConnected) end(form); },
+    allow(form) {
+      const changed = form ? dirty(form) : [...initial.keys()].some(dirty);
+      return !changed || window.confirm('Tenés cambios sin guardar. ¿Querés descartarlos?');
+    },
+    release() { for (const form of initial.keys()) end(form); },
+  };
+}
+
 function bindForm(form, save) {
   form.addEventListener('submit', async event => {
     event.preventDefault();
+    if (form.hasAttribute('aria-busy')) return;
     const error = form.querySelector('.error');
     error.textContent = '';
     const buttons = [...form.querySelectorAll('button[type=submit]')];
+    form.setAttribute('aria-busy', 'true');
     buttons.forEach(button => { button.disabled = true; });
     try { await save(formData(form)); }
     catch (failure) { error.textContent = failure.message; }
-    finally { buttons.forEach(button => { button.disabled = false; }); }
+    finally {
+      form.removeAttribute('aria-busy');
+      buttons.forEach(button => { button.disabled = button.dataset.unavailable === 'true'; });
+    }
   });
 }
 
@@ -71,7 +121,9 @@ function signInPage() {
 }
 
 async function logout() {
+  if (casePageDrafts && !casePageDrafts.allow()) return;
   await api(isDemo ? 'clear-selection' : 'logout', 'POST', {});
+  casePageDrafts?.release();
   location.reload();
 }
 
@@ -111,10 +163,12 @@ async function choosePerson({ changing = false } = {}) {
     ${changing ? '<div class="buttons picker-controls"><button type="button" data-cancel>Cancelar</button><button type="button" data-clear>Quitar selección</button></div>' : ''}`;
   function bind(button, route, data) {
     button.onclick = async () => {
+      if (casePageDrafts && !casePageDrafts.allow()) return;
       const enabled = [...picker.querySelectorAll('button:not(:disabled)')];
       enabled.forEach(control => { control.disabled = true; });
       try {
         await api(route, 'POST', data);
+        casePageDrafts?.release();
         location.reload();
       } catch (error) {
         picker.querySelector('.error').textContent = error.message;
@@ -411,19 +465,61 @@ function quoteInputs(action = {}) {
     </fieldset>
     <label class="wide">Repuestos (opcional)<textarea name="quote_parts" rows="2" maxlength="3000" aria-describedby="${hint}">${h(action.quote_parts)}</textarea>
       <small id="${hint}">Podés pegar una captura directamente acá.</small></label>
-    <label class="wide">Fotos de repuestos (opcional)<input type="file" data-quote-files="parts" multiple accept="image/png,image/jpeg,image/webp"></label>
+    <div class="wide"><label class="quote-picker">Fotos de repuestos (opcional)
+      <input type="file" data-quote-files="parts" multiple accept="image/png,image/jpeg,image/webp"></label>
+      <ul class="file-list" data-selected-files="parts" hidden></ul></div>
     <label class="wide">Adicionales (opcional)<textarea name="quote_extras" rows="2" maxlength="3000" placeholder="Por ejemplo, traslados o banco de pruebas">${h(action.quote_extras)}</textarea></label>
-    <label class="wide">Adjuntar archivos (opcional)<input type="file" data-quote-files="attachment" multiple>
-      <small>Hasta 5 MB por archivo y 15 MB en total.</small></label>`;
+    <div class="wide"><label class="quote-picker">Adjuntar archivos (opcional)<input type="file" data-quote-files="attachment" multiple>
+      <small>Hasta 5 MB por archivo y 15 MB en total.</small></label>
+      <ul class="file-list" data-selected-files="attachment" hidden></ul></div>
+    <p class="wide quote-selection-error" role="alert" hidden></p>`;
 }
 
 const quoteNumber = value => value == null ? '' : value.toLocaleString('es-AR', {maximumFractionDigits:15});
+const photoTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
-function bindQuoteInputs(form) {
+function fileIcon(name) {
+  if (/\.(xlsx?|xlsm|csv|ods)$/i.test(name)) return 'clipboard-list';
+  if (/\.(zip|7z|rar)$/i.test(name)) return 'box';
+  if (/\.pdf$/i.test(name)) return 'receipt-text';
+  return 'file-text';
+}
+
+const fileSize = bytes => bytes >= 1024 * 1024
+  ? quoteNumber(Math.round(bytes / 1024 / 1024 * 10) / 10) + ' MB'
+  : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+
+function validateQuoteSelection(files, existing, limits) {
+  if (files.length + existing.length > limits.count) return 'Podés guardar hasta 10 archivos por solicitud.';
+  const total = [...files.map(({file}) => file), ...existing].reduce((sum, file) => sum + file.size, 0);
+  if (total > limits.totalBytes || files.some(({file}) => !file.size || file.size > limits.fileBytes)) {
+    return 'Podés adjuntar hasta 5 MB por archivo y 15 MB en total.';
+  }
+  if (files.some(({file, category}) => category === 'parts' && !photoTypes.has(file.type) &&
+      !(file.type === '' && /\.(png|jpe?g|webp)$/i.test(file.name)))) return 'Las fotos de repuestos deben ser PNG, JPEG o WebP.';
+  return '';
+}
+
+function showPhoto(source, name) {
+  const preview = document.createElement('dialog');
+  preview.className = 'quote-preview';
+  preview.setAttribute('aria-label', name);
+  preview.innerHTML = `<header><h2>${h(name)}</h2><button type="button">Cerrar</button></header><img alt="${h(name)}">`;
+  preview.querySelector('img').src = source;
+  preview.querySelector('button').onclick = () => preview.close();
+  preview.addEventListener('close', () => preview.remove(), {once:true});
+  document.body.append(preview);
+  preview.showModal();
+}
+
+function bindQuoteInputs(form, existing = []) {
   const total = form.querySelector('[data-quote-total]');
   if (!total) return;
   const {quote_technicians: technicians, quote_hours_per_technician: hours, quote_parts: parts} = form.elements;
-  const input = form.querySelector('[data-quote-files="parts"]');
+  const inputs = [...form.querySelectorAll('[data-quote-files]')];
+  const selected = new Map(inputs.map(input => [input.dataset.quoteFiles, []]));
+  const warning = form.querySelector('.quote-selection-error');
+  form.quoteAttachments = existing;
   function calculate() {
     technicians.required = hours.value !== '';
     hours.required = technicians.value !== '';
@@ -434,13 +530,75 @@ function bindQuoteInputs(form) {
   technicians.addEventListener('input', calculate);
   hours.addEventListener('input', calculate);
   calculate();
+
+  function display(category) {
+    const input = inputs.find(input => input.dataset.quoteFiles === category);
+    const files = selected.get(category);
+    const transfer = new DataTransfer();
+    for (const file of files) transfer.items.add(file);
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('input', {bubbles:true}));
+    const list = form.querySelector(`[data-selected-files="${category}"]`);
+    list.innerHTML = files.map((file, index) => `<li class="quote-file">
+      <span class="case-symbol">${icon(fileIcon(file.name))}</span>
+      <span class="file-meta"><strong title="${h(file.name)}">${h(file.name)}</strong><small>${fileSize(file.size)}</small></span>
+      <button type="button" data-remove-file="${index}" aria-label="Retirar ${h(file.name)}">Retirar</button></li>`).join('');
+    list.hidden = !files.length;
+    for (const [index, file] of files.entries()) {
+      if (category !== 'parts') continue;
+      const reader = new FileReader();
+      const tile = list.children[index];
+      reader.onload = () => {
+        if (!tile.isConnected) return;
+        const holder = tile.querySelector('.case-symbol');
+        const button = document.createElement('button');
+        button.className = 'file-thumb';
+        button.type = 'button';
+        button.setAttribute('aria-label', 'Ver foto ' + file.name);
+        const image = new Image();
+        image.src = reader.result;
+        image.alt = '';
+        button.append(image);
+        button.onclick = () => showPhoto(reader.result, file.name);
+        holder.replaceWith(button);
+      };
+      reader.readAsDataURL(file);
+    }
+    list.onclick = event => {
+      const remove = event.target.closest('[data-remove-file]');
+      if (!remove || form.hasAttribute('aria-busy')) return;
+      files.splice(Number(remove.dataset.removeFile), 1);
+      warning.hidden = true;
+      display(category);
+      input.focus();
+    };
+  }
+
+  function add(category, files) {
+    const next = [...selected.get(category), ...files];
+    const combined = [...selected].flatMap(([group, current]) =>
+      (group === category ? next : current).map(file => ({file, category:group})));
+    const error = validateQuoteSelection(combined, form.quoteAttachments, form.quoteFileLimits);
+    warning.textContent = error;
+    warning.hidden = !error;
+    if (!error) selected.set(category, next);
+    display(category);
+  }
+  for (const input of inputs) input.addEventListener('change', () => {
+    if (input.files.length) add(input.dataset.quoteFiles, [...input.files]);
+  });
+  form.onreset = () => {
+    for (const group of selected.keys()) {
+      selected.set(group, []);
+      display(group);
+    }
+    warning.hidden = true;
+  };
   parts.addEventListener('paste', event => {
     const photos = [...(event.clipboardData?.files ?? [])].filter(file => file.type.startsWith('image/'));
     if (!photos.length) return;
     event.preventDefault();
-    const transfer = new DataTransfer();
-    for (const file of [...input.files, ...photos]) transfer.items.add(file);
-    input.files = transfer.files;
+    add('parts', photos);
   });
 }
 
@@ -448,15 +606,10 @@ async function selectedQuoteFiles(form) {
   const files = [...form.querySelectorAll('[data-quote-files]')].flatMap(input =>
     [...input.files].map(file => ({file, category:input.dataset.quoteFiles})));
   if (!files.length) return [];
-  const {count, fileBytes, totalBytes} = form.quoteFileLimits;
-  if (files.length > count) throw new Error('Podés guardar hasta 10 archivos por solicitud.');
-  let total = 0;
+  const error = validateQuoteSelection(files, form.quoteAttachments, form.quoteFileLimits);
+  if (error) throw new Error(error);
   const encoded = [];
   for (const {file, category} of files) {
-    total += file.size;
-    if (!file.size || file.size > fileBytes || total > totalBytes) {
-      throw new Error('Podés adjuntar hasta 5 MB por archivo y 15 MB en total.');
-    }
     const data = await new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
@@ -478,26 +631,34 @@ function quoteDetails(action) {
   const documents = files.filter(file => file.category === 'attachment');
   const url = file => h(isDemo ? `data:${file.mime};base64,${file.data}` :
     `/api/cases/${action.case_id}/actions/${action.id}/attachments/${file.id}`);
+  const section = (label, items, photo = false) => items.length ? `<section class="quote-files"><h4>${label}</h4>
+    <ul class="file-list">${items.map(file => `<li class="quote-file">
+      ${photo ? `<button type="button" class="file-thumb" data-preview-photo="${h(file.name)}" aria-label="Ver foto ${h(file.name)}">
+        <img src="${url(file)}" alt="" loading="lazy"></button>` : `<span class="case-symbol">${icon(fileIcon(file.name))}</span>`}
+      <span class="file-meta"><strong title="${h(file.name)}">${h(file.name)}</strong><small>${fileSize(file.size)}</small></span>
+      <a class="button" href="${url(file)}${isDemo || !photo ? '' : '?download'}" download="${h(file.name)}" aria-label="Descargar ${h(file.name)}">Descargar</a>
+      </li>`).join('')}</ul></section>` : '';
   return (fields.length ? `<dl class="quote-details">${fields.map(([label,value]) =>
-    `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>` : '') +
-    (photos.length ? `<div class="quote-files"><strong>Fotos de repuestos</strong><ul class="quote-photos">${photos.map(file =>
-      `<li><a href="${url(file)}" download="${h(file.name)}"><img src="${url(file)}" alt="${h(file.name)}" loading="lazy"></a></li>`).join('')}</ul></div>` : '') +
-    (documents.length ? `<div class="quote-files"><strong>Adjuntos</strong><ul>${documents.map(file =>
-      `<li><a href="${url(file)}" download="${h(file.name)}">${h(file.name)}</a></li>`).join('')}</ul></div>` : '');
+    `<div class="${['Repuestos', 'Adicionales'].includes(label) ? 'wide' : ''}"><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>` : '') +
+    section('Fotos de repuestos', photos, true) + section('Adjuntos', documents);
 }
 
-function actionInputs(choices, action, kind = action?.kind) {
+function actionInputs(choices, action, kind = action?.kind, grouped = false) {
   const quick = quickActionDetails[kind];
   const visit = kind === 'Agendar visita';
   const owners = visit ? techniciansOnly(choices.users) : choices.users;
   const states = choices.actionStatuses.filter(status => !quick || status !== 'Completada');
-  return `<label>${quick?.owner ?? 'Responsable'}<select name="owner_id" required><option value="">Seleccionar</option>${userOptions(owners, action?.owner_id, action?.owner)}</select></label>
+  const scheduling = `<label>${quick?.owner ?? 'Responsable'}<select name="owner_id" required><option value="">Seleccionar</option>${userOptions(owners, action?.owner_id, action?.owner)}</select></label>
     <label>${visit ? 'Fecha de visita' : 'Fecha prevista (opcional)'}<input type="date" name="due_date" ${visit ? 'required' : ''} value="${h(action?.due_date)}"></label>
     ${visit && !owners.length ? '<p class="wide muted">Agregá un perfil Técnico desde <a href="/ajustes">Ajustes</a>.</p>' : ''}
-    ${visit ? visitFields(action || {}) : ''}
-    <label class="wide">${quick?.note ?? 'Detalle'}<textarea name="note" rows="3" maxlength="3000" ${quick && !visit ? 'required' : ''}>${h(action?.note)}</textarea></label>
+    ${visit ? visitFields(action || {}) : ''}`;
+  const details = `<label class="wide">${quick?.note ?? 'Detalle'}<textarea name="note" rows="3" maxlength="3000" ${quick && !visit ? 'required' : ''}>${h(action?.note)}</textarea></label>
     ${kind === 'Solicitar cotización' ? quoteInputs(action ?? undefined) : ''}
     ${action ? `<label>Estado<select name="status">${states.map(status => `<option ${status === action.status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>` : ''}`;
+  return grouped
+    ? `<fieldset class="fields two drawer-group"><legend>Programación</legend>${scheduling}</fieldset>
+       <fieldset class="fields two drawer-group"><legend>${action ? 'Indicaciones y estado' : 'Indicaciones'}</legend>${details}</fieldset>`
+    : scheduling + details;
 }
 
 function actionPriorityBadge(action, closed) {
@@ -587,10 +748,31 @@ function quickActionPanel(choices, closed) {
 }
 
 function historyEntries(history) {
-  return `<ol class="timeline">${history.map(entry => `<li>
-    <p>${h(entry.description)}</p>
-    <small>${h(entry.author)} · <time datetime="${h(entry.timestamp)}">${displayDate(entry.timestamp)}</time></small>
-    </li>`).join('')}</ol>`;
+  const limit = 5;
+  return `<ol class="timeline" id="case-timeline">${history.map((entry, index) => {
+    const divider = entry.description.indexOf(' · ');
+    const title = divider < 0 && entry.description.length <= 100 ? entry.description :
+      divider >= 0 ? entry.description.slice(0, divider) : '';
+    const description = title ? divider >= 0 ? entry.description.slice(divider + 3) : '' : entry.description;
+    const expandable = description.length > 105 || description.includes('\n');
+    return `<li${index >= limit ? ' data-history-older hidden' : ''}>
+      ${title ? `<h3>${h(title)}</h3>` : ''}
+      ${expandable ? `<details class="timeline-record"><summary><span class="timeline-preview">${h(description)}</span>
+        <span class="timeline-expand">Ver registro</span><span class="timeline-collapse">Plegar registro</span></summary>
+        <p class="timeline-description">${h(description)}</p></details>`
+        : description ? `<p class="timeline-description">${h(description)}</p>` : ''}
+      <div class="timeline-meta"><span>${h(entry.author)}</span><time datetime="${h(entry.timestamp)}">${displayDate(entry.timestamp)}</time></div>
+      </li>`;
+  }).join('')}</ol>
+  ${history.length > limit ? `<button type="button" class="timeline-more" aria-controls="case-timeline" aria-expanded="false" data-history-more="${history.length}">Ver historial completo (${history.length})</button>` : ''}`;
+}
+
+function toggleHistory(container, open) {
+  const button = container.querySelector('[data-history-more]');
+  if (!button) return;
+  for (const entry of container.querySelectorAll('[data-history-older]')) entry.hidden = !open;
+  button.setAttribute('aria-expanded', String(open));
+  button.textContent = open ? 'Ver últimos 5 eventos' : 'Ver historial completo (' + button.dataset.historyMore + ')';
 }
 
 function nextActionPanel(row) {
@@ -663,7 +845,21 @@ function setActionPanel(card, name, open) {
   return panel;
 }
 
-function updateActionCards(container, incoming) {
+function visitConsultation(action) {
+  const status = action.status === 'Completada' ? 'Realizado' : action.status;
+  const fields = [
+    ['Técnico', action.owner], ['Fecha y horario', actionSchedule(action)], ['Ubicación', action.visit_location],
+    ['Servicio', action.service], ['Turno', action.shift], ['Pedido vinculado', action.service_order_id && '#' + action.service_order_id],
+  ].filter(([,value]) => value);
+  return `<section class="drawer-group" data-visit-consultation><div class="drawer-summary"><h3>Datos de la visita</h3>${statusBadge(status)}</div>
+    <dl>${fields.map(([label,value]) => `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>
+    ${action.completed_at ? `<p class="muted">Realizado por ${h(action.completed_by)} · ${displayDate(action.completed_at)}</p>` : ''}
+    ${action.note ? `<h4>Indicaciones</h4><p class="drawer-text">${h(action.note)}</p>` : ''}
+    ${action.observation ? `<h4>Observación</h4><p class="drawer-text">${h(action.observation)}</p>` : ''}
+    </section>`;
+}
+
+function updateActionCards(container, incoming, drafts) {
   const cards = new Map([...container.children].map(card => [card.dataset.card, card]));
   const focused = document.activeElement;
   const focusedButton = container.contains(focused) ? focused?.closest('[data-action-toggle]') : null;
@@ -672,9 +868,11 @@ function updateActionCards(container, incoming) {
   for (const next of [...incoming.children]) {
     let card = next;
     const current = cards.get(next.dataset.card);
+    const pendingForm = current && [...current.querySelectorAll('form')].find(form =>
+      drafts.dirty(form) || form.hasAttribute('aria-busy'));
     if (current?.isEqualNode(next)) card = current;
-    else if (current?.querySelector('[data-action-panel]:not([hidden])') && ['.action-edit', '[data-complete]'].every(selector =>
-      Boolean(current.querySelector(selector)) === Boolean(next.querySelector(selector)))) {
+    else if (current?.querySelector('[data-action-panel]:not([hidden])') && (pendingForm || ['.action-edit', '[data-complete]'].every(selector =>
+      Boolean(current.querySelector(selector)) === Boolean(next.querySelector(selector))))) {
       current.className = next.className;
       current.querySelector('.action-view').replaceWith(next.querySelector('.action-view'));
       current.querySelector('.action-facts').replaceWith(next.querySelector('.action-facts'));
@@ -705,9 +903,14 @@ async function detailPage() {
     '<p id="case-feedback" class="notice success-note" role="status" hidden></p><div id="detail" class="case-file"></div>';
   const region = page.querySelector('#detail');
   const compact = matchMedia('(max-width: 700px)');
+  const desktopDrawer = matchMedia('(min-width: 761px)');
+  const drafts = casePageDrafts = caseDrafts();
   let choices = await api('options');
   const caseRoute = 'cases/' + id;
+  let currentRow;
+  let drawer;
   let snapshot;
+  let historySnapshot;
   let requested = 0;
   let applied = 0;
 
@@ -761,6 +964,14 @@ async function detailPage() {
     notice.hidden = false;
   }
 
+  function inlineSaveAllowed(form) {
+    if (currentRow.closed_at) return false;
+    if (form.id === 'edit-case') return currentRow.canEdit !== false;
+    if (form.id === 'new-action') return currentRow.canAddActions !== false && choices.quickActions.includes(form.dataset.kind);
+    const action = currentRow.actions.find(item => item.id === Number(form.dataset.action));
+    return action && action.status !== 'Completada' && ('complete' in form.dataset ? action.canComplete : action.canEdit) !== false;
+  }
+
   function selectActionTab(tab, focus = false) {
     for (const option of region.querySelectorAll('[role="tab"]')) {
       const selected = tab === option;
@@ -771,11 +982,166 @@ async function detailPage() {
     if (focus) tab.focus();
   }
 
-  function openCaseAction(card, name = 'detail') {
+  function dismissDrawer(saved = false) {
+    if (!drawer) return true;
+    const {dialog, form, trigger, restore, scrollTop} = drawer;
+    if (!saved && (drawer.saving || (form && !drafts.allow(form)))) return false;
+    drafts.end(form);
+    drawer = undefined;
+    dialog.close();
+    dialog.remove();
+    document.documentElement.classList.remove('drawer-open');
+    window.scrollTo({top:scrollTop, behavior:'instant'});
+    const target = (trigger?.isConnected && trigger) || restore?.() || region.querySelector('[role="tab"][aria-selected="true"]');
+    target?.focus({preventScroll:true});
+    return true;
+  }
+
+  function presentDrawer({title, kind, body, saveLabel, secondary, trigger, restore, save, afterSave, validate, prefill, fromDrawer = false}) {
+    const previous = drawer;
+    if (!dismissDrawer()) return;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'action-drawer';
+    dialog.setAttribute('aria-labelledby', 'action-drawer-title');
+    dialog.setAttribute('aria-describedby', 'action-drawer-context');
+    const content = `<div class="drawer-body">${body}${save ? '<p class="drawer-record-notice notice" role="status" hidden></p><p class="error" role="alert"></p>' : ''}</div>
+      <footer class="drawer-footer"><span class="drawer-saving muted" role="status"></span>
+        <div class="buttons"><button type="button" data-close-drawer>${save ? 'Cancelar' : 'Cerrar'}</button>
+        ${secondary ? '<button type="button" data-drawer-secondary>Editar</button>' : ''}
+        ${save ? `<button type="submit" class="primary">${saveLabel}</button>` : ''}</div></footer>`;
+    dialog.innerHTML = `<header class="drawer-header"><span class="case-symbol">${actionIcon(kind)}</span>
+      <div><h2 id="action-drawer-title" tabindex="-1">${h(title)}</h2>
+      <p id="action-drawer-context">Caso #${id} · ${h(currentRow.subject)}</p></div>
+      <button type="button" class="drawer-close" data-close-drawer aria-label="Cerrar panel"><span aria-hidden="true">×</span></button></header>
+      ${save ? `<form class="drawer-content">${content}</form>` : `<div class="drawer-content">${content}</div>`}`;
+    const form = dialog.querySelector('form');
+    if (prefill && form?.elements.note) form.elements.note.value = prefill;
+    const opened = {dialog, form, trigger:fromDrawer ? previous?.trigger : trigger,
+      restore:fromDrawer ? previous?.restore : restore, scrollTop:window.scrollY, validate, saving:false};
+    drawer = opened;
+    for (const button of dialog.querySelectorAll('[data-close-drawer]')) button.onclick = () => dismissDrawer();
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault();
+      dismissDrawer();
+    });
+    dialog.addEventListener('keydown', event => {
+      if (event.key !== 'Tab') return;
+      const controls = [...dialog.querySelectorAll('button,input,select,textarea,a[href]')].filter(control =>
+        !control.disabled && control.tabIndex >= 0 && control.getClientRects().length);
+      const focused = document.activeElement;
+      const edge = event.shiftKey ? controls[0] : controls.at(-1);
+      if (focused !== edge && !(event.shiftKey && focused.id === 'action-drawer-title')) return;
+      event.preventDefault();
+      (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
+    });
+    const alternative = dialog.querySelector('[data-drawer-secondary]');
+    if (alternative) alternative.onclick = secondary;
+    if (form) {
+      drafts.start(form);
+      const saving = form.querySelector('.drawer-saving');
+      bindForm(form, async data => {
+        if (opened.saving || validate?.(currentRow)?.blocked) return;
+        opened.saving = true;
+        for (const button of dialog.querySelectorAll('[data-close-drawer],[data-drawer-secondary]')) button.disabled = true;
+        saving.textContent = 'Guardando…';
+        try {
+          if (!await save(form, data)) return;
+          dismissDrawer(true);
+          await refresh(true).catch(showDetailError);
+          afterSave?.();
+        } finally {
+          opened.saving = false;
+          saving.textContent = '';
+          for (const button of dialog.querySelectorAll('[data-close-drawer],[data-drawer-secondary]')) button.disabled = false;
+          if (drawer === opened) updateDrawerAvailability();
+        }
+      });
+    }
+    document.body.append(dialog);
+    document.documentElement.classList.add('drawer-open');
+    dialog.showModal();
+    dialog.querySelector('#action-drawer-title').focus({preventScroll:true});
+    updateDrawerAvailability();
+  }
+
+  function updateDrawerAvailability() {
+    if (!drawer?.validate) return;
+    const {dialog, form, saving, validate} = drawer;
+    const {message, blocked, editAllowed, visible = true} = validate(currentRow);
+    if (!visible && !saving && !drafts.dirty(form)) {
+      dismissDrawer(true);
+      return;
+    }
+    const notice = dialog.querySelector('.drawer-record-notice');
+    if (notice) {
+      notice.hidden = !message;
+      notice.textContent = message ?? '';
+    }
+    const summary = dialog.querySelector('[data-visit-consultation]');
+    if (summary) summary.hidden = !visible;
+    if (form) {
+      const submit = form.querySelector('[type=submit]');
+      submit.dataset.unavailable = String(Boolean(blocked));
+      submit.disabled = saving || Boolean(blocked);
+    }
+    const edit = dialog.querySelector('[data-drawer-secondary]');
+    if (edit) edit.disabled = saving || !editAllowed;
+  }
+
+  function openVisitDrawer(mode, {action, trigger, restore, orderId, prefill, fromDrawer} = {}) {
+    const kind = 'Agendar visita';
+    const read = mode === 'detail';
+    const edit = mode === 'edit';
+    const complete = read && !currentRow.closed_at && action.status !== 'Completada' && action.canComplete !== false;
+    const mayEdit = read && !currentRow.closed_at && action.status !== 'Completada' && action.canEdit !== false;
+    const title = read ? 'Visita técnica' : edit ? 'Editar visita técnica' : kind;
+    const validate = row => {
+      const latest = action && row.actions.find(item => item.id === action.id);
+      const editable = !row.closed_at && latest && latest.status !== 'Completada';
+      const editAllowed = editable && latest.canEdit !== false;
+      const allowed = action ? (read ? editable && latest.canComplete !== false : editAllowed) :
+        row.canAddActions !== false && choices.quickActions.includes(kind);
+      const visible = !action || Boolean(latest);
+      if (row.closed_at || !allowed) return {visible, editAllowed, blocked:true, message:'La visita ya no admite cambios. Podés copiar lo ingresado antes de cerrar.'};
+      if (latest && latest.version !== action.version) return {visible, editAllowed, message:'La visita cambió mientras la tenías abierta. El guardado verifica la versión original.'};
+      return {visible, editAllowed};
+    };
+    const save = !read || complete ? async (form, data) => {
+      const target = caseRoute + '/actions' + (action ? '/' + action.id : '');
+      const payload = action ? {...data, version:action.version, complete} :
+        {...data, kind, status:'Pendiente', ...(orderId && {service_order_id:Number(orderId)})};
+      if (!await submitAction(form, target, action ? 'PUT' : 'POST', payload)) return false;
+      const feedback = page.querySelector('#case-feedback');
+      feedback.textContent = complete ? 'Visita guardada como realizada.' : edit ? 'Cambios de la visita guardados.' : 'Visita agendada.';
+      feedback.hidden = false;
+      return true;
+    } : undefined;
+    const body = read ? visitConsultation(action) + (complete
+      ? '<fieldset class="fields drawer-group"><legend>Resultado</legend><label>Observación si quedó algo pendiente<textarea name="observation" rows="3" maxlength="3000"></textarea></label></fieldset>'
+      : '') : (orderId ? `<p class="notice">Visita vinculada al pedido #${h(orderId)}.</p>` : '') +
+        actionInputs(choices, action, kind, true);
+    presentDrawer({title, kind, body, saveLabel:complete ? 'Registrar como realizado' : 'Guardar cambios',
+      secondary:mayEdit ? () => {
+        const latest = currentRow.actions.find(item => item.id === action.id);
+        if (latest && !currentRow.closed_at && latest.status !== 'Completada' && latest.canEdit !== false) {
+          openVisitDrawer('edit', {action:latest, fromDrawer:true});
+        }
+      } : null,
+      trigger, restore, save, afterSave:complete ? () => selectActionTab(region.querySelector('#case-completed-title'), true) : undefined,
+      validate, prefill, fromDrawer});
+  }
+
+  function openCaseAction(card, name = 'detail', trigger) {
     if (!card) return;
     const panel = card.closest('[role="tabpanel"]');
     selectActionTab(region.querySelector('#' + panel.getAttribute('aria-labelledby')));
     const button = card.querySelector(`[data-action-toggle="${name}"]`);
+    if (desktopDrawer.matches && card.dataset.kind === 'Agendar visita' && button) {
+      const action = currentRow.actions.find(item => item.id === Number(card.dataset.card));
+      openVisitDrawer(name, {action, trigger:trigger ?? button,
+        restore:() => region.querySelector(`#${card.id} [data-action-toggle="${name}"]`)});
+      return;
+    }
     if (button?.getAttribute('aria-expanded') === 'false') button.click();
     card.scrollIntoView({block:'nearest'});
     if (name === 'detail') button?.focus({preventScroll:true});
@@ -785,8 +1151,13 @@ async function detailPage() {
     const editor = container.querySelector('.quick-editor');
     if (editor) {
       const form = editor.querySelector('form');
+      const menu = container.querySelector('.action-menu');
+      editor.querySelector('summary').onclick = event => {
+        if (editor.open && (form.hasAttribute('aria-busy') || !drafts.allow(form))) event.preventDefault();
+      };
       editor.addEventListener('toggle', () => {
         if (editor.open) return;
+        drafts.end(form);
         delete form.dataset.orderId;
         delete form.dataset.prefill;
       });
@@ -794,15 +1165,24 @@ async function detailPage() {
         button.onclick = async () => {
           const kind = button.dataset.quick;
           if (editor.open && form.dataset.kind === kind) return;
-          if (editor.open && ([...new FormData(form).values()].some(Boolean) ||
-              [...form.querySelectorAll('[data-quote-files]')].some(input => input.files.length)) &&
-              !window.confirm('¿Cambiar de acción y descartar lo ingresado?')) return;
-          button.closest('.action-menu').open = false;
+          if (form.hasAttribute('aria-busy') || !drafts.allow(form)) return;
+          drafts.end(form);
+          menu.open = false;
+          if (kind === 'Agendar visita' && desktopDrawer.matches) {
+            const {orderId, prefill} = form.dataset;
+            editor.open = false;
+            delete form.dataset.orderId;
+            delete form.dataset.prefill;
+            openVisitDrawer('create', {orderId, prefill, trigger:menu.querySelector('summary'),
+              restore:() => region.querySelector('.action-menu summary')});
+            return;
+          }
           form.dataset.kind = kind;
           if (kind !== 'Agendar visita') delete form.dataset.orderId;
           delete form.dataset.overlapSignature;
           delete form.dataset.overlapLabel;
           form.oninput = null;
+          form.onreset = null;
           editor.querySelector('summary').textContent = kind;
           editor.hidden = false;
           editor.open = true;
@@ -825,6 +1205,8 @@ async function detailPage() {
           form.quoteFileLimits = latest.quoteFileLimits;
           bindQuoteInputs(form);
           form.querySelector('[data-cancel-action]').onclick = () => {
+            if (form.hasAttribute('aria-busy') || !drafts.allow(form)) return;
+            drafts.end(form);
             delete form.dataset.orderId;
             delete form.dataset.prefill;
             editor.open = false;
@@ -834,13 +1216,16 @@ async function detailPage() {
             form.elements.note.value = form.dataset.prefill;
             delete form.dataset.prefill;
           }
+          drafts.start(form);
           form.elements.owner_id.focus();
         };
       }
       bindForm(form, async data => {
+        if (!inlineSaveAllowed(form)) throw new Error('La acción ya no admite cambios.');
         if (!await submitAction(form, caseRoute + '/actions', 'POST',
           {...data, kind:form.dataset.kind, status:'Pendiente',
             ...(form.dataset.orderId && {service_order_id:Number(form.dataset.orderId)})})) return;
+        drafts.end(form);
         delete form.dataset.orderId;
         editor.open = false;
         await refresh(true);
@@ -850,14 +1235,16 @@ async function detailPage() {
     for (const form of container.querySelectorAll('form:not(#new-action)')) {
       if (form.id === 'edit-case') bindEquipment(form, choices, row.equipment_id);
       form.quoteFileLimits = choices.quoteFileLimits;
-      bindQuoteInputs(form);
+      bindQuoteInputs(form, row.actions.find(action => action.id === Number(form.dataset.action))?.attachments);
       const target = form.id === 'edit-case' ? caseRoute : caseRoute + '/actions/' + form.dataset.action;
       const details = form.closest('details');
       const card = form.closest('[data-card]');
       const actionPanel = form.closest('[data-action-panel]');
       bindForm(form, async data => {
+        if (!inlineSaveAllowed(form)) throw new Error('El registro ya no admite cambios.');
         if (!await submitAction(form, target, 'PUT',
           {...data, version:Number(form.dataset.version), complete:'complete' in form.dataset})) return;
+        drafts.end(form);
         if (details) details.open = false;
         if (actionPanel) setActionPanel(card, actionPanel.dataset.actionPanel, false);
         if ('complete' in form.dataset) {
@@ -869,11 +1256,22 @@ async function detailPage() {
         await refresh(true);
         if ('complete' in form.dataset) selectActionTab(region.querySelector('#case-completed-title'), true);
       });
+      const summary = details?.querySelector('summary');
+      if (summary) summary.onclick = event => {
+        if (details.open && (form.hasAttribute('aria-busy') || !drafts.allow(form))) event.preventDefault();
+      };
       details?.addEventListener('toggle', () => {
-        if (details.isConnected && !details.open) refresh(true).catch(showDetailError);
+        if (!details.isConnected) return;
+        if (details.open) drafts.start(form);
+        else {
+          drafts.end(form);
+          refresh(true).catch(showDetailError);
+        }
       });
       const cancel = form.querySelector('[data-cancel-edit]');
       if (cancel) cancel.onclick = () => {
+        if (form.hasAttribute('aria-busy') || !drafts.allow(form)) return;
+        drafts.end(form);
         form.reset();
         (form.elements.quote_technicians ?? form.elements.owner_id).dispatchEvent(new Event('input', {bubbles:true}));
         form.querySelector('.error').textContent = '';
@@ -886,8 +1284,23 @@ async function detailPage() {
       button.onclick = async () => {
         const card = button.closest('[data-card]');
         const name = button.dataset.actionToggle;
+        if (desktopDrawer.matches && card.dataset.kind === 'Agendar visita') {
+          openCaseAction(card, name, button);
+          return;
+        }
         const open = button.getAttribute('aria-expanded') === 'false';
+        const form = card.querySelector(`[data-action-panel="${name}"] form`);
+        if (!open && form && (form.hasAttribute('aria-busy') || !drafts.allow(form))) return;
         const panel = setActionPanel(card, name, open);
+        if (form) {
+          if (open) drafts.start(form);
+          else {
+            drafts.end(form);
+            form.reset();
+            form.elements.quote_technicians?.dispatchEvent(new Event('input', {bubbles:true}));
+            refresh(true).catch(showDetailError);
+          }
+        }
         if (!open || name !== 'edit') return;
         const owner = panel.querySelector('select[name=owner_id]');
         owner.focus();
@@ -907,27 +1320,51 @@ async function detailPage() {
   function render(row) {
     const next = document.createElement('div');
     next.innerHTML = markup(row);
+    const latestHistory = JSON.stringify(row.history);
     bindEditors(next, row);
     if (!region.firstElementChild) {
+      historySnapshot = latestHistory;
       region.replaceChildren(...next.childNodes);
       arrangeCaseDetails();
       return;
     }
-    for (const selector of ['#detail-heading', '#case-summary', '#next', '#history', '#case-editor', '#action-editor']) {
+    const retained = [...region.querySelectorAll('form')].filter(form =>
+      (drafts.dirty(form) || form.hasAttribute('aria-busy')) && !inlineSaveAllowed(form));
+    for (const form of retained) {
+      form.querySelector('.error').textContent = 'El registro ya no admite cambios. Podés copiar lo ingresado antes de cerrar.';
+    }
+    const history = region.querySelector('#history');
+    const incomingHistory = next.querySelector('#history');
+    if (historySnapshot !== latestHistory) {
+      const expanded = new Set([...history.querySelectorAll('.timeline-record[open]')].map(entry => entry.parentElement.textContent));
+      for (const entry of incomingHistory.querySelectorAll('.timeline-record')) {
+        if (expanded.has(entry.parentElement.textContent)) entry.open = true;
+      }
+      const more = history.querySelector('[data-history-more]');
+      const wasFocused = more === document.activeElement;
+      toggleHistory(incomingHistory, more?.getAttribute('aria-expanded') === 'true');
+      history.replaceChildren(...incomingHistory.childNodes);
+      historySnapshot = latestHistory;
+      if (wasFocused) history.querySelector('[data-history-more]')?.focus({preventScroll:true});
+    }
+    for (const selector of ['#detail-heading', '#case-summary', '#next', '#case-editor', '#action-editor']) {
       const current = region.querySelector(selector);
       const replacement = next.querySelector(selector);
+      if (retained.some(form => current.contains(form))) continue;
       const canKeepOpen = selector === '#action-editor'
-        ? current.querySelector('.quick-actions')?.isEqualNode(replacement.querySelector('.quick-actions'))
+        ? drafts.dirty(current.querySelector('form')) ||
+          current.querySelector('.quick-actions')?.isEqualNode(replacement.querySelector('.quick-actions'))
         : replacement.querySelector('details');
       if (current.querySelector('details[open]') && canKeepOpen) continue;
       if (!current.isEqualNode(replacement)) current.replaceWith(replacement);
     }
-    for (const {key} of caseActionSections) {
+    for (const {key} of retained.some(form => form.closest('[data-card]')) ? [] : caseActionSections) {
       const count = `#case-${key}-title .action-count`;
       const list = `#case-${key}-actions`;
       region.querySelector(count).textContent = next.querySelector(count).textContent;
-      updateActionCards(region.querySelector(list), next.querySelector(list));
+      updateActionCards(region.querySelector(list), next.querySelector(list), drafts);
     }
+    drafts.prune();
   }
 
   async function refresh(force = false) {
@@ -939,14 +1376,20 @@ async function detailPage() {
     if (!force && state === snapshot) return;
     snapshot = state;
     choices = options;
+    currentRow = row;
     render(row);
+    updateDrawerAvailability();
   }
   await refresh();
   region.addEventListener('click', event => {
     const tab = event.target.closest('[role="tab"]');
     if (tab) selectActionTab(tab);
     const next = event.target.closest('[data-open-next]');
-    if (next) openCaseAction(region.querySelector('#accion-' + next.dataset.openNext));
+    if (next) openCaseAction(region.querySelector('#accion-' + next.dataset.openNext), 'detail', next);
+    const history = event.target.closest('[data-history-more]');
+    if (history) toggleHistory(region.querySelector('#history'), history.getAttribute('aria-expanded') === 'false');
+    const photo = event.target.closest('[data-preview-photo]');
+    if (photo) showPhoto(photo.querySelector('img').src, photo.dataset.previewPhoto);
     const menu = region.querySelector('.action-menu[open]');
     if (menu && !menu.contains(event.target)) menu.open = false;
   });

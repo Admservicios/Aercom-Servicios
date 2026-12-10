@@ -39,7 +39,15 @@ app = app.replace("const openProfileHome = destination => location.replace(desti
 app = replace(app, "return '/casos/' + caseId", "return '#/casos/' + caseId");
 app = replace(app, "const visitHref = visit => '/casos/'", "const visitHref = visit => '#/casos/'");
 app = replace(app, 'nav.querySelector(`a[href="', 'nav.querySelector(`a[href="#');
-app = replace(app, 'start().catch(error => {', adapter + `\nwindow.addEventListener('hashchange', () => location.reload());\nstart().catch(error => {`);
+app = replace(app, 'start().catch(error => {', adapter + `\nwindow.addEventListener('hashchange', event => {
+  if (casePageDrafts && !casePageDrafts.allow()) {
+    history.replaceState(history.state, '', event.oldURL);
+    return;
+  }
+  casePageDrafts?.release();
+  location.reload();
+});
+start().catch(error => {`);
 
 const url = value => 'url("' + value + '")';
 let css = replace(read('../public/style.css'), url('/ingreso-industrial.webp'), url(dataUrl('ingreso-industrial.webp', 'image/webp')));

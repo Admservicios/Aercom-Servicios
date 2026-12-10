@@ -19,7 +19,7 @@ const context = vm.createContext({
   sessionStorage:{getItem:k=>state.get(k)??null,setItem:(k,v)=>state.set(k,v),removeItem:k=>state.delete(k)},
 });
 vm.runInContext(script.slice(0,script.indexOf("window.addEventListener('hashchange'")) +
- '\nObject.assign(this,{api,agendaGrid,agendaList,localDateKey,offsetDay,monday,visitHours,path,pageLocation,officeDayKey,officeOverview,visibleViews,caseStatus,caseSummary,caseActions,actionCard,nextActionPanel,submit,displayDate,matchesCase});', context);
+ '\nObject.assign(this,{api,agendaGrid,agendaList,localDateKey,offsetDay,monday,visitHours,path,pageLocation,officeDayKey,officeOverview,visibleViews,caseStatus,caseSummary,caseActions,actionCard,nextActionPanel,submit,displayDate,matchesCase,historyEntries,actionInputs});', context);
 const {api,agendaGrid,agendaList,localDateKey,offsetDay,monday,visitHours,path,pageLocation}=context;
 assert.equal(path,'/casos/1');
 assert.equal(pageLocation.searchParams.get('pedido'),'1');
@@ -76,6 +76,14 @@ assert(!restrictedCard.includes('data-complete'));
 const editorCard = context.actionCard(stockCase.next, await api('options'), false);
 assert.match(editorCard, /class="action-controls"[\s\S]*data-action-toggle="edit"[\s\S]*data-action-toggle="detail"[\s\S]*<\/div>\s*<div class="action-edit"/);
 assert.match(editorCard, /data-cancel-edit>Cancelar<\/button>/);
+const visitDrawerFields = context.actionInputs(await api('options'), null, 'Agendar visita', true);
+assert.match(visitDrawerFields, /<legend>Programación<\/legend>[\s\S]*name="owner_id"[\s\S]*name="due_date"[\s\S]*<legend>Indicaciones<\/legend>/);
+assert(!visitDrawerFields.includes('name="status"'));
+const historySample = Array.from({length:7}, (_, index) => ({author:'Oficina de prueba', timestamp:'2026-12-09T18:24:00Z',
+  description:'Acción actualizada · ' + index + ' «' + '<texto> '.repeat(16) + '»'}));
+const historyMarkup = context.historyEntries(historySample);
+assert.equal(historyMarkup.match(/data-history-older hidden/g).length, 2);
+assert.match(historyMarkup, /<h3>Acción actualizada<\/h3>[\s\S]*&lt;texto&gt;[\s\S]*Oficina de prueba[\s\S]*Ver historial completo \(7\)/);
 const groupMarkup = context.caseActions({closed_at:'2026-12-09', actions:[
   {...caseAction, id:2, status:'Completada'}, {...caseAction, id:3, status:'Pendiente'},
   {...caseAction, id:4, status:'En curso'},
