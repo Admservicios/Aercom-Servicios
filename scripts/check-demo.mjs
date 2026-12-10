@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const html = fs.readFileSync(process.argv[2], 'utf8');
+const revision = fs.readFileSync(new URL('./demo-revision.txt', import.meta.url), 'utf8').trim();
+assert.match(revision, /^[a-f0-9]{40}$/);
+assert(html.includes(`<a data-demo-revision="${revision}" href="https://github.com/Admservicios/Aercom-Servicios/commit/${revision}">Revisión <code>${revision.slice(0,7)}</code></a>`));
 const script = html.match(/<script>([\s\S]+)<\/script>/)[1];
 const state = new Map();
 const location = {hash:'#/casos/1?pedido=1#accion-1'};

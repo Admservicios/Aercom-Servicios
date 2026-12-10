@@ -9,6 +9,8 @@ const logo = dataUrl('aercom-logo.png', 'image/png');
 const inlineLogo = source => source.replaceAll('src="/aercom-logo.png"', 'src="' + logo + '"');
 const destination = process.argv[2];
 if (!destination) throw new Error('Indicá la ruta del HTML de salida.');
+const revision = read('./demo-revision.txt').trim();
+if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error('Guardá el SHA completo en scripts/demo-revision.txt.');
 
 function replace(source, marker, value) {
   if (!source.includes(marker)) throw new Error('Revisá el punto de integración de la demo: ' + marker);
@@ -65,6 +67,7 @@ html = replace(html, '<link rel="stylesheet" href="#/style.css">', '<style>\n/*\
 </style>`);
 html = replace(html, '  <script type="module" src="/app.js"></script>\n', '');
 html = replace(html, '<body>', '<body>\n' + icons);
-html = replace(html, '<div class="workspace"><main', '<div class="workspace"><div class="demo-banner"><strong>Demo de oficina y agenda</strong> · Datos ficticios. Los cambios se guardan en esta pestaña.</div><main');
+const revisionLink = `<a data-demo-revision="${revision}" href="https://github.com/Admservicios/Aercom-Servicios/commit/${revision}">Revisión <code>${revision.slice(0,7)}</code></a>`;
+html = replace(html, '<div class="workspace"><main', `<div class="workspace"><div class="demo-banner"><strong>Demo de oficina y agenda</strong> · Datos ficticios. Los cambios se guardan en esta pestaña. · ${revisionLink}</div><main`);
 html = replace(html, '</body>', '<script>\n' + app.replaceAll('</script', '<\\/script') + '\n</script>\n</body>');
 writeFileSync(destination, html);
