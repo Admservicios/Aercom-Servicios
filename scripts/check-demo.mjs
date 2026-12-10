@@ -19,7 +19,7 @@ const context = vm.createContext({
   sessionStorage:{getItem:k=>state.get(k)??null,setItem:(k,v)=>state.set(k,v),removeItem:k=>state.delete(k)},
 });
 vm.runInContext(script.slice(0,script.indexOf("window.addEventListener('hashchange'")) +
- '\nObject.assign(this,{api,agendaGrid,agendaList,localDateKey,offsetDay,monday,visitHours,path,pageLocation,officeDayKey,officeOverview,visibleViews,caseStatus,caseSummary,caseActions,actionCard,submit,displayDate,matchesCase});', context);
+ '\nObject.assign(this,{api,agendaGrid,agendaList,localDateKey,offsetDay,monday,visitHours,path,pageLocation,officeDayKey,officeOverview,visibleViews,caseStatus,caseSummary,caseActions,actionCard,nextActionPanel,submit,displayDate,matchesCase});', context);
 const {api,agendaGrid,agendaList,localDateKey,offsetDay,monday,visitHours,path,pageLocation}=context;
 assert.equal(path,'/casos/1');
 assert.equal(pageLocation.searchParams.get('pedido'),'1');
@@ -38,7 +38,7 @@ await api('selection','POST',{person_id:1});
 await vm.runInContext('(async () => { activePerson = await api("me"); await detailPage(); })()', context);
 assert.match(casePage.innerHTML, /id="detail"/);
 assert.match(caseTemplate.innerHTML, /class="case-title"><h1>Mantenimiento de abono<\/h1><span class="badge status-open">Abierto/);
-assert.match(caseTemplate.innerHTML, /Próxima acción<\/h2><h3>Visita técnica/);
+assert.match(caseTemplate.innerHTML, /Próxima acción<\/h2>[\s\S]*<h3>Visita técnica/);
 assert.match(caseTemplate.innerHTML, /id="case-pending-actions"[\s\S]*id="accion-1"[\s\S]*id="case-completed-actions"/);
 assert.match(caseTemplate.innerHTML, /id="action-editor"[\s\S]*Nueva acción[\s\S]*data-quick="Agendar visita"[\s\S]*role="tablist"/);
 assert.match(caseTemplate.innerHTML, /id="case-pending-title" aria-controls="case-pending-panel"\s+aria-selected="true"/);
@@ -46,6 +46,12 @@ const stockSummary = context.caseSummary(await api('cases/4'));
 assert.match(stockSummary, /ST-DEMO-01/);
 assert.equal(stockSummary.match(/Stock para venta/g)?.length, 1);
 const stockCase = await api('cases/4');
+const lateVisit = {...stockCase.next, due_date:'2000-01-01'};
+const latePanel = context.nextActionPanel({...stockCase, next:lateVisit});
+assert.match(latePanel, /Próxima acción<\/h2><span class="badge date-late">Vencido/);
+assert.match(latePanel, /data-open-next="7">Abrir acción/);
+assert(!context.nextActionPanel({...stockCase, next:lateVisit, actions:[]}).includes('data-open-next'));
+assert(!context.nextActionPanel({...stockCase, next:lateVisit, closed_at:'2026-12-09'}).includes('date-late'));
 const doneCase = {...stockCase, without_pending:true, next:null};
 assert(context.matchesCase(stockCase, {status:'daily', owner:stockCase.next.owner}));
 assert(!context.matchesCase(stockCase, {status:'daily', owner:stockCase.owner}));
@@ -67,13 +73,16 @@ const restrictedCard = context.actionCard({...caseAction,status:'Pendiente',canE
 assert.match(restrictedCard, /Ver acción/);
 assert(!restrictedCard.includes('class="action-edit"'));
 assert(!restrictedCard.includes('data-complete'));
+const editorCard = context.actionCard(stockCase.next, await api('options'), false);
+assert.match(editorCard, /class="action-controls"[\s\S]*data-action-toggle="edit"[\s\S]*data-action-toggle="detail"[\s\S]*<\/div>\s*<div class="action-edit"/);
+assert.match(editorCard, /data-cancel-edit>Cancelar<\/button>/);
 const groupMarkup = context.caseActions({closed_at:'2026-12-09', actions:[
   {...caseAction, id:2, status:'Completada'}, {...caseAction, id:3, status:'Pendiente'},
   {...caseAction, id:4, status:'En curso'},
 ]}, {});
 assert.match(groupMarkup, /id="case-pending-actions"[\s\S]*data-card="3"[\s\S]*data-card="4"[\s\S]*id="case-completed-actions"[\s\S]*data-card="2"/);
 assert.match(context.submit('Guardar acción', '<button type="button">Cancelar</button>'),
-  /class="buttons"><button[^>]*>Guardar acción<\/button><button[^>]*>Cancelar<\/button><\/div>/);
+  /class="buttons"><button[^>]*>Cancelar<\/button><button[^>]*>Guardar acción<\/button><\/div>/);
 assert.equal(context.displayDate('2026-12-09T18:24:00Z'), '09/12/2026, 15:24');
 assert.match(html, /\n\.panel\{background:var\(--surface\)[^}]*\}[\s\S]*\n\.next-panel\{background:var\(--selection\)/);
 console.log('Ficha: ruta, estados, controles y formato de fecha verificados.');

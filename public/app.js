@@ -36,7 +36,7 @@ function bindForm(form, save) {
 }
 
 const submit = (text, secondary = '') =>
-  `<p class="error" role="alert"></p><div class="buttons"><button class="primary" type="submit">${text}</button>${secondary}</div>`;
+  `<p class="error" role="alert"></p><div class="buttons">${secondary}<button class="primary" type="submit">${text}</button></div>`;
 
 const isDemo = false;
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="/icons.svg#icon-${name}"></use></svg>`;
@@ -500,6 +500,12 @@ function actionInputs(choices, action, kind = action?.kind) {
     ${action ? `<label>Estado<select name="status">${states.map(status => `<option ${status === action.status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>` : ''}`;
 }
 
+function actionPriorityBadge(action, closed) {
+  if (closed || !action.due_date || action.status === 'Completada') return '';
+  const priority = duePriority(action.due_date, officeDayKey());
+  return priority ? `<span class="badge date-${priority}">${priority === 'late' ? 'Vencido' : priorities[priority]}</span>` : '';
+}
+
 function actionCard(action, choices, closed) {
   const complete = action.status === 'Completada';
   const visit = action.kind === 'Agendar visita';
@@ -512,15 +518,15 @@ function actionCard(action, choices, closed) {
       ${submit('Registrar como realizado')}</form>`
     : `<form class="complete-inline" data-complete data-action="${action.id}" data-version="${action.version}">
       ${submit('Marcar listo')}</form>`) : '';
-  const edit = closed || complete || action.canEdit === false ? '' : `<details class="action-edit"><summary class="button" aria-label="Editar: ${label}">${icon('pencil')}Editar</summary>
+  const canEdit = !closed && !complete && action.canEdit !== false;
+  const edit = canEdit ? `<div class="action-edit" id="accion-${action.id}-edit" data-action-panel="edit" hidden>
     <form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
-      <div class="wide">${submit('Guardar acción')}</div></form></details>`;
+      <div class="wide">${submit('Guardar acción', '<button type="button" data-cancel-edit>Cancelar</button>')}</div></form></div>` : '';
   const schedule = actionSchedule(action);
   const dateLabel = !visit && action.due_date ? 'Prevista ' : '';
-  const priority = !closed && !complete && action.due_date ? duePriority(action.due_date, officeDayKey()) : '';
   const timing = [
     schedule && `<span>${icon('calendar-days')}${dateLabel}${h(schedule)}</span>`,
-    priority && `<span class="badge date-${priority}">${priority === 'late' ? 'Vencido' : priorities[priority]}</span>`,
+    actionPriorityBadge(action, closed),
     visit && action.visit_location && `<span>${icon('map-pin')}${h(action.visit_location)}</span>`,
   ].filter(Boolean).join('');
   return `<article class="action${pageLocation.hash === `#accion-${action.id}` ? ' action-target' : ''}" id="accion-${action.id}" data-card="${action.id}" data-kind="${h(action.kind)}">
@@ -533,8 +539,12 @@ function actionCard(action, choices, closed) {
       ${statusBadge(complete ? done : action.status, complete)}
     </header>
     ${timing ? `<div class="action-meta action-timing">${timing}</div>` : ''}</div>
-    <div class="action-controls">${edit}
-    <details class="action-detail"><summary class="button primary" aria-label="Ver acción: ${label}">Ver acción</summary>
+    <div class="action-controls">
+      ${canEdit ? `<button type="button" data-action-toggle="edit" aria-controls="accion-${action.id}-edit" aria-expanded="false" aria-label="Editar: ${label}">${icon('pencil')}Editar</button>` : ''}
+      <button type="button" class="primary" data-action-toggle="detail" aria-controls="accion-${action.id}-detail" aria-expanded="false" aria-label="Ver acción: ${label}">Ver acción</button>
+    </div>
+    ${edit}
+    <div class="action-detail" id="accion-${action.id}-detail" data-action-panel="detail" hidden>
     <div class="action-facts">
     ${complete ? (action.completed_at ? `<p class="action-meta">Registró ${h(action.completed_by)} · ${displayDate(action.completed_at)}</p>` : '')
       : `<p class="action-meta">Desde ${displayDate(action.pending_since)}</p>`}
@@ -544,7 +554,7 @@ function actionCard(action, choices, closed) {
     ${action.note ? `<p data-action-note>${h(action.note)}</p>` : ''}
     ${action.kind === 'Solicitar cotización' ? quoteDetails(action) : ''}
     ${action.observation ? `<p><strong>Observación</strong> ${h(action.observation)}</p>` : ''}</div>
-    ${completion}</details></div></article>`;
+    ${completion}</div></article>`;
 }
 
 const caseActionSections = [
@@ -585,6 +595,7 @@ function historyEntries(history) {
 
 function nextActionPanel(row) {
   const next = row.next;
+  const visibleAction = next?.id && row.actions.some(action => action.id === next.id);
   const schedule = next && actionSchedule(next);
   const main = row.closed_at ? `<p>Cerrado el ${displayDate(row.closed_at)}</p>` :
     next ? `<h3>${h(existingActionLabel(next.kind) || 'Por definir')}</h3><div class="next-meta">
@@ -593,7 +604,8 @@ function nextActionPanel(row) {
     </div>` : '<p>No quedan acciones pendientes.</p>';
   return `<section class="panel next-panel" id="next" aria-labelledby="next-title">
     <span class="case-symbol">${next && !row.closed_at ? actionIcon(next.kind) : icon('list-checks')}</span>
-    <div><h2 id="next-title">Próxima acción</h2>${main}</div>
+    <div class="next-content"><div class="next-heading"><h2 id="next-title">Próxima acción</h2>${next ? actionPriorityBadge(next, row.closed_at) : ''}</div>${main}</div>
+    ${!row.closed_at && visibleAction ? `<button type="button" class="primary" data-open-next="${next.id}">Abrir acción${icon('arrow-right')}</button>` : ''}
   </section>`;
 }
 
@@ -644,22 +656,31 @@ async function submitAction(form, target, method, data) {
   }
 }
 
+function setActionPanel(card, name, open) {
+  const panel = card.querySelector(`[data-action-panel="${name}"]`);
+  card.querySelector(`[data-action-toggle="${name}"]`).setAttribute('aria-expanded', String(open));
+  panel.hidden = !open;
+  return panel;
+}
+
 function updateActionCards(container, incoming) {
   const cards = new Map([...container.children].map(card => [card.dataset.card, card]));
   const focused = document.activeElement;
+  const focusedButton = container.contains(focused) ? focused?.closest('[data-action-toggle]') : null;
+  const focusedCard = focusedButton?.closest('[data-card]');
   let cursor = container.firstElementChild;
   for (const next of [...incoming.children]) {
     let card = next;
     const current = cards.get(next.dataset.card);
     if (current?.isEqualNode(next)) card = current;
-    else if (current?.querySelector('details[open]') && ['.action-edit', '[data-complete]'].every(selector =>
+    else if (current?.querySelector('[data-action-panel]:not([hidden])') && ['.action-edit', '[data-complete]'].every(selector =>
       Boolean(current.querySelector(selector)) === Boolean(next.querySelector(selector)))) {
       current.className = next.className;
       current.querySelector('.action-view').replaceWith(next.querySelector('.action-view'));
       current.querySelector('.action-facts').replaceWith(next.querySelector('.action-facts'));
       card = current;
-    } else if (current?.querySelector('.action-detail[open]')) {
-      next.querySelector('.action-detail').open = true;
+    } else if (current?.querySelector('.action-detail:not([hidden])')) {
+      setActionPanel(next, 'detail', true);
     }
     if (card !== cursor) container.insertBefore(card, cursor);
     cursor = card.nextElementSibling;
@@ -670,6 +691,9 @@ function updateActionCards(container, incoming) {
     obsolete.remove();
   }
   if (container.contains(focused) && document.activeElement !== focused) focused.focus({preventScroll:true});
+  else if (focusedCard && document.activeElement === document.body) {
+    container.querySelector(`#${focusedCard.id} [data-action-toggle="${focusedButton.dataset.actionToggle}"]`)?.focus({preventScroll:true});
+  }
 }
 
 async function detailPage() {
@@ -747,6 +771,16 @@ async function detailPage() {
     if (focus) tab.focus();
   }
 
+  function openCaseAction(card, name = 'detail') {
+    if (!card) return;
+    const panel = card.closest('[role="tabpanel"]');
+    selectActionTab(region.querySelector('#' + panel.getAttribute('aria-labelledby')));
+    const button = card.querySelector(`[data-action-toggle="${name}"]`);
+    if (button?.getAttribute('aria-expanded') === 'false') button.click();
+    card.scrollIntoView({block:'nearest'});
+    if (name === 'detail') button?.focus({preventScroll:true});
+  }
+
   function bindEditors(container, row) {
     const editor = container.querySelector('.quick-editor');
     if (editor) {
@@ -819,10 +853,13 @@ async function detailPage() {
       bindQuoteInputs(form);
       const target = form.id === 'edit-case' ? caseRoute : caseRoute + '/actions/' + form.dataset.action;
       const details = form.closest('details');
+      const card = form.closest('[data-card]');
+      const actionPanel = form.closest('[data-action-panel]');
       bindForm(form, async data => {
         if (!await submitAction(form, target, 'PUT',
           {...data, version:Number(form.dataset.version), complete:'complete' in form.dataset})) return;
         if (details) details.open = false;
+        if (actionPanel) setActionPanel(card, actionPanel.dataset.actionPanel, false);
         if ('complete' in form.dataset) {
           const completed = row.actions.find(action => action.id === Number(form.dataset.action));
           const feedback = page.querySelector('#case-feedback');
@@ -832,23 +869,38 @@ async function detailPage() {
         await refresh(true);
         if ('complete' in form.dataset) selectActionTab(region.querySelector('#case-completed-title'), true);
       });
-      details?.addEventListener('toggle', async () => {
-        if (!details.isConnected) return;
-        if (!details.open) {
-          refresh(true).catch(showDetailError);
-          return;
-        }
-        const visit = row.actions.find(action => action.id === Number(form.dataset.action));
-        if (!visit || visit.kind !== 'Agendar visita' || 'complete' in form.dataset) return;
-        const owner = form.elements.owner_id;
+      details?.addEventListener('toggle', () => {
+        if (details.isConnected && !details.open) refresh(true).catch(showDetailError);
+      });
+      const cancel = form.querySelector('[data-cancel-edit]');
+      if (cancel) cancel.onclick = () => {
+        form.reset();
+        (form.elements.quote_technicians ?? form.elements.owner_id).dispatchEvent(new Event('input', {bubbles:true}));
+        form.querySelector('.error').textContent = '';
+        setActionPanel(card, 'edit', false);
+        card.querySelector('[data-action-toggle="edit"]').focus();
+        refresh(true).catch(showDetailError);
+      };
+    }
+    for (const button of container.querySelectorAll('[data-action-toggle]')) {
+      button.onclick = async () => {
+        const card = button.closest('[data-card]');
+        const name = button.dataset.actionToggle;
+        const open = button.getAttribute('aria-expanded') === 'false';
+        const panel = setActionPanel(card, name, open);
+        if (!open || name !== 'edit') return;
+        const owner = panel.querySelector('select[name=owner_id]');
+        owner.focus();
+        const visit = row.actions.find(action => action.id === Number(card.dataset.card));
+        if (visit?.kind !== 'Agendar visita') return;
         try {
           const latest = await api('options');
-          if (!details.isConnected || !details.open) return;
+          if (!panel.isConnected || panel.hidden) return;
           const selected = owner.value;
           owner.innerHTML = '<option value="">Seleccionar técnico</option>' +
             userOptions(techniciansOnly(latest.users), selected, Number(selected) === visit.owner_id ? visit.owner : '');
         } catch (error) { showDetailError(error); }
-      });
+      };
     }
   }
 
@@ -883,7 +935,7 @@ async function detailPage() {
     const [row, options] = await Promise.all([api(caseRoute), api('options')]);
     if (sequence < applied) return;
     applied = sequence;
-    const state = JSON.stringify([row, options]);
+    const state = JSON.stringify([officeDayKey(), row, options]);
     if (!force && state === snapshot) return;
     snapshot = state;
     choices = options;
@@ -893,6 +945,8 @@ async function detailPage() {
   region.addEventListener('click', event => {
     const tab = event.target.closest('[role="tab"]');
     if (tab) selectActionTab(tab);
+    const next = event.target.closest('[data-open-next]');
+    if (next) openCaseAction(region.querySelector('#accion-' + next.dataset.openNext));
     const menu = region.querySelector('.action-menu[open]');
     if (menu && !menu.contains(event.target)) menu.open = false;
   });
@@ -927,17 +981,15 @@ async function detailPage() {
         editor.dataset.orderId = serviceRequest;
         schedule.click();
       }
-      if (!openOrder) request.scrollIntoView();
+      if (!openOrder) openCaseAction(request);
     }
   }
   if (!serviceRequest && /^#accion-\d+$/.test(pageLocation.hash)) {
     const action = document.getElementById(pageLocation.hash.slice(1));
     const reprogram = params.get('reprogramar');
     if (reprogram && action?.id === 'accion-' + reprogram && action.dataset.kind === 'Agendar visita') {
-      const editor = action.querySelector('form[data-action]:not([data-complete])')?.closest('details');
-      if (editor) editor.open = true;
-    } else if (action) action.querySelector('.action-detail').open = true;
-    action?.scrollIntoView();
+      openCaseAction(action, action.querySelector('[data-action-toggle="edit"]') ? 'edit' : 'detail');
+    } else openCaseAction(action);
   }
   poll(refresh, page.querySelector('#sync-notice'));
 }

@@ -79,10 +79,18 @@ La implementación visual debe conservar las funcionalidades, los permisos y las
 - **Formularios.** Mostrar la validación junto al formulario. Ubicar Guardar y Cancelar en una misma fila, con espacio para que se acomoden en anchos reducidos. Usar el azul de acción para Guardar.
 - **Tarjetas.** Pendientes y Realizadas conservan el orden de origen en pestañas con contador. Nueva acción ofrece los tipos habilitados para el perfil. La tarjeta muestra título, responsable, fecha, horario, ubicación y estado cuando corresponden. Ver acción despliega los datos guardados, los adjuntos y el registro de resultado si está habilitado. Editar abre el formulario existente cuando el perfil puede editar. Una actualización conserva el formulario abierto mientras esa acción siga admitiendo la edición o el registro de su resultado.
 
+### Pulido de escritorio
+
+- Usar radios de **12 px** en paneles, **8 px** en superficies secundarias y menús, **6 px** en controles y redondeo completo en etiquetas. Mantener bordes de **1 px** y una sombra discreta en paneles principales. Las acciones de la ficha comparten una superficie con separadores entre registros.
+- La escala de espacio usa **4, 8, 12, 16, 24 y 32 px**. Los controles de la ficha usan **38 px** de altura mínima y los botones compactos de acción usan **32 px**. El texto base es de **14 px** y los metadatos de **12–13 px**. Los campos de longitud variable pueden crecer según su contenido.
+- Mantener Editar y Ver acción en una fila independiente. La edición se despliega debajo, con Cancelar y Guardar alineados. El botón Cancelar descarta los cambios del formulario.
+- Próxima acción muestra **Vencido** o **Para hoy** cuando corresponde. Abrir acción dirige a la tarjeta visible en su pestaña y abre sus datos. La selección operativa conserva el orden de estados vigente.
+- Revisar **1366 × 768**, **1440 × 900** y **1920 × 1080** al **100 %** y **125 %**. Conservar la adaptación móvil existente.
+
 ### Etapas de la ficha
 
 1. **Composición visual y tarjetas implementadas.** El estado acompaña al título. En escritorio, la grilla de datos precede a Próxima acción y el historial se despliega junto a las tarjetas. En móvil, el título y Próxima acción aparecen primero. Datos del caso abre la grilla y la edición existente. El historial se ubica debajo de las acciones. En ambas vistas, el menú de creación se abre desde el encabezado de Acciones del caso. Los registros llevan nombres descriptivos y los comandos de creación mantienen sus verbos. La separación entre paneles es de 16 px en escritorio y 12 px en móvil.
-2. **Panel lateral y protección de borradores pendientes de revisión.** Evaluar un acceso directo a la próxima acción cuando exista un registro visible. Probar un panel reutilizable de 560–640 px en escritorio y de pantalla completa en móvil, con encabezado de caso y acción, desplazamiento interno y botonera fija. Gestionar el foco al abrir y cerrar, la navegación por teclado, y la confirmación de cambios sin guardar.
+2. **Panel lateral y protección de borradores previstos para una segunda entrega.** Probar un panel reutilizable de 600–680 px en escritorio, con encabezado de caso y acción, desplazamiento interno y botonera fija. Gestionar el foco al abrir y cerrar, la navegación por teclado, y la confirmación de cambios sin guardar.
 
 ### Revisión de interacción
 

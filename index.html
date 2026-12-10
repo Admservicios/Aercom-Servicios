@@ -139,6 +139,21 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   --dark-surface: #102b49;
   --dark-border: #36516d;
   --dark-text: #d3e3f3;
+  --border-width: 1px;
+  --radius-panel: 12px;
+  --radius-card: 8px;
+  --radius-control: 6px;
+  --radius-badge: 999px;
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --control-height: 38px;
+  --control-compact: 32px;
+  --shadow-panel: 0 2px 6px #071c3809;
+  --shadow-menu: 0 8px 20px #071c3820;
   color: var(--ink);
   background: var(--background);
   font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -168,7 +183,7 @@ h3{font-size:15px;margin-bottom:6px}
 .muted{color:var(--muted)}
 .page-head p{color:var(--muted-strong)}
 .page-head p{margin:0}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px;box-shadow:0 2px 6px #071c3809}
+.panel{background:var(--surface);border:var(--border-width) solid var(--line);border-radius:var(--radius-panel);padding:20px;margin-bottom:var(--space-16);box-shadow:var(--shadow-panel)}
 .narrow{max-width:710px}
 .picker{max-width:485px;margin:36px auto;padding:26px}
 .person-list{display:grid;gap:8px;margin:18px 0}
@@ -180,7 +195,7 @@ dialog{width:min(485px,calc(100vw - 28px));padding:0;border:0;border-radius:11px
 dialog .picker{margin:0}
 dialog::backdrop{background:#071c3890}
 label{display:grid;gap:6px;font-weight:650;align-self:start}
-input,select,textarea,button,.button{font:inherit;border-radius:6px;border:1px solid var(--control-line);padding:9px 11px}
+input,select,textarea,button,.button{font:inherit;border-radius:var(--radius-control);border:var(--border-width) solid var(--control-line);padding:9px 11px}
 input,select,textarea{width:100%;background:var(--surface);color:var(--ink);min-width:0}
 textarea{resize:vertical}
 button,.button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:650;background:var(--surface);color:var(--ink)}
@@ -197,7 +212,7 @@ table{border-collapse:collapse;width:100%;text-align:left}
 th,td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{background:var(--background);color:var(--muted-strong);font-size:12px}
 td a{font-weight:700}
-.badge{display:inline-block;border-radius:20px;background:var(--background);color:var(--ink);padding:4px 9px;font-size:12px;font-weight:650;white-space:nowrap}
+.badge{display:inline-block;border-radius:var(--radius-badge);background:var(--background);color:var(--ink);padding:4px 9px;font-size:12px;font-weight:650;white-space:nowrap}
 .status-open{background:var(--selection);color:var(--accent)}
 .status-pending{background:#fff1d6;color:#684515}
 .status-in-progress{background:#f0eafa;color:#562d79}
@@ -349,77 +364,84 @@ table th{font-weight:700}
 #pending-filters .priority-filters{flex-basis:100%}
 #pending-filters .priority-filters label{flex:0 1 auto}
 /* Case detail */
-.case-page{max-width:1480px;padding-block-start:22px}
-.case-breadcrumb{gap:8px;margin-bottom:14px;color:var(--muted-strong);font-size:13px}
-.case-file{--case-gap:16px;display:grid;gap:var(--case-gap);overflow-wrap:anywhere}
+.case-page{max-width:1480px;padding-block-start:var(--space-24)}
+.case-breadcrumb{gap:var(--space-8);margin-bottom:var(--space-12);color:var(--muted-strong);font-size:13px}
+.case-file{--case-gap:var(--space-16);display:grid;gap:var(--case-gap);overflow-wrap:anywhere}
 .case-file .panel{margin:0;min-width:0}
-.case-file .notice{margin-block:10px}
-.case-header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start}
-.case-title{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+.case-file .notice{margin-block:var(--space-8)}
+.case-file .fields{gap:var(--space-12)}
+.case-file .fields label{min-width:0}
+.case-file :is(button,.button,select,input:not([type=hidden])){min-height:var(--control-height);padding-block:var(--space-8)}
+.case-file .buttons{justify-content:flex-end;flex-wrap:wrap;gap:var(--space-8);margin-top:var(--space-8)}
+.case-file .error:empty{display:none}
+.case-header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-12);align-items:start}
+.case-title{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-4) var(--space-12)}
 .case-title h1{margin:0;font-size:clamp(27px,3vw,36px);line-height:1.14}
-#detail-heading>p{margin:5px 0 0;color:var(--muted-strong);font-size:13px}
+#detail-heading>p{margin:var(--space-4) 0 0;color:var(--muted-strong);font-size:13px}
 .case-editor:empty{display:none}
 .case-editor summary,.case-history summary,.case-info>summary{list-style:none}
 .case-editor summary::-webkit-details-marker,.case-history summary::-webkit-details-marker,.case-info>summary::-webkit-details-marker{display:none}
 .case-editor:has(details[open]){grid-column:1/-1}
-.case-editor details[open]>summary{margin-bottom:8px}
+.case-editor details[open]>summary{margin-bottom:var(--space-8)}
 .case-info{padding:0}
 .case-info>summary{display:none}
-.case-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,164px),1fr));margin:0;padding:12px 4px;row-gap:10px}
-.case-summary>div{min-width:0;padding:3px 12px;border-inline-start:1px solid var(--line)}
+.case-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,164px),1fr));margin:0;padding:var(--space-12) var(--space-4);row-gap:var(--space-8)}
+.case-summary>div{min-width:0;padding:var(--space-4) var(--space-12);border-inline-start:var(--border-width) solid var(--line)}
 .case-summary>div:first-child{border-inline-start:0}
 .case-summary dt{display:flex;align-items:center;gap:6px;color:var(--muted-strong)}
 .case-summary dt .icon{color:var(--accent);font-size:15px}
 .case-summary dd>.muted{display:block;margin-top:2px;font-weight:400}
 .case-summary .agenda-origin{margin:0;font-size:12px}
-.next-panel{background:var(--selection);border-left:4px solid var(--brand);display:flex;align-items:flex-start;gap:12px;padding:14px 16px}
-.next-panel h2{font-size:14px;color:var(--accent);margin:0 0 2px}
-.next-panel h3{margin:0 0 4px;font-size:clamp(20px,2.2vw,26px);line-height:1.18}
+.next-panel{background:var(--selection);border-left:var(--space-4) solid var(--brand);display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--space-12);padding:var(--space-16)}
+.next-content{flex:1 1 220px;min-width:0}
+.next-heading{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-4) var(--space-8);margin-bottom:var(--space-4)}
+.next-panel h2{font-size:14px;color:var(--accent);margin:0}
+.next-panel h3{margin:0 0 var(--space-4);font-size:clamp(20px,2.2vw,26px);line-height:1.18}
 .next-panel p{margin:2px 0 0}
-.next-meta,.action-timing{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.next-panel>button{align-self:center;margin-inline-start:auto}
+.next-meta,.action-timing{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-4) var(--space-12)}
 .next-meta>span,.action-timing>span,.action-title .action-meta{display:inline-flex;align-items:center;gap:5px}
 .next-meta .icon,.action-meta .icon{color:var(--accent)}
 .case-layout{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(245px,1fr);align-items:start;gap:var(--case-gap)}
-.case-actions,.case-history{padding:15px 16px}
-.case-actions-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin-bottom:8px}
+.case-actions,.case-history{padding:var(--space-16)}
+.case-actions-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--space-8);margin-bottom:var(--space-8)}
 .case-actions-head h2{margin:0}
 .action-menu{position:relative}
-.action-menu>summary,.action-controls>details>summary{list-style:none}
-.action-menu>summary::-webkit-details-marker,.action-controls>details>summary::-webkit-details-marker{display:none}
+.action-menu>summary{list-style:none}
+.action-menu>summary::-webkit-details-marker{display:none}
 .action-menu[open]>summary{margin:0}
 .action-menu>summary .icon:last-child{transform:rotate(90deg)}
 .action-menu[open]>summary .icon:last-child{transform:rotate(-90deg)}
-.quick-actions{position:absolute;z-index:2;inset:calc(100% + 5px) 0 auto auto;min-width:210px;display:grid;gap:4px;padding:5px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 20px #071c3820}
-.quick-actions button{justify-content:flex-start;gap:8px;text-align:start;font-size:13px;padding:7px 8px;border-color:transparent;color:var(--accent)}
+.quick-actions{position:absolute;z-index:2;inset:calc(100% + var(--space-4)) 0 auto auto;min-width:210px;display:grid;gap:var(--space-4);padding:var(--space-4);background:var(--surface);border:var(--border-width) solid var(--line);border-radius:var(--radius-card);box-shadow:var(--shadow-menu)}
+.quick-actions button{justify-content:flex-start;gap:var(--space-8);text-align:start;font-size:13px;padding-inline:var(--space-8);border-color:transparent;color:var(--accent)}
 .quick-actions button:hover{border-color:var(--accent);background:var(--selection);filter:none}
-.quick-editor{grid-column:1/-1;border:1px solid var(--line);border-radius:8px;padding:12px;margin-top:4px}
-.quick-editor .buttons{flex-wrap:wrap}
-.case-action-tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:9px}
-.case-action-tabs button{padding:5px 8px;gap:4px;border:0;border-bottom:2px solid transparent;border-radius:4px 4px 0 0;color:var(--muted-strong);font-size:13px}
+.quick-editor{grid-column:1/-1;border-radius:var(--radius-card);background:var(--background);padding:var(--space-12);margin-top:var(--space-4)}
+.case-action-tabs{display:flex;gap:var(--space-4);border-bottom:var(--border-width) solid var(--line);margin-bottom:var(--space-8)}
+.case-action-tabs button{padding-inline:var(--space-8);gap:var(--space-4);border:0;border-bottom:2px solid transparent;border-radius:var(--radius-control) var(--radius-control) 0 0;color:var(--muted-strong);font-size:13px}
 .case-action-tabs button[aria-selected=true]{color:var(--accent);border-bottom-color:var(--brand)}
 .action-count{font-weight:600}
 .case-action-empty{margin:5px 0;color:var(--muted-strong)}
-.case-action-list{display:grid;gap:8px}
+.case-action-list{display:grid;gap:var(--space-8)}
 .case-action-list:empty{display:none}
 .case-action-list:not(:empty)+.case-action-empty{display:none}
-.action{min-width:0;padding:9px 11px;border:1px solid var(--line);border-radius:9px}
-.action-target{outline:2px solid var(--brand);outline-offset:2px;scroll-margin-block:12px}
-.action-heading{display:flex;align-items:flex-start;gap:9px;margin-bottom:3px}
-.case-symbol{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:8px;color:var(--accent);background:var(--selection);font-size:18px}
-.next-panel .case-symbol{background:var(--surface);width:38px;height:38px;font-size:21px}
+.action{min-width:0;padding:var(--space-8) var(--space-12);border:var(--border-width) solid var(--line);border-radius:var(--radius-card)}
+.action-target{outline:2px solid var(--brand);outline-offset:2px;scroll-margin-block:var(--space-12)}
+.action-heading{display:flex;align-items:flex-start;gap:var(--space-8);margin-bottom:var(--space-4)}
+.case-symbol{display:grid;place-items:center;flex:none;width:var(--space-32);height:var(--space-32);border-radius:var(--radius-card);color:var(--accent);background:var(--selection);font-size:16px}
+.next-panel .case-symbol{background:var(--surface);width:var(--control-height);height:var(--control-height);font-size:20px}
 .action-title{flex:1;min-width:0}
 .action-title h4{margin:0;font-size:14px;line-height:1.3}
 .action-meta,.timeline small{color:var(--muted-strong);font-size:12px}
-.action p{margin:3px 0 0;white-space:pre-wrap}
-.action .action-timing .badge{padding:2px 7px;font-size:11px}
-.action-controls{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;border-top:1px solid var(--line);margin-top:8px;padding-top:7px}
-.action-controls>details[open]{flex-basis:100%;min-width:0;display:grid;justify-items:end}
-.action-controls>details[open]::details-content{width:100%}
-.action-controls>details[open]>:not(summary){width:100%}
-.action-controls>details[open]>summary{margin-bottom:5px}
-.action-controls summary,.action-controls button{min-height:32px;padding:5px 9px;font-size:12px}
+.action p{margin:var(--space-4) 0 0;white-space:pre-wrap}
+.action .action-timing .badge{padding:2px var(--space-8)}
+.action-controls{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--space-8);margin-top:var(--space-8)}
+.case-file .action-controls button{min-height:var(--control-compact);padding:var(--space-4) var(--space-8);font-size:13px}
+.action-controls button[aria-expanded=true]:not(.primary){background:var(--selection);border-color:var(--accent)}
+.action-edit,.action-detail{min-width:0;margin-top:var(--space-8)}
+.action-edit{padding:var(--space-12);background:var(--background);border-radius:var(--radius-card)}
+.action-detail{border-top:var(--border-width) solid var(--line);padding-top:var(--space-8)}
 .action-facts{color:var(--muted-strong)}
-.action-detail form{margin-top:8px}
+.action-detail form{margin-top:var(--space-8)}
 .case-history>summary{display:flex;align-items:center;gap:8px;min-height:26px;font-size:17px;color:var(--ink)}
 .case-history>summary .icon{color:var(--accent)}
 :is(.case-history,.case-info)>summary .icon:last-child{margin-inline-start:auto}
@@ -431,6 +453,17 @@ table th{font-weight:700}
 .timeline li::before{content:"";position:absolute;inset-block-start:4px;inset-inline-start:-5px;width:9px;height:9px;border-radius:50%;background:var(--brand)}
 .timeline p{margin:0 0 2px;font-weight:650;font-size:13px;white-space:pre-wrap}
 .timeline small{display:block;line-height:1.35}
+@media(min-width:761px){
+  .case-action-list{gap:0}
+  .action{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-4) var(--space-12);padding:var(--space-12) var(--space-4);border:0}
+  .action+.action{border-radius:0;border-top:var(--border-width) solid var(--line)}
+  .action-view{display:contents}
+  .action-heading,.action-edit,.action-detail{grid-column:1/-1}
+  .action-heading,.action-controls{margin:0}
+  .action-timing{align-self:center}
+  .action-controls{grid-area:2/2}
+  .action-edit .quote-hours,.quick-editor .quote-hours{border:0;padding:0}
+}
 @media(max-width:1050px){
   .case-layout{grid-template-columns:minmax(0,1fr)}
 }
@@ -886,7 +919,7 @@ function bindForm(form, save) {
 }
 
 const submit = (text, secondary = '') =>
-  `<p class="error" role="alert"></p><div class="buttons"><button class="primary" type="submit">${text}</button>${secondary}</div>`;
+  `<p class="error" role="alert"></p><div class="buttons">${secondary}<button class="primary" type="submit">${text}</button></div>`;
 
 const isDemo = true;
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="#icon-${name}"></use></svg>`;
@@ -1350,6 +1383,12 @@ function actionInputs(choices, action, kind = action?.kind) {
     ${action ? `<label>Estado<select name="status">${states.map(status => `<option ${status === action.status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>` : ''}`;
 }
 
+function actionPriorityBadge(action, closed) {
+  if (closed || !action.due_date || action.status === 'Completada') return '';
+  const priority = duePriority(action.due_date, officeDayKey());
+  return priority ? `<span class="badge date-${priority}">${priority === 'late' ? 'Vencido' : priorities[priority]}</span>` : '';
+}
+
 function actionCard(action, choices, closed) {
   const complete = action.status === 'Completada';
   const visit = action.kind === 'Agendar visita';
@@ -1362,15 +1401,15 @@ function actionCard(action, choices, closed) {
       ${submit('Registrar como realizado')}</form>`
     : `<form class="complete-inline" data-complete data-action="${action.id}" data-version="${action.version}">
       ${submit('Marcar listo')}</form>`) : '';
-  const edit = closed || complete || action.canEdit === false ? '' : `<details class="action-edit"><summary class="button" aria-label="Editar: ${label}">${icon('pencil')}Editar</summary>
+  const canEdit = !closed && !complete && action.canEdit !== false;
+  const edit = canEdit ? `<div class="action-edit" id="accion-${action.id}-edit" data-action-panel="edit" hidden>
     <form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
-      <div class="wide">${submit('Guardar acción')}</div></form></details>`;
+      <div class="wide">${submit('Guardar acción', '<button type="button" data-cancel-edit>Cancelar</button>')}</div></form></div>` : '';
   const schedule = actionSchedule(action);
   const dateLabel = !visit && action.due_date ? 'Prevista ' : '';
-  const priority = !closed && !complete && action.due_date ? duePriority(action.due_date, officeDayKey()) : '';
   const timing = [
     schedule && `<span>${icon('calendar-days')}${dateLabel}${h(schedule)}</span>`,
-    priority && `<span class="badge date-${priority}">${priority === 'late' ? 'Vencido' : priorities[priority]}</span>`,
+    actionPriorityBadge(action, closed),
     visit && action.visit_location && `<span>${icon('map-pin')}${h(action.visit_location)}</span>`,
   ].filter(Boolean).join('');
   return `<article class="action${pageLocation.hash === `#accion-${action.id}` ? ' action-target' : ''}" id="accion-${action.id}" data-card="${action.id}" data-kind="${h(action.kind)}">
@@ -1383,8 +1422,12 @@ function actionCard(action, choices, closed) {
       ${statusBadge(complete ? done : action.status, complete)}
     </header>
     ${timing ? `<div class="action-meta action-timing">${timing}</div>` : ''}</div>
-    <div class="action-controls">${edit}
-    <details class="action-detail"><summary class="button primary" aria-label="Ver acción: ${label}">Ver acción</summary>
+    <div class="action-controls">
+      ${canEdit ? `<button type="button" data-action-toggle="edit" aria-controls="accion-${action.id}-edit" aria-expanded="false" aria-label="Editar: ${label}">${icon('pencil')}Editar</button>` : ''}
+      <button type="button" class="primary" data-action-toggle="detail" aria-controls="accion-${action.id}-detail" aria-expanded="false" aria-label="Ver acción: ${label}">Ver acción</button>
+    </div>
+    ${edit}
+    <div class="action-detail" id="accion-${action.id}-detail" data-action-panel="detail" hidden>
     <div class="action-facts">
     ${complete ? (action.completed_at ? `<p class="action-meta">Registró ${h(action.completed_by)} · ${displayDate(action.completed_at)}</p>` : '')
       : `<p class="action-meta">Desde ${displayDate(action.pending_since)}</p>`}
@@ -1394,7 +1437,7 @@ function actionCard(action, choices, closed) {
     ${action.note ? `<p data-action-note>${h(action.note)}</p>` : ''}
     ${action.kind === 'Solicitar cotización' ? quoteDetails(action) : ''}
     ${action.observation ? `<p><strong>Observación</strong> ${h(action.observation)}</p>` : ''}</div>
-    ${completion}</details></div></article>`;
+    ${completion}</div></article>`;
 }
 
 const caseActionSections = [
@@ -1435,6 +1478,7 @@ function historyEntries(history) {
 
 function nextActionPanel(row) {
   const next = row.next;
+  const visibleAction = next?.id && row.actions.some(action => action.id === next.id);
   const schedule = next && actionSchedule(next);
   const main = row.closed_at ? `<p>Cerrado el ${displayDate(row.closed_at)}</p>` :
     next ? `<h3>${h(existingActionLabel(next.kind) || 'Por definir')}</h3><div class="next-meta">
@@ -1443,7 +1487,8 @@ function nextActionPanel(row) {
     </div>` : '<p>No quedan acciones pendientes.</p>';
   return `<section class="panel next-panel" id="next" aria-labelledby="next-title">
     <span class="case-symbol">${next && !row.closed_at ? actionIcon(next.kind) : icon('list-checks')}</span>
-    <div><h2 id="next-title">Próxima acción</h2>${main}</div>
+    <div class="next-content"><div class="next-heading"><h2 id="next-title">Próxima acción</h2>${next ? actionPriorityBadge(next, row.closed_at) : ''}</div>${main}</div>
+    ${!row.closed_at && visibleAction ? `<button type="button" class="primary" data-open-next="${next.id}">Abrir acción${icon('arrow-right')}</button>` : ''}
   </section>`;
 }
 
@@ -1494,22 +1539,31 @@ async function submitAction(form, target, method, data) {
   }
 }
 
+function setActionPanel(card, name, open) {
+  const panel = card.querySelector(`[data-action-panel="${name}"]`);
+  card.querySelector(`[data-action-toggle="${name}"]`).setAttribute('aria-expanded', String(open));
+  panel.hidden = !open;
+  return panel;
+}
+
 function updateActionCards(container, incoming) {
   const cards = new Map([...container.children].map(card => [card.dataset.card, card]));
   const focused = document.activeElement;
+  const focusedButton = container.contains(focused) ? focused?.closest('[data-action-toggle]') : null;
+  const focusedCard = focusedButton?.closest('[data-card]');
   let cursor = container.firstElementChild;
   for (const next of [...incoming.children]) {
     let card = next;
     const current = cards.get(next.dataset.card);
     if (current?.isEqualNode(next)) card = current;
-    else if (current?.querySelector('details[open]') && ['.action-edit', '[data-complete]'].every(selector =>
+    else if (current?.querySelector('[data-action-panel]:not([hidden])') && ['.action-edit', '[data-complete]'].every(selector =>
       Boolean(current.querySelector(selector)) === Boolean(next.querySelector(selector)))) {
       current.className = next.className;
       current.querySelector('.action-view').replaceWith(next.querySelector('.action-view'));
       current.querySelector('.action-facts').replaceWith(next.querySelector('.action-facts'));
       card = current;
-    } else if (current?.querySelector('.action-detail[open]')) {
-      next.querySelector('.action-detail').open = true;
+    } else if (current?.querySelector('.action-detail:not([hidden])')) {
+      setActionPanel(next, 'detail', true);
     }
     if (card !== cursor) container.insertBefore(card, cursor);
     cursor = card.nextElementSibling;
@@ -1520,6 +1574,9 @@ function updateActionCards(container, incoming) {
     obsolete.remove();
   }
   if (container.contains(focused) && document.activeElement !== focused) focused.focus({preventScroll:true});
+  else if (focusedCard && document.activeElement === document.body) {
+    container.querySelector(`#${focusedCard.id} [data-action-toggle="${focusedButton.dataset.actionToggle}"]`)?.focus({preventScroll:true});
+  }
 }
 
 async function detailPage() {
@@ -1597,6 +1654,16 @@ async function detailPage() {
     if (focus) tab.focus();
   }
 
+  function openCaseAction(card, name = 'detail') {
+    if (!card) return;
+    const panel = card.closest('[role="tabpanel"]');
+    selectActionTab(region.querySelector('#' + panel.getAttribute('aria-labelledby')));
+    const button = card.querySelector(`[data-action-toggle="${name}"]`);
+    if (button?.getAttribute('aria-expanded') === 'false') button.click();
+    card.scrollIntoView({block:'nearest'});
+    if (name === 'detail') button?.focus({preventScroll:true});
+  }
+
   function bindEditors(container, row) {
     const editor = container.querySelector('.quick-editor');
     if (editor) {
@@ -1669,10 +1736,13 @@ async function detailPage() {
       bindQuoteInputs(form);
       const target = form.id === 'edit-case' ? caseRoute : caseRoute + '/actions/' + form.dataset.action;
       const details = form.closest('details');
+      const card = form.closest('[data-card]');
+      const actionPanel = form.closest('[data-action-panel]');
       bindForm(form, async data => {
         if (!await submitAction(form, target, 'PUT',
           {...data, version:Number(form.dataset.version), complete:'complete' in form.dataset})) return;
         if (details) details.open = false;
+        if (actionPanel) setActionPanel(card, actionPanel.dataset.actionPanel, false);
         if ('complete' in form.dataset) {
           const completed = row.actions.find(action => action.id === Number(form.dataset.action));
           const feedback = page.querySelector('#case-feedback');
@@ -1682,23 +1752,38 @@ async function detailPage() {
         await refresh(true);
         if ('complete' in form.dataset) selectActionTab(region.querySelector('#case-completed-title'), true);
       });
-      details?.addEventListener('toggle', async () => {
-        if (!details.isConnected) return;
-        if (!details.open) {
-          refresh(true).catch(showDetailError);
-          return;
-        }
-        const visit = row.actions.find(action => action.id === Number(form.dataset.action));
-        if (!visit || visit.kind !== 'Agendar visita' || 'complete' in form.dataset) return;
-        const owner = form.elements.owner_id;
+      details?.addEventListener('toggle', () => {
+        if (details.isConnected && !details.open) refresh(true).catch(showDetailError);
+      });
+      const cancel = form.querySelector('[data-cancel-edit]');
+      if (cancel) cancel.onclick = () => {
+        form.reset();
+        (form.elements.quote_technicians ?? form.elements.owner_id).dispatchEvent(new Event('input', {bubbles:true}));
+        form.querySelector('.error').textContent = '';
+        setActionPanel(card, 'edit', false);
+        card.querySelector('[data-action-toggle="edit"]').focus();
+        refresh(true).catch(showDetailError);
+      };
+    }
+    for (const button of container.querySelectorAll('[data-action-toggle]')) {
+      button.onclick = async () => {
+        const card = button.closest('[data-card]');
+        const name = button.dataset.actionToggle;
+        const open = button.getAttribute('aria-expanded') === 'false';
+        const panel = setActionPanel(card, name, open);
+        if (!open || name !== 'edit') return;
+        const owner = panel.querySelector('select[name=owner_id]');
+        owner.focus();
+        const visit = row.actions.find(action => action.id === Number(card.dataset.card));
+        if (visit?.kind !== 'Agendar visita') return;
         try {
           const latest = await api('options');
-          if (!details.isConnected || !details.open) return;
+          if (!panel.isConnected || panel.hidden) return;
           const selected = owner.value;
           owner.innerHTML = '<option value="">Seleccionar técnico</option>' +
             userOptions(techniciansOnly(latest.users), selected, Number(selected) === visit.owner_id ? visit.owner : '');
         } catch (error) { showDetailError(error); }
-      });
+      };
     }
   }
 
@@ -1733,7 +1818,7 @@ async function detailPage() {
     const [row, options] = await Promise.all([api(caseRoute), api('options')]);
     if (sequence < applied) return;
     applied = sequence;
-    const state = JSON.stringify([row, options]);
+    const state = JSON.stringify([officeDayKey(), row, options]);
     if (!force && state === snapshot) return;
     snapshot = state;
     choices = options;
@@ -1743,6 +1828,8 @@ async function detailPage() {
   region.addEventListener('click', event => {
     const tab = event.target.closest('[role="tab"]');
     if (tab) selectActionTab(tab);
+    const next = event.target.closest('[data-open-next]');
+    if (next) openCaseAction(region.querySelector('#accion-' + next.dataset.openNext));
     const menu = region.querySelector('.action-menu[open]');
     if (menu && !menu.contains(event.target)) menu.open = false;
   });
@@ -1777,17 +1864,15 @@ async function detailPage() {
         editor.dataset.orderId = serviceRequest;
         schedule.click();
       }
-      if (!openOrder) request.scrollIntoView();
+      if (!openOrder) openCaseAction(request);
     }
   }
   if (!serviceRequest && /^#accion-\d+$/.test(pageLocation.hash)) {
     const action = document.getElementById(pageLocation.hash.slice(1));
     const reprogram = params.get('reprogramar');
     if (reprogram && action?.id === 'accion-' + reprogram && action.dataset.kind === 'Agendar visita') {
-      const editor = action.querySelector('form[data-action]:not([data-complete])')?.closest('details');
-      if (editor) editor.open = true;
-    } else if (action) action.querySelector('.action-detail').open = true;
-    action?.scrollIntoView();
+      openCaseAction(action, action.querySelector('[data-action-toggle="edit"]') ? 'edit' : 'detail');
+    } else openCaseAction(action);
   }
   poll(refresh, page.querySelector('#sync-notice'));
 }
