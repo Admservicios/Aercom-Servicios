@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { quickActions, actionStatuses, visitsReadyForReview } from './action-types.js';
+import { quickActions, actionStatuses, visitsReadyForReview, reopenStatuses, reopenActionChange } from './action-types.js';
 import { quoteFiles, quoteHours } from './quote-data.js';
 
 export { quickActions, actionStatuses } from './action-types.js';
@@ -333,9 +333,10 @@ function checkVisitSchedule(db, values, previous, confirmation) {
   const [owner, status, date, , start, end] = values;
   const changed = !previous || previous.owner_id !== owner || previous.due_date !== date ||
     previous.start_time !== start || previous.end_time !== end;
-  if (!changed || status === 'Completada' && previous?.owner_id === owner) return;
+  const reactivating = previous?.status === 'Completada' && status !== 'Completada';
+  if ((!changed && !reactivating) || status === 'Completada' && previous?.owner_id === owner) return;
   const person = db.prepare('SELECT name, role, enabled FROM users WHERE id = ?').get(owner);
-  if (person.role !== 'technician' || !person.enabled) throw new HttpError(400, 'Seleccioná un técnico activo para la visita.');
+  if (changed && (person.role !== 'technician' || !person.enabled)) throw new HttpError(400, 'Seleccioná un técnico activo para la visita.');
   if (!start || status === 'Completada') return;
   const conflicts = db.prepare(`
     SELECT actions.id, actions.version, actions.due_date, actions.start_time, actions.end_time,
@@ -396,6 +397,28 @@ function newQuoteAttachments(db, kind, data, previous) {
   }
 }
 
+function reopenAction(db, previous, data, author) {
+  if (data.complete === true) throw new HttpError(400, 'Elegí un solo cambio de estado.');
+  if (previous?.status !== 'Completada') throw new HttpError(409, 'Solo se puede reabrir una acción completada.');
+  if (!db.prepare("SELECT id FROM users WHERE id = ? AND enabled = 1 AND role = 'office'").get(author)) {
+    throw new HttpError(403, 'La reapertura requiere una cuenta activa de Oficina.');
+  }
+  checkVersion(previous, data);
+  const status = data.status ?? 'Pendiente';
+  if (!reopenStatuses.includes(status)) throw new HttpError(400, 'Elegí Pendiente o En curso.');
+  if (previous.kind === 'Agendar visita') {
+    checkVisitSchedule(db, [previous.owner_id, status, previous.due_date, previous.note, previous.start_time, previous.end_time],
+      previous, data.overlap_confirmation);
+  }
+  const now = new Date().toISOString();
+  const {changes, description} = reopenActionChange(previous, status, now);
+  const row = db.prepare(`UPDATE actions SET status = ?, pending_since = ?, completed_at = ?, completed_by = ?,
+    observation = ?, version = ? WHERE id = ? RETURNING *`).get(changes.status, changes.pending_since,
+    changes.completed_at, changes.completed_by, changes.observation, changes.version, previous.id);
+  record(db, previous.case_id, author, now, description);
+  return previous.kind === 'Solicitar cotización' ? {...row, attachments:quoteAttachments(db, row.id)} : row;
+}
+
 export function saveAction(db, caseId, data, author, actionId) {
   return transaction(db, () => {
     ensureOpen(getCase(db, caseId));
@@ -403,6 +426,7 @@ export function saveAction(db, caseId, data, author, actionId) {
     if (actionId && !previous) throw new HttpError(404, 'Acción no encontrada.');
     const kind = previous ? previous.kind : data.kind;
     if (!quickActions.includes(kind)) throw new HttpError(400, 'Seleccioná un tipo de acción vigente.');
+    if (data.reopen === true) return reopenAction(db, previous, data, author);
     const complete = data.complete === true;
     if (complete && !previous) throw new HttpError(400, 'Registrá la acción antes de completarla.');
     if (kind === 'Agendar visita' && previous && (complete || (previous.status !== 'Completada' && data.status === 'Completada')) &&

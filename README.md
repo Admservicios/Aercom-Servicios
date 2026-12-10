@@ -56,16 +56,16 @@ La instalación de Oficina y su base SQLite se administran en el [servidor inter
 
 1. Ingresá con tu usuario y contraseña. Si recibiste una contraseña temporal, el sistema te pide cambiarla antes de empezar. Podés cerrar la sesión o cambiar tu contraseña desde el menú de tu cuenta.
 2. En **Nuevo caso**, seleccioná un cliente o usá **Dar de alta un cliente** para guardarlo como Abonado o Tercero. Ingresá el asunto y guardá. Podés editar el equipo y responsable desde la ficha.
-3. En **Detalle del caso**, elegí uno de los cuatro accesos rápidos y completá los datos de la acción. Podés agendar una visita directamente desde el caso. Las acciones son independientes y se pueden crear en cualquier orden.
+3. En **Detalle del caso**, abrí **Nueva acción** y elegí cotización, pedido de servicio, visita o facturación. En escritorio, el panel lateral se usa también para consultar y editar los datos. Las acciones son independientes y se pueden crear en cualquier orden.
 4. La próxima acción es la primera en curso o, si todavía no hay ninguna en curso, la primera pendiente, en orden de alta. El tiempo se cuenta desde que se registró la acción o se asignó al responsable actual. Si aún no se registraron acciones, la ficha muestra el responsable del caso y cuándo se lo asignó, si está definido.
-5. Usá **Marcar listo** al terminar una acción. Para una visita, Oficina abre la ficha desde **Agenda** y usa **Marcar realizado**, con una observación opcional. Quedan registrados el técnico asignado, la cuenta de Oficina que anotó el resultado y la fecha. **Puestos** reúne las acciones abiertas por tarea.
+5. Usá **Marcar listo** al terminar una acción. Para una visita, usá **Registrar como realizado**, con una observación opcional. Si marcaste una acción por error, abrí **Realizadas → Reabrir**, elegí **Pendiente** o **En curso** y confirmá. El cambio conserva el cierre anterior en el historial y devuelve la acción a **Pendientes**.
 6. El listado y la ficha activa consultan el servidor cada 2,5 segundos. Un editor abierto conserva su contenido. Si alguien guardó sobre el mismo caso o acción desde que lo abriste, el servidor rechaza tu guardado y muestra un aviso. Copiá el borrador si querés conservarlo, cerrá el editor y volvé a abrirlo sobre los datos actuales.
 
 ## Permisos y agenda
 
 - **Oficina de Servicio** usa la aplicación. Los perfiles **Técnico** forman el plantel que Oficina puede asignar en la Agenda. Para gestionar el alta, la búsqueda y la edición general de casos se necesita **Casos** y el catálogo de origen. Un perfil con una bandeja operativa y sin catálogos puede consultar el contexto de trabajo de esa bandeja. Si tiene asignados catálogos específicos, las bandejas respetan ese alcance.
 - La ficha conserva los nombres de asignaciones anteriores. El selector de visitas muestra los técnicos disponibles. Si alguien deja de estar disponible para Agenda, Coordinación conserva sus visitas y puede reasignarlas.
-- Las nuevas asignaciones requieren un perfil activo. Las acciones históricas se consultan con permiso de **Casos** y del catálogo correspondiente. Una acción completada queda en modo de solo lectura con su resultado, autor y fecha.
+- Las nuevas asignaciones requieren un perfil activo. Las acciones históricas se consultan con permiso de **Casos** y del catálogo correspondiente. El resultado, autor y fecha de una acción completada se consultan en solo lectura. Para reabrirla se requiere permiso de gestión de su tipo, acceso al origen y un caso abierto.
 - Agenda y ficha advierten si una visita pendiente del mismo técnico cruza el intervalo propuesto. Revisá el conflicto y corregí el horario o elegí **Guardar con superposición**. Los intervalos que se tocan en el extremo y las visitas sin horario no generan una advertencia.
 - El historial narrativo completo se consulta con acceso a los orígenes y módulos asociados. Las fichas con alcance parcial siguen mostrando sus acciones autorizadas.
 

@@ -370,9 +370,16 @@ table th{font-weight:700}
 }
 .drawer-group legend{padding:0 var(--space-4);font-weight:700}
 .drawer-group input,.drawer-group select{min-height:var(--control-height)}
+.drawer-group input[type=file]::file-selector-button{
+  margin-inline-end:var(--space-8);padding:var(--space-4) var(--space-8);
+  color:var(--accent);background:var(--selection);border:0;border-radius:var(--radius-control);
+  font:inherit;cursor:pointer
+}
+.drawer-body .quote-hours{margin:0 0 var(--space-12);padding:var(--space-12)}
+.drawer-group>p:last-child{margin-bottom:0}
 .drawer-summary{display:flex;align-items:center;justify-content:space-between;gap:var(--space-8)}
 .drawer-summary h3,.drawer-group h4{margin:0}
-.drawer-group dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-12);margin:var(--space-12) 0}
+.drawer-group>dl:first-of-type{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-12);margin:var(--space-12) 0}
 .drawer-group dd,.drawer-text{overflow-wrap:anywhere}
 .drawer-text{white-space:pre-wrap;margin:0 0 var(--space-12)}
 .drawer-footer{

@@ -454,25 +454,29 @@ function visitFields(action = {}) {
     <label class="wide">Ubicación<input name="visit_location" maxlength="180" value="${h(action.visit_location)}"></label>`;
 }
 
-function quoteInputs(action = {}) {
+function quoteInputs(action = {}, grouped = false) {
   const legacy = action.quote_technicians == null ? quoteNumber(action.quote_hours) : '';
-  const hint = 'quote-photos-hint-' + (action.id ?? 'new');
-  return `<fieldset class="wide quote-hours"><legend>Mano de obra (opcional)</legend>
+  const hint = (grouped ? 'drawer-' : '') + 'quote-photos-hint-' + (action.id ?? 'new');
+  const hours = `<fieldset class="wide quote-hours${grouped ? ' drawer-group' : ''}"><legend>Mano de obra (opcional)</legend>
       <label>Cantidad de técnicos<input type="number" min="1" step="1" name="quote_technicians" value="${h(action.quote_technicians)}"></label>
       <label>Horas por técnico<input type="number" min="0" step="any" name="quote_hours_per_technician" value="${h(action.quote_hours_per_technician)}"></label>
       <label>Horas totales<input data-quote-total data-legacy="${h(legacy)}" readonly value="${quoteNumber(action.quote_hours)}"></label>
       ${legacy ? '<small>Total de una cotización anterior sin desglose.</small>' : ''}
-    </fieldset>
-    <label class="wide">Repuestos (opcional)<textarea name="quote_parts" rows="2" maxlength="3000" aria-describedby="${hint}">${h(action.quote_parts)}</textarea>
+    </fieldset>`;
+  const parts = `<label class="wide">Repuestos (opcional)<textarea name="quote_parts" rows="2" maxlength="3000" aria-describedby="${hint}">${h(action.quote_parts)}</textarea>
       <small id="${hint}">Podés pegar una captura directamente acá.</small></label>
     <div class="wide"><label class="quote-picker">Fotos de repuestos (opcional)
       <input type="file" data-quote-files="parts" multiple accept="image/png,image/jpeg,image/webp"></label>
-      <ul class="file-list" data-selected-files="parts" hidden></ul></div>
-    <label class="wide">Adicionales (opcional)<textarea name="quote_extras" rows="2" maxlength="3000" placeholder="Por ejemplo, traslados o banco de pruebas">${h(action.quote_extras)}</textarea></label>
+      <ul class="file-list" data-selected-files="parts" hidden></ul></div>`;
+  const attachments = `<label class="wide">Adicionales (opcional)<textarea name="quote_extras" rows="2" maxlength="3000" placeholder="Por ejemplo, traslados o banco de pruebas">${h(action.quote_extras)}</textarea></label>
     <div class="wide"><label class="quote-picker">Adjuntar archivos (opcional)<input type="file" data-quote-files="attachment" multiple>
       <small>Hasta 5 MB por archivo y 15 MB en total.</small></label>
-      <ul class="file-list" data-selected-files="attachment" hidden></ul></div>
-    <p class="wide quote-selection-error" role="alert" hidden></p>`;
+      <ul class="file-list" data-selected-files="attachment" hidden></ul></div>`;
+  const content = grouped
+    ? `<fieldset class="fields drawer-group"><legend>Repuestos y fotografías</legend>${parts}</fieldset>
+       <fieldset class="fields drawer-group"><legend>Adicionales y documentación</legend>${attachments}</fieldset>`
+    : parts + attachments;
+  return hours + content + '<p class="wide quote-selection-error" role="alert" hidden></p>';
 }
 
 const quoteNumber = value => value == null ? '' : value.toLocaleString('es-AR', {maximumFractionDigits:15});
@@ -510,6 +514,11 @@ function showPhoto(source, name) {
   preview.addEventListener('close', () => preview.remove(), {once:true});
   document.body.append(preview);
   preview.showModal();
+}
+
+function previewQuotePhoto(event) {
+  const photo = event.target.closest('[data-preview-photo]');
+  if (photo) showPhoto(photo.querySelector('img').src, photo.dataset.previewPhoto);
 }
 
 function bindQuoteInputs(form, existing = []) {
@@ -652,13 +661,17 @@ function actionInputs(choices, action, kind = action?.kind, grouped = false) {
     <label>${visit ? 'Fecha de visita' : 'Fecha prevista (opcional)'}<input type="date" name="due_date" ${visit ? 'required' : ''} value="${h(action?.due_date)}"></label>
     ${visit && !owners.length ? '<p class="wide muted">Agregá un perfil Técnico desde <a href="/ajustes">Ajustes</a>.</p>' : ''}
     ${visit ? visitFields(action || {}) : ''}`;
-  const details = `<label class="wide">${quick?.note ?? 'Detalle'}<textarea name="note" rows="3" maxlength="3000" ${quick && !visit ? 'required' : ''}>${h(action?.note)}</textarea></label>
-    ${kind === 'Solicitar cotización' ? quoteInputs(action ?? undefined) : ''}
-    ${action ? `<label>Estado<select name="status">${states.map(status => `<option ${status === action.status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>` : ''}`;
-  return grouped
-    ? `<fieldset class="fields two drawer-group"><legend>Programación</legend>${scheduling}</fieldset>
-       <fieldset class="fields two drawer-group"><legend>${action ? 'Indicaciones y estado' : 'Indicaciones'}</legend>${details}</fieldset>`
-    : scheduling + details;
+  const note = `<label class="wide">${quick?.note ?? 'Detalle'}<textarea name="note" rows="3" maxlength="3000" ${quick && !visit ? 'required' : ''}>${h(action?.note)}</textarea></label>`;
+  const status = action ? `<label>Estado<select name="status">${states.map(value =>
+    `<option ${value === action.status ? 'selected' : ''}>${value}</option>`).join('')}</select></label>` : '';
+  const quote = kind === 'Solicitar cotización' ? quoteInputs(action ?? undefined, grouped) : '';
+  if (!grouped) return scheduling + note + quote + status;
+  if (!visit) {
+    return `<fieldset class="fields two drawer-group"><legend>${kind === 'Pedir servicio' ? 'Información del pedido' : 'Información de la solicitud'}</legend>
+      ${scheduling}${note}${status}</fieldset>${quote}`;
+  }
+  return `<fieldset class="fields two drawer-group"><legend>Programación</legend>${scheduling}</fieldset>
+    <fieldset class="fields two drawer-group"><legend>${action ? 'Indicaciones y estado' : 'Indicaciones'}</legend>${note}${status}</fieldset>`;
 }
 
 function actionPriorityBadge(action, closed) {
@@ -702,6 +715,7 @@ function actionCard(action, choices, closed) {
     ${timing ? `<div class="action-meta action-timing">${timing}</div>` : ''}</div>
     <div class="action-controls">
       ${canEdit ? `<button type="button" data-action-toggle="edit" aria-controls="accion-${action.id}-edit" aria-expanded="false" aria-label="Editar: ${label}">${icon('pencil')}Editar</button>` : ''}
+      ${!closed && complete && action.canReopen === true ? `<button type="button" data-action-toggle="reopen" aria-haspopup="dialog" aria-label="Reabrir: ${label}">Reabrir</button>` : ''}
       <button type="button" class="primary" data-action-toggle="detail" aria-controls="accion-${action.id}-detail" aria-expanded="false" aria-label="Ver acción: ${label}">Ver acción</button>
     </div>
     ${edit}
@@ -817,7 +831,7 @@ async function submitAction(form, target, method, data) {
     message.setAttribute('role', 'alert');
     message.innerHTML = `<strong>${h(error.technician)} tiene otro trabajo en ese horario</strong>
       <ul>${error.conflicts.map(conflict => `<li>${h(conflict.subject)} · ${plannedDate(conflict.due_date)} · ${h(visitRange(conflict))}</li>`).join('')}</ul>
-      <p>Podés ajustar el horario o confirmar la superposición.</p>`;
+      <p>${data.reopen ? 'Podés cancelar la reapertura o confirmar la superposición.' : 'Podés ajustar el horario o confirmar la superposición.'}</p>`;
     if (!warning) {
       const errorSlot = form.querySelector('.error');
       (errorSlot.closest('.buttons') ?? errorSlot).before(message);
@@ -833,7 +847,8 @@ async function submitAction(form, target, method, data) {
     form.dataset.overlapLabel ??= button.textContent;
     form.dataset.overlapSignature = signature;
     form.dataset.overlapConfirmation = error.confirmation;
-    button.textContent = 'Guardar con superposición';
+    button.textContent = data.reopen ? 'Reabrir con superposición' : 'Guardar con superposición';
+    message.scrollIntoView({block:'nearest'});
     return false;
   }
 }
@@ -845,16 +860,19 @@ function setActionPanel(card, name, open) {
   return panel;
 }
 
-function visitConsultation(action) {
-  const status = action.status === 'Completada' ? 'Realizado' : action.status;
+function actionConsultation(action) {
+  const visit = action.kind === 'Agendar visita';
+  const status = action.status === 'Completada' ? (visit ? 'Realizado' : 'Listo') : action.status;
   const fields = [
-    ['Técnico', action.owner], ['Fecha y horario', actionSchedule(action)], ['Ubicación', action.visit_location],
-    ['Servicio', action.service], ['Turno', action.shift], ['Pedido vinculado', action.service_order_id && '#' + action.service_order_id],
+    [visit ? 'Técnico' : 'Responsable', action.owner], [visit ? 'Fecha y horario' : 'Fecha prevista', actionSchedule(action)],
+    ...(visit ? [['Ubicación', action.visit_location], ['Servicio', action.service], ['Turno', action.shift],
+      ['Pedido vinculado', action.service_order_id && '#' + action.service_order_id]] : []),
   ].filter(([,value]) => value);
-  return `<section class="drawer-group" data-visit-consultation><div class="drawer-summary"><h3>Datos de la visita</h3>${statusBadge(status)}</div>
+  return `<section class="drawer-group" data-action-consultation><div class="drawer-summary"><h3>${visit ? 'Datos de la visita' : 'Datos de la acción'}</h3>${statusBadge(status)}</div>
     <dl>${fields.map(([label,value]) => `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>
-    ${action.completed_at ? `<p class="muted">Realizado por ${h(action.completed_by)} · ${displayDate(action.completed_at)}</p>` : ''}
-    ${action.note ? `<h4>Indicaciones</h4><p class="drawer-text">${h(action.note)}</p>` : ''}
+    ${action.completed_at ? `<p class="muted">Registró ${h(action.completed_by)} · ${displayDate(action.completed_at)}</p>` : ''}
+    ${action.note ? `<h4>${visit ? 'Indicaciones' : h(quickActionDetails[action.kind].note)}</h4><p class="drawer-text">${h(action.note)}</p>` : ''}
+    ${action.kind === 'Solicitar cotización' ? quoteDetails(action) : ''}
     ${action.observation ? `<h4>Observación</h4><p class="drawer-text">${h(action.observation)}</p>` : ''}
     </section>`;
 }
@@ -997,7 +1015,7 @@ async function detailPage() {
     return true;
   }
 
-  function presentDrawer({title, kind, body, saveLabel, secondary, trigger, restore, save, afterSave, validate, prefill, fromDrawer = false}) {
+  function presentDrawer({title, kind, body, saveLabel, secondary, trigger, restore, save, afterSave, validate, prefill, attachments, fromDrawer = false}) {
     const previous = drawer;
     if (!dismissDrawer()) return;
     const dialog = document.createElement('dialog');
@@ -1007,7 +1025,7 @@ async function detailPage() {
     const content = `<div class="drawer-body">${body}${save ? '<p class="drawer-record-notice notice" role="status" hidden></p><p class="error" role="alert"></p>' : ''}</div>
       <footer class="drawer-footer"><span class="drawer-saving muted" role="status"></span>
         <div class="buttons"><button type="button" data-close-drawer>${save ? 'Cancelar' : 'Cerrar'}</button>
-        ${secondary ? '<button type="button" data-drawer-secondary>Editar</button>' : ''}
+        ${secondary ? `<button type="button" data-drawer-secondary>${h(secondary.label)}</button>` : ''}
         ${save ? `<button type="submit" class="primary">${saveLabel}</button>` : ''}</div></footer>`;
     dialog.innerHTML = `<header class="drawer-header"><span class="case-symbol">${actionIcon(kind)}</span>
       <div><h2 id="action-drawer-title" tabindex="-1">${h(title)}</h2>
@@ -1024,6 +1042,7 @@ async function detailPage() {
       event.preventDefault();
       dismissDrawer();
     });
+    dialog.addEventListener('click', previewQuotePhoto);
     dialog.addEventListener('keydown', event => {
       if (event.key !== 'Tab') return;
       const controls = [...dialog.querySelectorAll('button,input,select,textarea,a[href]')].filter(control =>
@@ -1035,8 +1054,10 @@ async function detailPage() {
       (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
     });
     const alternative = dialog.querySelector('[data-drawer-secondary]');
-    if (alternative) alternative.onclick = secondary;
+    if (alternative) alternative.onclick = secondary.run;
     if (form) {
+      form.quoteFileLimits = choices.quoteFileLimits;
+      bindQuoteInputs(form, attachments);
       drafts.start(form);
       const saving = form.querySelector('.drawer-saving');
       bindForm(form, async data => {
@@ -1067,7 +1088,7 @@ async function detailPage() {
   function updateDrawerAvailability() {
     if (!drawer?.validate) return;
     const {dialog, form, saving, validate} = drawer;
-    const {message, blocked, editAllowed, visible = true} = validate(currentRow);
+    const {message, blocked, secondaryAllowed, visible = true} = validate(currentRow);
     if (!visible && !saving && !drafts.dirty(form)) {
       dismissDrawer(true);
       return;
@@ -1077,58 +1098,67 @@ async function detailPage() {
       notice.hidden = !message;
       notice.textContent = message ?? '';
     }
-    const summary = dialog.querySelector('[data-visit-consultation]');
+    const summary = dialog.querySelector('[data-action-consultation]');
     if (summary) summary.hidden = !visible;
     if (form) {
       const submit = form.querySelector('[type=submit]');
       submit.dataset.unavailable = String(Boolean(blocked));
       submit.disabled = saving || Boolean(blocked);
     }
-    const edit = dialog.querySelector('[data-drawer-secondary]');
-    if (edit) edit.disabled = saving || !editAllowed;
+    const secondary = dialog.querySelector('[data-drawer-secondary]');
+    if (secondary) secondary.disabled = saving || !secondaryAllowed;
   }
 
-  function openVisitDrawer(mode, {action, trigger, restore, orderId, prefill, fromDrawer} = {}) {
-    const kind = 'Agendar visita';
+  function openActionDrawer(mode, {action, kind = action?.kind, trigger, restore, orderId, prefill, fromDrawer} = {}) {
     const read = mode === 'detail';
     const edit = mode === 'edit';
-    const complete = read && !currentRow.closed_at && action.status !== 'Completada' && action.canComplete !== false;
-    const mayEdit = read && !currentRow.closed_at && action.status !== 'Completada' && action.canEdit !== false;
-    const title = read ? 'Visita técnica' : edit ? 'Editar visita técnica' : kind;
+    const reopen = mode === 'reopen';
+    const visit = kind === 'Agendar visita';
+    const available = record => record && record.status !== 'Completada';
+    const canChange = (record, operation) => operation === 'reopen'
+      ? record?.canReopen === true : available(record) && (operation === 'detail' ? record.canComplete : record.canEdit) !== false;
+    const complete = read && !currentRow.closed_at && canChange(action, mode);
+    const alternative = read && (action.canReopen === true ? 'reopen' : canChange(action, 'edit') ? 'edit' : '');
+    const name = existingActionLabel(kind);
+    const title = read ? name : reopen ? 'Reabrir acción' : edit ? 'Editar ' + name.toLocaleLowerCase('es-AR') : kind;
     const validate = row => {
       const latest = action && row.actions.find(item => item.id === action.id);
-      const editable = !row.closed_at && latest && latest.status !== 'Completada';
-      const editAllowed = editable && latest.canEdit !== false;
-      const allowed = action ? (read ? editable && latest.canComplete !== false : editAllowed) :
+      const secondaryAllowed = !row.closed_at && alternative && canChange(latest, alternative);
+      const allowed = action ? canChange(latest, mode) :
         row.canAddActions !== false && choices.quickActions.includes(kind);
       const visible = !action || Boolean(latest);
-      if (row.closed_at || !allowed) return {visible, editAllowed, blocked:true, message:'La visita ya no admite cambios. Podés copiar lo ingresado antes de cerrar.'};
-      if (latest && latest.version !== action.version) return {visible, editAllowed, message:'La visita cambió mientras la tenías abierta. El guardado verifica la versión original.'};
-      return {visible, editAllowed};
+      if (row.closed_at || !allowed) return {visible, secondaryAllowed, blocked:true, message:'La acción ya no admite cambios. Podés copiar lo ingresado antes de cerrar.'};
+      if (latest && latest.version !== action.version) return {visible, secondaryAllowed, message:'La acción cambió mientras la tenías abierta. El guardado verifica la versión original.'};
+      return {visible, secondaryAllowed};
     };
     const save = !read || complete ? async (form, data) => {
       const target = caseRoute + '/actions' + (action ? '/' + action.id : '');
-      const payload = action ? {...data, version:action.version, complete} :
+      const payload = action ? {...data, version:action.version, complete, ...(reopen && {reopen:true})} :
         {...data, kind, status:'Pendiente', ...(orderId && {service_order_id:Number(orderId)})};
       if (!await submitAction(form, target, action ? 'PUT' : 'POST', payload)) return false;
       const feedback = page.querySelector('#case-feedback');
-      feedback.textContent = complete ? 'Visita guardada como realizada.' : edit ? 'Cambios de la visita guardados.' : 'Visita agendada.';
+      feedback.textContent = reopen ? 'Acción reabierta. Podés continuar desde Pendientes.' :
+        complete ? (visit ? 'Visita guardada como realizada.' : 'Acción guardada como lista.') :
+        edit ? (visit ? 'Cambios de la visita guardados.' : 'Cambios guardados.') : visit ? 'Visita agendada.' : 'Acción registrada.';
       feedback.hidden = false;
       return true;
     } : undefined;
-    const body = read ? visitConsultation(action) + (complete
+    const body = reopen ? `<fieldset class="fields drawer-group"><legend>Nuevo estado</legend>
+        <p>La acción vuelve a Pendientes. El cierre anterior queda registrado en el historial.</p>
+        <label>Estado<select name="status"><option>Pendiente</option><option>En curso</option></select></label></fieldset>${actionConsultation(action)}`
+      : read ? actionConsultation(action) + (visit && complete
       ? '<fieldset class="fields drawer-group"><legend>Resultado</legend><label>Observación si quedó algo pendiente<textarea name="observation" rows="3" maxlength="3000"></textarea></label></fieldset>'
       : '') : (orderId ? `<p class="notice">Visita vinculada al pedido #${h(orderId)}.</p>` : '') +
         actionInputs(choices, action, kind, true);
-    presentDrawer({title, kind, body, saveLabel:complete ? 'Registrar como realizado' : 'Guardar cambios',
-      secondary:mayEdit ? () => {
-        const latest = currentRow.actions.find(item => item.id === action.id);
-        if (latest && !currentRow.closed_at && latest.status !== 'Completada' && latest.canEdit !== false) {
-          openVisitDrawer('edit', {action:latest, fromDrawer:true});
-        }
-      } : null,
-      trigger, restore, save, afterSave:complete ? () => selectActionTab(region.querySelector('#case-completed-title'), true) : undefined,
-      validate, prefill, fromDrawer});
+    const saveLabel = reopen ? 'Reabrir acción' : complete ? (visit ? 'Registrar como realizado' : 'Marcar listo') : 'Guardar cambios';
+    const secondary = alternative ? {label:alternative === 'reopen' ? 'Reabrir' : 'Editar', run:() => {
+      const latest = currentRow.actions.find(item => item.id === action.id);
+      if (!currentRow.closed_at && canChange(latest, alternative)) openActionDrawer(alternative, {action:latest, fromDrawer:true});
+    }} : null;
+    const afterSave = complete || reopen ? () =>
+      selectActionTab(region.querySelector(reopen ? '#case-pending-title' : '#case-completed-title'), true) : undefined;
+    presentDrawer({title, kind, body, saveLabel, secondary, trigger, restore, save, afterSave,
+      validate, prefill, attachments:action?.attachments, fromDrawer});
   }
 
   function openCaseAction(card, name = 'detail', trigger) {
@@ -1136,9 +1166,10 @@ async function detailPage() {
     const panel = card.closest('[role="tabpanel"]');
     selectActionTab(region.querySelector('#' + panel.getAttribute('aria-labelledby')));
     const button = card.querySelector(`[data-action-toggle="${name}"]`);
-    if (desktopDrawer.matches && card.dataset.kind === 'Agendar visita' && button) {
+    if (button && (name === 'reopen' || desktopDrawer.matches && Object.hasOwn(quickActionDetails, card.dataset.kind))) {
       const action = currentRow.actions.find(item => item.id === Number(card.dataset.card));
-      openVisitDrawer(name, {action, trigger:trigger ?? button,
+      if (!action || name === 'reopen' && action.canReopen !== true) return;
+      openActionDrawer(name, {action, trigger:trigger ?? button,
         restore:() => region.querySelector(`#${card.id} [data-action-toggle="${name}"]`)});
       return;
     }
@@ -1168,12 +1199,12 @@ async function detailPage() {
           if (form.hasAttribute('aria-busy') || !drafts.allow(form)) return;
           drafts.end(form);
           menu.open = false;
-          if (kind === 'Agendar visita' && desktopDrawer.matches) {
+          if (desktopDrawer.matches) {
             const {orderId, prefill} = form.dataset;
             editor.open = false;
             delete form.dataset.orderId;
             delete form.dataset.prefill;
-            openVisitDrawer('create', {orderId, prefill, trigger:menu.querySelector('summary'),
+            openActionDrawer('create', {kind, orderId, prefill, trigger:menu.querySelector('summary'),
               restore:() => region.querySelector('.action-menu summary')});
             return;
           }
@@ -1284,7 +1315,7 @@ async function detailPage() {
       button.onclick = async () => {
         const card = button.closest('[data-card]');
         const name = button.dataset.actionToggle;
-        if (desktopDrawer.matches && card.dataset.kind === 'Agendar visita') {
+        if (name === 'reopen' || desktopDrawer.matches && Object.hasOwn(quickActionDetails, card.dataset.kind)) {
           openCaseAction(card, name, button);
           return;
         }
@@ -1388,8 +1419,7 @@ async function detailPage() {
     if (next) openCaseAction(region.querySelector('#accion-' + next.dataset.openNext), 'detail', next);
     const history = event.target.closest('[data-history-more]');
     if (history) toggleHistory(region.querySelector('#history'), history.getAttribute('aria-expanded') === 'false');
-    const photo = event.target.closest('[data-preview-photo]');
-    if (photo) showPhoto(photo.querySelector('img').src, photo.dataset.previewPhoto);
+    previewQuotePhoto(event);
     const menu = region.querySelector('.action-menu[open]');
     if (menu && !menu.contains(event.target)) menu.open = false;
   });

@@ -280,12 +280,15 @@ export function createApp(path) {
           requireAccess(canManageAction(user, 'Pedir servicio'));
         }
         const complete = data.complete === true;
+        const reopen = data.reopen === true;
+        if (reopen && (complete || !existing)) throw new HttpError(400, 'Reabrí una acción existente y completada.');
         if (existing) {
           authorizeAction(user, existing, complete, getCase(db, id).kind);
         } else {
           authorizeNewAction(user, data.kind, {...getCase(db, id), actions:actionsFor(db, id)});
         }
-        const values = complete ? {complete:true, version:data.version, observation:data.observation} : data;
+        const values = reopen ? {reopen:true, version:data.version, status:data.status, overlap_confirmation:data.overlap_confirmation} :
+          complete ? {complete:true, version:data.version, observation:data.observation} : data;
         return json(actionId ? 200 : 201, saveAction(db, id, values, user.id, actionId));
       }
       throw new HttpError(404, 'Recurso no encontrado.');

@@ -42,6 +42,7 @@ export function caseForAccount(row, user) {
     .map(action => ({...action, canComplete:action.kind === 'Agendar visita'
       ? canManageAction(user, action.kind) : isCurrentAction(action.kind),
       canEdit:action.status !== 'Completada' && canManageAction(user, action.kind),
+      canReopen:!row.closed_at && action.status === 'Completada' && canManageAction(user, action.kind),
       service_order_id:allows(user, '/pedidos') ? action.service_order_id : null}));
   const edit = canEditCase(user, row.kind);
   const fullHistory = edit && Object.values(actionViews).every(view => allows(user, view)) &&

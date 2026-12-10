@@ -79,6 +79,13 @@ assert.match(editorCard, /data-cancel-edit>Cancelar<\/button>/);
 const visitDrawerFields = context.actionInputs(await api('options'), null, 'Agendar visita', true);
 assert.match(visitDrawerFields, /<legend>Programación<\/legend>[\s\S]*name="owner_id"[\s\S]*name="due_date"[\s\S]*<legend>Indicaciones<\/legend>/);
 assert(!visitDrawerFields.includes('name="status"'));
+const quoteDrawerFields = context.actionInputs(await api('options'), null, 'Solicitar cotización', true);
+assert.match(quoteDrawerFields, /Información de la solicitud[\s\S]*Mano de obra[\s\S]*Repuestos y fotografías[\s\S]*Adicionales y documentación/);
+assert.match(quoteDrawerFields, /data-quote-total[^>]*readonly/);
+const completedStockAction = stockCase.actions.find(action => action.status === 'Completada');
+assert(completedStockAction.canReopen);
+assert.match(context.actionCard(completedStockAction, {}, false), /data-action-toggle="reopen"/);
+assert(!context.actionCard(completedStockAction, {}, true).includes('data-action-toggle="reopen"'));
 const historySample = Array.from({length:7}, (_, index) => ({author:'Oficina de prueba', timestamp:'2026-12-09T18:24:00Z',
   description:'Acción actualizada · ' + index + ' «' + '<texto> '.repeat(16) + '»'}));
 const historyMarkup = context.historyEntries(historySample);
@@ -94,6 +101,17 @@ assert.match(context.submit('Guardar acción', '<button type="button">Cancelar</
 assert.equal(context.displayDate('2026-12-09T18:24:00Z'), '09/12/2026, 15:24');
 assert.match(html, /\n\.panel\{background:var\(--surface\)[^}]*\}[\s\S]*\n\.next-panel\{background:var\(--selection\)/);
 console.log('Ficha: ruta, estados, controles y formato de fecha verificados.');
+const stockRoute = 'cases/4/actions/' + completedStockAction.id;
+await assert.rejects(api(stockRoute, 'PUT', {reopen:true, version:completedStockAction.version - 1}), /Reabrí el editor/);
+const reopenedStockAction = await api(stockRoute, 'PUT', {reopen:true, version:completedStockAction.version, status:'En curso'});
+assert.equal(reopenedStockAction.status, 'En curso');
+assert.equal(reopenedStockAction.note, completedStockAction.note);
+assert.equal(reopenedStockAction.version, completedStockAction.version + 1);
+assert.match((await api('cases/4')).history[0].description, /^Acción reabierta/);
+if (completedStockAction.kind === 'Agendar visita') {
+  await api(stockRoute, 'PUT', {complete:true, version:reopenedStockAction.version, observation:completedStockAction.observation});
+}
+console.log('Ficha: paneles agrupados y reapertura con versión e historial verificados.');
 const week=monday(new Date(context.officeDayKey() + 'T12:00:00'));
 const date=localDateKey(week);
 const days=Array.from({length:7},(_,index)=>offsetDay(week,index));

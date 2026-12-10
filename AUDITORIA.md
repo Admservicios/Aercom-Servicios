@@ -58,3 +58,7 @@ En Chromium se usaron sesiones independientes de Sistemas, Oficina, Coordinació
 ### Compatibilidad y decisiones pendientes
 
 El esquema de SQLite permanece igual y el bloque conserva los registros históricos existentes. Las comprobaciones usaron exclusivamente bases temporales y cuentas ficticias. No se accedió a producción ni se realizó un despliegue. La reapertura, la cancelación y la corrección excepcional requieren definir el procedimiento con Servicios. Este bloque queda pendiente de revisión independiente.
+
+### Reapertura operativa incorporada después del Bloque 1
+
+En un caso abierto, Oficina puede reabrir una acción completada con permiso de gestión de ese tipo y acceso al origen. La transición explícita comprueba la versión, conserva los datos y adjuntos de la acción y registra en el historial el autor, la fecha y la observación del cierre anterior cuando existen. La edición directa de un registro completado sigue protegida. Las visitas que vuelven a la agenda conservan su vínculo y se someten a la comprobación de superposición.

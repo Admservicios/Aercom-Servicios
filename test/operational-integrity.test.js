@@ -169,3 +169,79 @@ test('solo Oficina con Agenda registra el resultado y una realización queda pro
   assert.equal((await systems(actions + '/' + order.body.id, 'PUT', {complete:true, version:1})).status, 200);
   assert.equal(db.prepare('SELECT COUNT(*) AS total FROM history WHERE case_id = ?').get(done.body.case_id).total, before.history.length + 2);
 });
+
+test('reabrir una acción conserva sus datos, respeta permisos y agrega el cierre anterior al historial', async t => {
+  const {db, id, admin, tech, scoped, systems, session, route, actions} = await setup(t);
+  const reader = addPerson(db, 'Consulta de pendientes', 'office', JSON.stringify(['/mis-pendientes']));
+  await enableTestAccounts(db, [reader]);
+  const own = await session(reader);
+  const otherOrigin = await session(scoped);
+  for (const kind of actionKinds) {
+    const visit = kind === 'Agendar visita';
+    const input = pending(kind, visit ? tech : reader);
+    if (kind === 'Solicitar cotización') Object.assign(input, {
+      quote_technicians:2, quote_hours_per_technician:3,
+      quote_files:[{category:'attachment', name:'Informe.txt', data:Buffer.from('Informe ficticio').toString('base64')}],
+    });
+    const created = await systems(actions, 'POST', input);
+    assert.equal(created.status, 201);
+    const target = actions + '/' + created.body.id;
+    const finish = {complete:true, version:created.body.version, observation:'Cierre para comprobar'};
+    const done = await systems(target, 'PUT', finish);
+    assert.equal(done.status, 200);
+    const before = (await systems(route)).body;
+    assert.equal(before.actions.find(item => item.id === done.body.id).canReopen, true);
+    const reopen = {reopen:true, version:done.body.version, status:'En curso'};
+    assert.equal((await own(target, 'PUT', reopen)).status, 403);
+    assert.equal((await otherOrigin(target, 'PUT', reopen)).status, 403);
+    assert.equal((await systems(target, 'PUT', {...reopen, version:created.body.version})).status, 409);
+    assert.equal((await systems(target, 'PUT', {...reopen, status:'Completada'})).status, 400);
+    assert.deepEqual((await systems(route)).body, before);
+
+    const restored = await systems(target, 'PUT', {...reopen, note:'Detalle ajeno al cambio de estado'});
+    assert.equal(restored.status, 200);
+    assert.equal(restored.body.status, 'En curso');
+    assert.equal(restored.body.version, done.body.version + 1);
+    assert.equal(restored.body.completed_at, '');
+    assert.equal(restored.body.observation, '');
+    assert.equal(restored.body.completed_by, '');
+    for (const field of ['id', 'case_id', 'kind', 'owner_id', 'due_date', 'note', 'quote_hours', 'attachments']) {
+      assert.deepEqual(restored.body[field], created.body[field]);
+    }
+    const after = (await systems(route)).body;
+    assert.equal(after.history[0].author, admin.name);
+    assert.match(after.history[0].description, /Acción reabierta.*Cierre para comprobar/);
+    assert(after.history[0].description.includes(done.body.completed_at));
+    assert.deepEqual(after.history.slice(1), before.history);
+    assert.equal((await systems(target, 'PUT', finish)).status, 409);
+    assert.equal((await systems(target, 'PUT', reopen)).status, 409);
+  }
+  const snapshot = (await systems(route)).body;
+  const active = snapshot.actions.find(action => action.status === 'En curso');
+  await systems(actions + '/' + active.id, 'PUT', {complete:true, version:active.version});
+  db.prepare('UPDATE cases SET closed_at = ? WHERE id = ?').run('2026-12-02T00:00:00.000Z', id);
+  const closed = (await systems(route)).body;
+  assert.equal(closed.actions.find(action => action.id === active.id).canReopen, false);
+  assert.equal((await systems(actions + '/' + active.id, 'PUT', {reopen:true, version:active.version + 1})).status, 409);
+});
+
+test('la reapertura de una visita conserva su vínculo y controla la superposición de agenda', async t => {
+  const {admin, tech, systems, actions} = await setup(t);
+  const order = await systems(actions, 'POST', pending('Pedir servicio', admin));
+  const visit = {...pending('Agendar visita', tech), service_order_id:order.body.id, start_time:'09:00', end_time:'10:00'};
+  const linked = await systems(actions, 'POST', visit);
+  assert.equal(linked.status, 201);
+  const target = actions + '/' + linked.body.id;
+  const done = await systems(target, 'PUT', {complete:true, version:linked.body.version});
+  assert.equal(done.status, 200);
+  assert.equal((await systems(actions, 'POST', visit)).status, 201);
+  const reopen = {reopen:true, version:done.body.version};
+  const conflict = await systems(target, 'PUT', reopen);
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.body.code, 'visit-overlap');
+  const restored = await systems(target, 'PUT', {...reopen, overlap_confirmation:conflict.body.confirmation});
+  assert.equal(restored.status, 200);
+  assert.equal(restored.body.status, 'Pendiente');
+  assert.equal(restored.body.service_order_id, order.body.id);
+  assert.equal(restored.body.start_time, visit.start_time);
+});

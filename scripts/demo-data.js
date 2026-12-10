@@ -83,7 +83,8 @@ async function demoApi(path, method = 'GET', data = {}) {
     const client = state.clients.find(client => client.id === row.client_id);
     const actions = row.actions.filter(action => canManage(action.kind) || canReadOwn(action))
       .map(action => ({...action,owner:demoPerson(action.owner_id)?.name,
-        canComplete:canRegister(action), canEdit:action.status !== 'Completada' && canManage(action.kind)}));
+        canComplete:canRegister(action), canEdit:action.status !== 'Completada' && canManage(action.kind),
+        canReopen:!row.closed_at && action.status === 'Completada' && canManage(action.kind)}));
     const next = actions.find(action => action.status === 'En curso') || actions.find(action => action.status === 'Pendiente') ||
       (!actions.length ? {kind:'',owner:demoPerson(row.owner_id)?.name,pending_since:row.assigned_at} : null);
     const equipment = demoEquipment(state).find(item => item.id === row.equipment_id);
@@ -252,18 +253,46 @@ async function demoApi(path, method = 'GET', data = {}) {
   if (!row) throw demoError(404,'Caso no encontrado.');
   if (method === 'GET' && !section) return view(row);
   if (section !== 'actions') throw demoError(404,'Acción no encontrada.');
+  if (row.closed_at) throw demoError(409,'El caso está cerrado.');
   const action = row.actions.find(item => item.id === Number(actionId));
   if (actionId && !action) throw demoError(404,'Acción no encontrada.');
   const kind = action?.kind ?? data.kind;
   if (!demoQuickActions.includes(kind)) throw demoError(400,'Elegí una acción válida.');
   const completing = action && data.complete === true;
+  const reopening = data.reopen === true;
+  if (reopening && (completing || !action)) throw demoError(400,'Reabrí una acción existente y completada.');
   if (!(completing ? canRegister(action) : canManage(kind))) throw demoError(403,'Tu perfil no permite gestionar esta acción.');
+  const visit = kind === 'Agendar visita';
+  function checkOverlap(ownerId, due_date, start_time, end_time) {
+    if (!visit || !start_time) return;
+    const conflicts = state.cases.filter(item => !item.closed_at).flatMap(item => item.actions
+      .filter(other => other !== action && other.kind === 'Agendar visita' && other.status !== 'Completada' &&
+        other.owner_id === ownerId && other.due_date === due_date &&
+        other.start_time && other.end_time && other.start_time < end_time && other.end_time > start_time)
+      .map(other => ({id:other.id, version:other.version, subject:item.subject, due_date,
+        start_time:other.start_time, end_time:other.end_time})));
+    const confirmation = JSON.stringify([action?.id, ownerId, due_date, start_time, end_time, conflicts]);
+    if (conflicts.length && data.overlap_confirmation !== confirmation) {
+      throw Object.assign(demoError(409, 'El horario se superpone con otra visita.'),
+        {code:'visit-overlap', confirmation, technician:demoPerson(ownerId)?.name, conflicts});
+    }
+  }
+  if (reopening) {
+    if (action.status !== 'Completada') throw demoError(409,'Solo se puede reabrir una acción completada.');
+    if (data.version !== action.version) throw demoError(409,'Reabrí el editor para aplicar el cambio.');
+    const status = data.status ?? 'Pendiente';
+    if (!demoReopenStatuses.includes(status)) throw demoError(400,'Elegí Pendiente o En curso.');
+    checkOverlap(action.owner_id, action.due_date, action.start_time, action.end_time);
+    const {changes, description} = reopenActionChange(action, status, now);
+    Object.assign(action, changes);
+    log(row, description);
+    return save(action);
+  }
   if (action?.status === 'Completada') {
     if (completing && (data.observation === undefined || demoLabel(data.observation) === demoLabel(action.observation))) return action;
     throw demoError(409,'La acción ya está completada.');
   }
   if (action && data.version !== action.version) throw demoError(409,'Reabrí el editor para aplicar el cambio.');
-  const visit = kind === 'Agendar visita';
   if (completing) {
     Object.assign(action,{status:'Completada',completed_at:now,completed_by:user.name,
       observation:demoLabel(data.observation),version:action.version + 1});
@@ -282,18 +311,7 @@ async function demoApi(path, method = 'GET', data = {}) {
   }
   const rescheduling = !action || owner.id !== action.owner_id || due_date !== action.due_date ||
     start_time !== action.start_time || end_time !== action.end_time;
-  if (visit && start_time && rescheduling) {
-    const conflicts = state.cases.flatMap(item => item.actions
-      .filter(other => other !== action && other.kind === 'Agendar visita' && other.status !== 'Completada' &&
-        other.owner_id === owner.id && other.due_date === due_date &&
-        other.start_time && other.end_time && other.start_time < end_time && other.end_time > start_time)
-      .map(other => ({subject:item.subject, due_date, start_time:other.start_time, end_time:other.end_time})));
-    const confirmation = JSON.stringify([action?.id, owner.id, due_date, start_time, end_time, conflicts]);
-    if (conflicts.length && data.overlap_confirmation !== confirmation) {
-      throw Object.assign(demoError(409, 'El horario se superpone con otra visita.'),
-        {code:'visit-overlap', confirmation, technician:owner.name, conflicts});
-    }
-  }
+  if (rescheduling) checkOverlap(owner.id, due_date, start_time, end_time);
   const orderId = data.service_order_id ? Number(data.service_order_id) : null;
   const order = orderId && row.actions.find(item => item.id === orderId && item.kind === 'Pedir servicio');
   if (orderId && (!visit || !order || (action && action.service_order_id !== orderId))) {
