@@ -6,6 +6,8 @@ Aplicación interna para seguir los casos del área de Servicios desde el pedido
 
 Esta guía reúne el uso y la instalación. La [auditoría](AUDITORIA.md) conserva el diagnóstico, el alcance y la evidencia del Bloque 1.
 
+El estado de los nueve pasos, las pruebas y las decisiones del piloto están en el [informe del circuito operativo](CIRCUITO-OPERATIVO.md).
+
 - Casos, Nuevo caso y Detalle del caso, con listado compacto, búsqueda visible y acciones desde la ficha.
 - Alta y selección de clientes Abonados o Terceros. Cliente y asunto bastan para abrir un caso. El equipo es opcional en los casos de clientes. La persona que crea el caso queda a cargo inicialmente.
 - Accesos rápidos para solicitar cotización, pedir servicio, agendar visita y solicitar facturación. Cada acción tiene responsable, estado y fecha prevista opcional, salvo la visita, que requiere fecha.
@@ -57,9 +59,10 @@ La instalación de Oficina y su base SQLite se administran en el [servidor inter
 1. Ingresá con tu usuario y contraseña. Si recibiste una contraseña temporal, el sistema te pide cambiarla antes de empezar. Podés cerrar la sesión o cambiar tu contraseña desde el menú de tu cuenta.
 2. En **Nuevo caso**, seleccioná un cliente o usá **Dar de alta un cliente** para guardarlo como Abonado o Tercero. Ingresá el asunto y guardá. Podés editar el equipo y responsable desde la ficha.
 3. En **Detalle del caso**, abrí **Nueva acción** y elegí cotización, pedido de servicio, visita o facturación. En escritorio, el panel lateral se usa también para consultar y editar los datos. Las acciones son independientes y se pueden crear en cualquier orden.
-4. La próxima acción es la primera en curso o, si todavía no hay ninguna en curso, la primera pendiente, en orden de alta. El tiempo se cuenta desde que se registró la acción o se asignó al responsable actual. Si aún no se registraron acciones, la ficha muestra el responsable del caso y cuándo se lo asignó, si está definido.
-5. Usá **Marcar listo** al terminar una acción. Para una visita, usá **Registrar como realizado**, con una observación opcional. Si marcaste una acción por error, abrí **Realizadas → Reabrir**, elegí **Pendiente** o **En curso** y confirmá. El cambio conserva el cierre anterior en el historial y devuelve la acción a **Pendientes**.
+4. La ficha muestra por separado al responsable del caso y al de la próxima acción. La próxima acción es la primera en curso o, si todavía no hay ninguna en curso, la primera pendiente, en orden de alta. **Requiere atención** muestra las demás acciones vencidas.
+5. Usá **Marcar listo** al terminar una acción. Para una visita, usá **Registrar como realizado**. Si queda trabajo por hacer, elegí **Realizada con pendiente** e indicá qué falta, quién queda a cargo y la fecha acordada si corresponde. Si marcaste una acción por error, abrí **Realizadas → Reabrir**, elegí **Pendiente** o **En curso** y confirmá. El cambio conserva el cierre anterior en el historial y devuelve la acción a **Pendientes**.
 6. El listado y la ficha activa consultan el servidor cada 2,5 segundos. Un editor abierto conserva su contenido. Si alguien guardó sobre el mismo caso o acción desde que lo abriste, el servidor rechaza tu guardado y muestra un aviso. Copiá el borrador si querés conservarlo, cerrá el editor y volvé a abrirlo sobre los datos actuales.
+7. Usá **Buscar casos** para encontrar un trabajo, presupuesto, pedido, OC o factura por su referencia. Podés abrir la acción exacta y volver al listado con sus filtros. **Descargar PDF** reúne los vínculos, el historial y el índice de adjuntos visibles para tu perfil.
 
 ## Permisos y agenda
 
@@ -73,9 +76,9 @@ La instalación de Oficina y su base SQLite se administran en el [servidor inter
 
 - **Seguimiento diario** muestra casos abiertos, incluso los nuevos sin acciones. Cuando se completa la última acción, el caso queda **Sin pendientes**. Podés recuperarlo buscando por texto, usando filtros o eligiendo el estado **Sin pendientes**. Agregar una acción vuelve a ponerlo en seguimiento. El cierre administrativo sigue en SAP.
 - La **Agenda** conserva la grilla semanal por técnico y permite consultar la semana por día, en listado y con filtros de visitas pendientes o realizadas. El resultado registrado se consulta en la ficha.
-- Desde **Pedidos de servicio**, **Agendar visita** establece el vínculo con el pedido. Una vez agendado, se puede abrir cada visita o reprogramar las pendientes con permiso de Agenda. **Agregar otra visita** crea un vínculo adicional al mismo pedido.
+- Desde **Pedidos de servicio**, **Agendar visita** establece el vínculo con el pedido. Desde la grilla de Agenda podés elegir un pedido abierto del caso o **Visita directa**. Una vez agendado, se puede abrir cada visita o reprogramar las pendientes con permiso de Agenda. **Agregar otra visita** crea un vínculo adicional al mismo pedido.
 - Oficina registra el resultado con permiso de **Agenda**. Cuando todas las visitas vinculadas están realizadas, Coordinación ve el pedido al principio de la bandeja como **Para revisar cierre**. Puede aislar estos pedidos con **Solo para revisar cierre**, consultar los resultados y usar **Marcar listo** en el pedido si ya quedó resuelto. Si hace falta volver al cliente, puede agendar otra visita desde el mismo pedido. El pedido conserva su estado hasta que se registra su finalización.
-- **Pantalla de oficina** muestra las visitas vencidas de días anteriores y los pedidos para revisar cierre, incluso cuando el pedido no tiene fecha prevista. Ambos contadores respetan el alcance de catálogos del perfil. Con los permisos de Agenda y Pedidos podés abrir el listado filtrado desde el contador correspondiente.
+- **Pantalla de oficina** pone primero la agenda de hoy y mañana y los vencimientos. También muestra las visitas vencidas de días anteriores y los pedidos para revisar cierre, incluso cuando el pedido no tiene fecha prevista. Los contadores respetan el alcance de catálogos del perfil y llevan a los listados habilitados.
 - Si el pedido ya está listo, agendá una visita nueva directamente desde el caso o desde otro pedido abierto. Las visitas ya vinculadas siguen visibles en el historial.
 - Las bandejas permiten filtrar por **Vencidos**, **Para hoy** y **Sin fecha**. Los días y las horas mostradas usan la zona de Buenos Aires.
 
@@ -83,7 +86,14 @@ La instalación de Oficina y su base SQLite se administran en el [servidor inter
 
 - **Abonados** y **Terceros** tienen listados separados. Desde la ficha de un abonado se agregan plantas, equipos por planta, referencias de contratos y referencias de facturas mensuales. El filtro de facturas usa el período del abono. Esta ficha registra referencias para consulta.
 - **Nuevo caso** desde una ficha selecciona el cliente. **Abrir caso** desde un equipo también selecciona ese equipo. La clasificación se obtiene de la ficha al guardar. Los equipos anotados como texto en casos anteriores siguen disponibles.
-- **Mis pendientes** lista por separado los casos abiertos a tu cargo y cada acción pendiente o en curso que te asignaron. Muestra desde cuándo, la fecha prevista si existe y un enlace al caso. El listado se actualiza con las asignaciones y los cambios de estado.
+- **Mi trabajo** distingue casos a tu cargo, acciones asignadas y gestiones que esperan una respuesta. La bandeja destaca los vencimientos, permite abrir la acción y reúne los avisos de asignación y de Almacén. En **Ajustes → Perfiles**, Sistemas puede elegir el orden de accesos por perfil operativo y una pantalla de inicio habilitada.
+
+## Cómputos, pedidos y facturación
+
+- En una solicitud de cotización, abrí **Cómputos de presupuesto** para calcular mano de obra, repuestos y adicionales por tarea o equipo. Podés descargar el Excel. La bandeja de cotizaciones permite filtrar por **Preparada**, **Enviada** y **Aprobada**. Desde una cotización aprobada podés registrar el pase a Coordinación con el vínculo al caso.
+- En un pedido, **Generar desde cómputo** permite elegir qué renglones y cantidades pedir y guarda la versión que los originó. Desde el pedido podés descargar el Excel, preparar el correo a Almacén y registrar faltantes, el OK, la recepción del técnico y la devolución.
+- La solicitud de facturación distingue un trabajo de un abono mensual y admite presupuesto, adjuntos, correo del cliente, centro de costo, tipo de cambio y requisitos de OC, HES o portal. Al marcarla lista, podés registrar la factura emitida en SAP.
+- **Preparar correo** abre un borrador en el cliente de correo para revisar. El destinatario interno se gestiona aparte del correo del cliente al que se envía la factura.
 
 ## Contratos, cotizaciones y auditoría
 

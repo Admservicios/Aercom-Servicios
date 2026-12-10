@@ -3,17 +3,21 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { openApplicationDatabase } from './db.js';
 import { authenticate, updatePassword, saveAccount, accountAudit } from './accounts.js';
-import { allows, canUseOrigin, canSeeInWorklist, requireAccess, canManageCases, canManageAction, caseForAccount, authorizeAction, authorizeNewAction, canReadWorkAction } from './access.js';
+import { allows, canUseOrigin, canSeeInWorklist, requireAccess, canManageCases, canManageAction, caseForAccount, authorizeAction, authorizeNewAction, canReadWorkAction, hasCaseContext } from './access.js';
 import { actionViews, quickActions, actionStatuses } from './action-types.js';
 import { sessionCookie, sessionUser, clearSelection, profiles, profileFor } from './identity.js';
 
-import { HttpError, options, createClient, listCases, myPending, getCase, detail, createCase, updateCase, saveAction, actionQueue, agendaVisits, actionsFor, quoteAttachment } from './cases.js';
+import { HttpError, options, createClient, listCases, myPending, getCase, detail, createCase, updateCase, saveAction, actionQueue, agendaVisits, actionsFor, quoteAttachment, openServiceOrders, actionNotices, readActionNotice, caseSearchCandidates } from './cases.js';
+import { caseSearchEntries } from './public/workflow-model.js';
 import { quoteFileLimits } from './quote-data.js';
+import { computationsFor, saveComputation } from './computations.js';
 
 import { listClients, clientRecord, saveClientItem, internalEquipment, createInternalEquipment, contractDeadlines, updateContractExpiry } from './client-records.js';
 
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
+  ['/inicio', ['index.html', 'text/html']],
+  ['/buscar', ['index.html', 'text/html']],
   ['/abonados', ['index.html', 'text/html']],
   ['/terceros', ['index.html', 'text/html']],
   ['/equipos-internos', ['index.html', 'text/html']],
@@ -29,6 +33,10 @@ const assets = new Map([
   ['/mis-pendientes', ['index.html', 'text/html']],
   ['/nuevo', ['index.html', 'text/html']],
   ['/app.js', ['app.js', 'text/javascript']],
+  ['/workflow-model.js', ['workflow-model.js', 'text/javascript']],
+  ['/workbook-exports.js', ['workbook-exports.js', 'text/javascript']],
+  ['/workflow-forms.js', ['workflow-forms.js', 'text/javascript']],
+  ['/case-pdf.js', ['case-pdf.js', 'text/javascript']],
   ['/style.css', ['style.css', 'text/css']],
   ['/ingreso-industrial.webp', ['ingreso-industrial.webp', 'image/webp']],
   ['/aercom-logo.png', ['aercom-logo.png', 'image/png']],
@@ -160,7 +168,9 @@ export function createApp(path) {
         const data = options(db);
         const clients = data.clients.filter(row => canUseOrigin(user, row.kind));
         const clientIds = new Set(clients.map(row => row.id));
-        return json(200, { ...data, clients, equipment:data.equipment.filter(row => clientIds.has(row.client_id)),
+        const users = data.users.map(person => ({...person, can_coordinate:person.role === 'office' &&
+          canManageAction(profileFor(db, person.id), 'Pedir servicio')}));
+        return json(200, { ...data, users, clients, equipment:data.equipment.filter(row => clientIds.has(row.client_id)),
           quickActions:quickActions.filter(kind => canManageAction(user, kind)), actionStatuses, quoteFileLimits });
       }
       if (req.method === 'GET' && pathname === '/api/office-summary') {
@@ -198,8 +208,17 @@ export function createApp(path) {
         requireAccess(allows(user, '/mis-pendientes'));
         const rows = myPending(db, user.id).filter(row => row.action_id === null
           ? canSeeInWorklist(user, row.origin)
-          : canReadWorkAction(user, {...row, owner_id:user.id}, row.origin));
+          : canReadWorkAction(user, row, row.origin));
         return json(200, rows);
+      }
+      if (req.method === 'GET' && pathname === '/api/notices') {
+        return json(200, actionNotices(db, user.id).filter(row => canReadWorkAction(user, row, row.origin)));
+      }
+      const noticeId = /^\/api\/notices\/(\d+)$/.exec(pathname)?.[1];
+      if (req.method === 'PUT' && noticeId) {
+        await readMutation();
+        readActionNotice(db, user.id, Number(noticeId));
+        return json(200, {});
       }
       if (pathname === '/api/clients') {
         if (req.method === 'GET') return json(200, listClients(db).filter(row =>
@@ -229,6 +248,18 @@ export function createApp(path) {
           return json(201, saveClientItem(db, row.id, client[2], await readMutation()));
         }
       }
+      if (req.method === 'GET' && pathname === '/api/case-search') {
+        const managed = searchParams.get('scope') === 'cases';
+        if (managed) requireAccess(canManageCases(user));
+        const {cases,budgets} = caseSearchCandidates(db);
+        const results = cases.filter(row => managed ? canUseOrigin(user, row.kind) : hasCaseContext(user, row))
+          .map(row => {
+            const {actions,next,history,...header} = caseForAccount({...row,history:[]}, user);
+            const scoped = next ? {id:next.id,kind:next.kind,owner:next.owner,pending_since:next.pending_since} : null;
+            return {...header,next:scoped,search_entries:caseSearchEntries({...header,actions},budgets.get(row.id))};
+          });
+        return json(200, results);
+      }
       if (pathname === '/api/cases') {
         if (req.method === 'GET') {
           requireAccess(canManageCases(user) || allows(user, '/agenda'));
@@ -245,6 +276,40 @@ export function createApp(path) {
         }
       }
       const caseId = /^\/api\/cases\/(\d+)$/.exec(pathname)?.[1];
+      const computation = /^\/api\/cases\/(\d+)\/computations(?:\/(\d+))?$/.exec(pathname);
+      if (computation) {
+        const id = Number(computation[1]);
+        const info = detail(db, id);
+        const scoped = caseForAccount(info, user);
+        const quotes = new Set(scoped.actions.filter(row => row.kind === 'Solicitar cotización').map(row => row.id));
+        if (req.method === 'GET') {
+          const order = searchParams.get('purpose') === 'order';
+          if (order) requireAccess(canManageAction(user, 'Pedir servicio'));
+          let list = computationsFor(db, id);
+          if (!order) return json(200, list.filter(row => quotes.has(row.quote_id)));
+          if (searchParams.has('order_id')) {
+            const draft = info.actions.find(item => item.id === Number(searchParams.get('order_id')) && item.kind === 'Pedir servicio');
+            if (!draft) throw new HttpError(404, 'Pedido no encontrado.');
+            if (draft.source_action_id) list = list.filter(item => item.quote_id === draft.source_action_id);
+          }
+          return json(200, list.map(({body, ...row}) => ({...row, body:{budget_number:body.budget_number,
+            blocks:body.blocks.map(({label,equipment,lines}) => ({label,equipment,lines:lines.map(
+              ({type,description,quantity,sap_code,original_code}) => ({type,description,quantity,sap_code,original_code}))}))}})));
+        }
+        if (req.method === 'POST' && !computation[2] || req.method === 'PUT' && computation[2]) {
+          requireAccess(canManageAction(user, 'Solicitar cotización'));
+          const data = await readMutation(768 * 1024);
+          requireAccess(quotes.has(Number(data.quote_id)));
+          return json(computation[2] ? 200 : 201, saveComputation(db, id, Number(data.quote_id), data, user.id,
+            computation[2] ? Number(computation[2]) : undefined));
+        }
+      }
+      const scheduleCaseId = /^\/api\/cases\/(\d+)\/open-orders$/.exec(pathname)?.[1];
+      if (scheduleCaseId && req.method === 'GET') {
+        const row = getCase(db, Number(scheduleCaseId));
+        requireAccess(allows(user, '/agenda') && canSeeInWorklist(user, row.kind));
+        return json(200, !row.closed_at && allows(user, '/pedidos') ? openServiceOrders(db, row.id) : []);
+      }
       if (caseId && req.method === 'GET') return json(200, caseForAccount(detail(db, Number(caseId)), user));
       if (caseId && req.method === 'PUT') {
         requireAccess(canManageCases(user));
@@ -256,7 +321,7 @@ export function createApp(path) {
       if (attachment && req.method === 'GET') {
         const [, id, actionId, fileId] = attachment.map(Number);
         const row = getCase(db, id);
-        const quote = actionsFor(db, id).find(item => item.id === actionId && item.kind === 'Solicitar cotización');
+        const quote = actionsFor(db, id).find(item => item.id === actionId && ['Solicitar cotización','Solicitar facturación'].includes(item.kind));
         if (!quote) throw new HttpError(404, 'Adjunto no encontrado.');
         requireAccess(canReadWorkAction(user, quote, row.kind));
         const file = quoteAttachment(db, actionId, fileId);
@@ -272,7 +337,8 @@ export function createApp(path) {
       const action = /^\/api\/cases\/(\d+)\/actions(?:\/(\d+))?$/.exec(pathname);
       if (action && (req.method === 'POST' && !action[2] || req.method === 'PUT' && action[2])) {
         const id = Number(action[1]);
-        const data = await readMutation(canManageAction(user, 'Solicitar cotización') ? quoteBodyLimit : undefined);
+        const mayAttach = ['Solicitar cotización','Solicitar facturación'].some(kind => canManageAction(user, kind));
+        const data = await readMutation(mayAttach ? quoteBodyLimit : canManageAction(user, 'Pedir servicio') ? 256 * 1024 : undefined);
         const actionId = action[2] ? Number(action[2]) : undefined;
         const existing = actionId && actionsFor(db, id).find(row => row.id === actionId);
         if (actionId && !existing) throw new HttpError(404, 'Acción no encontrada.');
@@ -281,14 +347,28 @@ export function createApp(path) {
         }
         const complete = data.complete === true;
         const reopen = data.reopen === true;
+        if (Object.hasOwn(data,'order_materials') && (reopen || complete || !existing)) {
+          throw new HttpError(400, 'Guardá el registro de Almacén por separado.');
+        }
         if (reopen && (complete || !existing)) throw new HttpError(400, 'Reabrí una acción existente y completada.');
         if (existing) {
           authorizeAction(user, existing, complete, getCase(db, id).kind);
         } else {
-          authorizeNewAction(user, data.kind, {...getCase(db, id), actions:actionsFor(db, id)});
+          const row = {...getCase(db, id), actions:actionsFor(db, id)};
+          const fromQuote = data.kind === 'Pedir servicio' && row.actions.find(item => item.id === Number(data.source_action_id) &&
+            item.kind === 'Solicitar cotización' && item.workflow.quote_stage === 'Aprobada');
+          const handoff = fromQuote && canManageAction(user, 'Solicitar cotización') && canReadWorkAction(user, fromQuote, row.kind);
+          if (!handoff || canManageAction(user, 'Pedir servicio')) authorizeNewAction(user, data.kind, row);
+          if (handoff && !canManageAction(user, 'Pedir servicio')) {
+            const owner = profileFor(db, Number(data.owner_id));
+            requireAccess(owner?.enabled && canManageAction(owner, 'Pedir servicio') && canSeeInWorklist(owner, row.kind));
+            data.status = 'Pendiente';
+            if (data.order_from) throw new HttpError(403, 'Coordinación selecciona los renglones del cómputo.');
+          }
         }
         const values = reopen ? {reopen:true, version:data.version, status:data.status, overlap_confirmation:data.overlap_confirmation} :
-          complete ? {complete:true, version:data.version, observation:data.observation} : data;
+          complete ? {complete:true, version:data.version, observation:data.observation, follow_up:data.follow_up,
+            billing_invoice:data.billing_invoice} : data;
         return json(actionId ? 200 : 201, saveAction(db, id, values, user.id, actionId));
       }
       throw new HttpError(404, 'Recurso no encontrado.');

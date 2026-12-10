@@ -38,6 +38,9 @@ export function initializeClientRecords(db) {
     if (!db.prepare("PRAGMA table_info('cases')").all().some(column => column.name === 'equipment_id')) {
       db.exec('ALTER TABLE cases ADD COLUMN equipment_id INTEGER REFERENCES equipment(id)');
     }
+    if (!db.prepare("PRAGMA table_info('cases')").all().some(column => column.name === 'work_reference')) {
+      db.exec("ALTER TABLE cases ADD COLUMN work_reference TEXT NOT NULL DEFAULT ''");
+    }
     if (!db.prepare("PRAGMA table_info('cases')").all().some(column => column.name === 'internal_equipment_id')) {
       db.exec(`
         CREATE TABLE cases_with_internal_equipment (
@@ -46,11 +49,12 @@ export function initializeClientRecords(db) {
           owner_id INTEGER REFERENCES users(id), created_at TEXT NOT NULL, closed_at TEXT,
           version INTEGER NOT NULL DEFAULT 1, assigned_at TEXT NOT NULL,
           equipment_id INTEGER REFERENCES equipment(id), internal_equipment_id INTEGER REFERENCES internal_equipment(id),
+          work_reference TEXT NOT NULL DEFAULT '',
           CHECK ((client_id IS NOT NULL AND internal_equipment_id IS NULL)
             OR (client_id IS NULL AND internal_equipment_id IS NOT NULL AND equipment_id IS NULL))
         );
-        INSERT INTO cases_with_internal_equipment (id, client_id, subject, equipment, owner_id, created_at, closed_at, version, assigned_at, equipment_id)
-          SELECT id, client_id, subject, equipment, owner_id, created_at, closed_at, version, assigned_at, equipment_id FROM cases;
+        INSERT INTO cases_with_internal_equipment (id, client_id, subject, equipment, owner_id, created_at, closed_at, version, assigned_at, equipment_id, work_reference)
+          SELECT id, client_id, subject, equipment, owner_id, created_at, closed_at, version, assigned_at, equipment_id, work_reference FROM cases;
         DROP TABLE cases;
         ALTER TABLE cases_with_internal_equipment RENAME TO cases;
       `);

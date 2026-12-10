@@ -32,7 +32,7 @@ export function quoteHours(data, previous) {
   return [total, technicians, hoursPerTechnician];
 }
 
-export function quoteFiles(input, existing, decode) {
+export function quoteFiles(input, existing, decode, categories = ['parts', 'attachment']) {
   if (!Array.isArray(input) || input.length + existing.length > quoteFileLimits.count) {
     throw new Error('Podés guardar hasta 10 archivos por solicitud.');
   }
@@ -42,7 +42,7 @@ export function quoteFiles(input, existing, decode) {
     if (!name || name.length > 180 || !name.isWellFormed() || /[\\/\p{Cc}]/u.test(name)) {
       throw new Error('Revisá el nombre del archivo.');
     }
-    if (!['parts', 'attachment'].includes(file.category)) throw new Error('Seleccioná un tipo de adjunto válido.');
+    if (!categories.includes(file.category)) throw new Error('Seleccioná un tipo de adjunto válido.');
     const data = file.data;
     if (typeof data !== 'string' || !data || data.length > 4 * Math.ceil(quoteFileLimits.fileBytes / 3) ||
         data.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {

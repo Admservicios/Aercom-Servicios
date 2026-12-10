@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { initializeCases } from './cases.js';
 import { initializeClientRecords } from './client-records.js';
+import { initializeComputations } from './computations.js';
 
 export const databasePath = () => resolve(process.env.AERCOM_DB || 'data/aercom.sqlite');
 
@@ -19,6 +20,7 @@ export function openApplicationDatabase(path) {
     initializePeople(db);
     initializeCases(db);
     initializeClientRecords(db);
+    initializeComputations(db);
     return db;
   } catch (error) {
     db.close();
@@ -56,6 +58,10 @@ export function initializePeople(db) {
     if (!db.prepare("PRAGMA table_info('users')").all().some(column => column.name === 'menu_views')) {
       db.exec('ALTER TABLE users ADD COLUMN menu_views TEXT');
     }
+    const profileColumns = db.prepare("PRAGMA table_info('users')").all();
+    if (!profileColumns.some(column => column.name === 'home_view')) db.exec("ALTER TABLE users ADD COLUMN home_view TEXT NOT NULL DEFAULT ''");
+    if (!profileColumns.some(column => column.name === 'work_profile')) db.exec("ALTER TABLE users ADD COLUMN work_profile TEXT NOT NULL DEFAULT ''");
+    if (!profileColumns.some(column => column.name === 'office_email')) db.exec("ALTER TABLE users ADD COLUMN office_email TEXT NOT NULL DEFAULT ''");
     if (!db.prepare("PRAGMA table_info('users')").all().some(column => column.name === 'username')) {
       db.exec(`
         ALTER TABLE users ADD COLUMN username TEXT;

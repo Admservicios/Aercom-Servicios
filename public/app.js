@@ -1,3 +1,8 @@
+import { workProfiles, orderedWorkViews, billingLabels, quoteStages, serviceLineTypes, serviceOrderLabels, warehouseStatus, warehouseLabels, materialLine, findCaseMatches } from './workflow-model.js';
+import { budgetWorkbook, serviceOrderWorkbook, workflowFilename } from './workbook-exports.js';
+import { computationFields, readComputation, bindComputationFields, serviceOrderFields, bindServiceOrderFields, orderFormPayload, warehouseEditorFields, readWarehouseEditor } from './workflow-forms.js';
+import { casePdf } from './case-pdf.js';
+
 const page = document.querySelector('#page');
 const nav = document.querySelector('#nav');
 const account = document.querySelector('#account');
@@ -115,8 +120,9 @@ function signInPage() {
     </form>
     <p class="auth-help">Si necesitás recuperar el acceso, contactá a Sistemas.</p>`;
   bindForm(panel.querySelector('form'), async data => {
-    await api('login', 'POST', data);
-    location.reload();
+    const profile = await api('login', 'POST', data);
+    if (path === '/' && !profile.must_change) openProfileHome('/inicio');
+    else location.reload();
   });
 }
 
@@ -143,7 +149,7 @@ function passwordPage() {
   bindForm(page.querySelector('form'), async ({current,password,confirmation}) => {
     if (password !== confirmation) throw new Error('Las contraseñas nuevas deben coincidir.');
     await api('password', 'POST', {current,password});
-    if (path === '/mi-cuenta') openProfileHome('/');
+    if (path === '/mi-cuenta' || path === '/' || path === '/inicio') openProfileHome('/inicio');
     else location.reload();
   });
 }
@@ -169,7 +175,8 @@ async function choosePerson({ changing = false } = {}) {
       try {
         await api(route, 'POST', data);
         casePageDrafts?.release();
-        location.reload();
+        if (route === 'selection' && path === '/') openProfileHome('/inicio');
+        else location.reload();
       } catch (error) {
         picker.querySelector('.error').textContent = error.message;
         enabled.forEach(control => { control.disabled = false; });
@@ -241,7 +248,9 @@ const trackingOwner = row => row.next?.owner || row.owner || '';
 
 function matchesCase(row, filters) {
   const responsible = trackingOwner(row);
-  return filterMatches(filters.query, '#' + row.id, row.subject, row.client, row.equipment) &&
+  const text = !filters.query?.trim() || (row.search_entries ? findCaseMatches(row.search_entries,filters.query).length :
+    filterMatches(filters.query, '#' + row.id, row.subject, row.client, row.equipment));
+  return Boolean(text) &&
     (!filters.kind || row.kind === filters.kind) &&
     (filters.status === 'daily'
       ? hasCaseFilters(filters) || caseState(row) === 'open'
@@ -250,20 +259,67 @@ function matchesCase(row, filters) {
 }
 
 function bindFilters(form, render) {
+  let previous;
+  const update = () => {
+    const state = JSON.stringify(formData(form));
+    if (state === previous) return;
+    previous = state;
+    render();
+  };
   form.addEventListener('submit', event => event.preventDefault());
-  for (const event of ['input','change']) form.addEventListener(event, render);
-  form.addEventListener('reset', () => requestAnimationFrame(render));
+  for (const event of ['input','change']) form.addEventListener(event, update);
+  form.addEventListener('reset', () => requestAnimationFrame(update));
+}
+
+function workState(key, value) {
+  try {
+    const name = 'aercom-work:' + activePerson.id + ':' + key;
+    if (value === undefined) return JSON.parse(sessionStorage.getItem(name));
+    sessionStorage.setItem(name, JSON.stringify(value));
+  } catch { return null; }
+}
+
+function rememberCaseLink(remember) {
+  const route = path + pageLocation.search;
+  window.addEventListener('pagehide', remember);
+  page.addEventListener('click', event => {
+    const match = /^(?:#)?\/casos\/(\d+)(?:[?#]|$)/.exec(event.target.closest('a[href]')?.getAttribute('href') ?? '');
+    if (!match) return;
+    remember();
+    workState('return', {caseId:match[1], route, path});
+  });
+}
+
+function rememberList(filters, render) {
+  const route = path + pageLocation.search;
+  const saved = workState(route);
+  rememberCaseLink(() => {
+    const fields = formData(filters);
+    for (const checkbox of filters.querySelectorAll('input[type="checkbox"][name]')) fields[checkbox.name] = checkbox.checked;
+    workState(route, {fields, scroll:scrollY});
+  });
+  if (!saved) return;
+  for (const [name,value] of Object.entries(saved.fields ?? {})) {
+    const control = filters.elements.namedItem(name);
+    if (!control) continue;
+    if (control.type === 'checkbox') control.checked = Boolean(value);
+    else control.value = value;
+  }
+  render();
+  requestAnimationFrame(() => window.scrollTo(0, saved.scroll));
 }
 const resultText = (count, singular, plural) => count + ' ' + (count === 1 ? singular : plural);
 
-async function casesPage() {
-  page.innerHTML = heading('Casos', 'Seguimiento de pedidos de Servicios', `<a class="button primary" href="/nuevo">${icon('plus')} Nuevo caso</a>`) +
-    `<div class="work-links" aria-label="Accesos rápidos"><a href="/mis-pendientes">Mis pendientes ${icon('arrow-right')}</a>
+async function casesPage(searchMode = false) {
+  const mayCreate = visibleViews(activePerson).includes('/');
+  page.innerHTML = heading(searchMode ? 'Buscar casos' : 'Casos', 'Seguimiento de pedidos de Servicios',
+    mayCreate ? `<a class="button primary" href="/nuevo">${icon('plus')} Nuevo caso</a>` : '') +
+    `<div class="work-links" aria-label="Accesos rápidos"><a href="/mis-pendientes">Mi trabajo ${icon('arrow-right')}</a>
       <a href="/pedidos">Pedidos de servicio ${icon('arrow-right')}</a><a href="/agenda">Ver agenda ${icon('arrow-right')}</a></div>` +
     syncNotice + `<section class="panel"><form class="filters" id="case-filters">
-      <label class="filter-search">Buscar casos<input type="search" name="query" placeholder="Cliente, asunto, equipo o número"></label>
+      <label class="filter-search">Buscar casos<input type="search" name="query" placeholder="Caso, trabajo, cliente, equipo, presupuesto, pedido, OC o factura"></label>
       <label>Tipo<select name="kind"><option value="">Todos</option><option>Abonado</option><option>Tercero</option><option>Flota de alquiler</option><option>Stock para venta</option></select></label>
-      <label>Estado<select name="status" aria-describedby="case-filter-scope"><option value="daily">Seguimiento diario</option><option value="">Todos</option><option value="open">Abiertos</option><option value="done">Sin pendientes</option><option value="closed">Cerrados</option></select></label>
+      <label>Estado<select name="status" aria-describedby="case-filter-scope"><option value="daily">Seguimiento diario</option><option value=""${searchMode ? ' selected' : ''}>Todos</option><option value="open">Abiertos</option><option value="done">Sin pendientes</option><option value="closed">Cerrados</option></select></label>
       <label>Responsable de seguimiento<select name="owner" id="case-owner" aria-describedby="case-filter-owner"><option value="">Todos</option><option value="unassigned">Sin asignar</option></select></label>
       <button type="reset" class="reset-filter">Limpiar filtros</button>
     </form><div class="case-filter-help">
@@ -276,6 +332,16 @@ async function casesPage() {
   const scope = page.querySelector('#case-filter-scope');
   let cases = [];
   let snapshot;
+  const matchList = (row, query) => {
+    const entries = findCaseMatches(row.search_entries ?? [], query);
+    if (!entries.length) return '';
+    const renderEntry = entry => {
+      const label = h(entry.label + ' · ' + entry.value);
+      return `<li>${entry.action_id ? `<a href="${actionHref(row.id,entry.action_id)}">${label}</a>` : label}</li>`;
+    };
+    return `<ul class="search-matches">${entries.slice(0,4).map(renderEntry).join('')}</ul>` + (entries.length > 4 ?
+      `<details class="search-matches"><summary>Más coincidencias</summary><ul>${entries.slice(4).map(renderEntry).join('')}</ul></details>` : '');
+  };
   function render() {
     const values = formData(filters);
     scope.hidden = values.status !== 'daily';
@@ -287,14 +353,14 @@ async function casesPage() {
     const label = resultText(rows.length, 'caso', 'casos');
     if (count.textContent !== label) count.textContent = label;
     list.innerHTML = rows.length ? `<table class="work-table"><thead><tr><th>Caso</th><th>Cliente o equipo propio</th><th>Estado</th><th>Próxima acción</th></tr></thead>
-      <tbody>${rows.map(row => `<tr><td><a href="/casos/${row.id}">${h(row.subject)}</a><small class="row-meta">#${row.id}</small></td>
+      <tbody>${rows.map(row => `<tr><td><a href="/casos/${row.id}">${h(row.subject)}</a><small class="row-meta">#${row.id}${row.work_reference ? ' · Trabajo ' + h(row.work_reference) : ''}</small>${matchList(row,values.query)}</td>
       <td data-label="Cliente o equipo propio">${h(row.internal_equipment_id ? row.equipment : row.client)}<small class="row-meta">${h(row.kind)}</small></td><td data-label="Estado">${caseStatus(row)}</td>
       <td data-label="Próxima acción">${row.next ? `<strong>${h(existingActionLabel(row.next.kind) || 'Por definir')}</strong>` : '—'}
       <small class="row-meta">${row.next?.kind && row.next.owner ? 'Acción' : 'Caso'} · ${h(trackingOwner(row) || 'Sin asignar')}${row.next?.pending_since ? ' · Desde ' + displayDate(row.next.pending_since) : ''}</small></td></tr>`).join('')}</tbody></table>`
       : `<p class="empty-state">${cases.length ? 'No hay casos que coincidan con los filtros.' : 'Todavía no hay casos. Podés crear el primero desde Nuevo caso.'}</p>`;
   }
   async function refresh() {
-    const latest = await api('cases');
+    const latest = await api('case-search' + (searchMode ? '' : '?scope=cases'));
     const state = JSON.stringify(latest);
     if (state === snapshot) return;
     cases = latest;
@@ -310,6 +376,7 @@ async function casesPage() {
   }
   bindFilters(filters, render);
   await refresh();
+  rememberList(filters, render);
   poll(refresh, page.querySelector('#sync-notice'));
 }
 
@@ -317,15 +384,16 @@ function caseInputs({ clients, users }, row = {}) {
   const responsible = row.id
     ? `<label>Responsable<select name="owner_id" required><option value="" disabled ${row.owner_id ? '' : 'selected'}>Elegir responsable</option>${userOptions(users, row.owner_id, row.owner)}</select></label>`
     : `<p class="muted wide owner-context">Responsable inicial: <strong>${h(activePerson.name)}</strong></p>`;
+  const reference = `<label>Número de trabajo (opcional)<input name="work_reference" maxlength="120" value="${h(row.work_reference)}"></label>`;
   if (row.internal_equipment_id) return `<div class="wide unit-context"><strong>${h(row.equipment)}</strong><small>${h(row.kind)}</small></div>
     <input type="hidden" name="internal_equipment_id" value="${row.internal_equipment_id}">
     <label class="wide">Asunto<input name="subject" required maxlength="180" value="${h(row.subject)}"></label>
-    ${responsible}`;
+    ${reference}${responsible}`;
   return `<label class="wide">Cliente<select name="client_id" required><option value="">Seleccionar cliente</option>${clientOptions(clients, row.client_id)}</select></label>
     <label class="wide">Asunto<input name="subject" required maxlength="180" value="${h(row.subject)}"></label>
     <label data-equipment hidden>Equipo registrado<select name="equipment_id"><option value="">Sin seleccionar</option></select></label>
     <label>Equipo (opcional)<input name="equipment" maxlength="160" value="${h(row.equipment_id ? '' : row.equipment)}"></label>
-    ${responsible}`;
+    ${reference}${responsible}`;
 }
 
 const equipmentLabel = row => [row.name, row.plant, row.reference].filter(Boolean).join(' · ');
@@ -422,6 +490,7 @@ const quickActionDetails = {
   'Pedir servicio': { owner: 'Responsable de Coordinación', note: 'Qué servicio hay que hacer', icon: 'clipboard-list', label: 'Pedido de servicio' },
   'Agendar visita': { owner: 'Técnico', note: 'Indicaciones para el técnico (opcional)', icon: 'calendar-days', label: 'Visita técnica' },
   'Solicitar facturación': { owner: 'Responsable de Administración', note: 'Qué hay que facturar', icon: 'receipt-text', label: 'Solicitud de facturación' },
+  'Pendiente técnico': { owner: 'Responsable de Oficina', note: 'Qué queda pendiente', icon: 'wrench', label: 'Pendiente técnico' },
 };
 
 const actionIcon = kind => icon(quickActionDetails[kind]?.icon ?? 'clipboard-list');
@@ -479,6 +548,50 @@ function quoteInputs(action = {}, grouped = false) {
   return hours + content + '<p class="wide quote-selection-error" role="alert" hidden></p>';
 }
 
+function workflowGroup(title, fields, grouped) {
+  return grouped ? `<fieldset class="fields two drawer-group"><legend>${title}</legend>${fields}</fieldset>` :
+    `<fieldset class="fields two wide drawer-group"><legend>${title}</legend>${fields}</fieldset>`;
+}
+
+function uploadField(category, label) {
+  return `<div class="wide"><label class="quote-picker">${label}<input type="file" data-quote-files="${category}" multiple>
+    <small>Hasta 5 MB por archivo y 15 MB en total.</small></label><ul class="file-list" data-selected-files="${category}" hidden></ul></div>`;
+}
+
+function billingInputs(action, context, grouped) {
+  const details = action?.workflow ?? {billing_budget:context.source?.workflow?.order_budget_number};
+  const text = (name, classes = '') => `<label class="${classes}">${billingLabels[name]}<input name="${name}" maxlength="180" value="${h(details[name])}"></label>`;
+  return workflowGroup('Datos de facturación', `
+    <label>Tipo de solicitud<select name="billing_type"><option value="work">Facturar un trabajo</option>
+      ${context.kind === 'Abonado' ? `<option value="monthly"${details.billing_type === 'monthly' ? ' selected' : ''}>Facturación mensual de abono</option>` : ''}</select></label>
+    <label data-monthly hidden>Período del abono<input type="month" name="billing_period" value="${h(details.billing_period)}"></label>
+    ${text('billing_budget')}${text('billing_cost_center')}
+    <label class="wide">Correo del cliente para la factura<input name="billing_emails" maxlength="500" autocomplete="off" value="${h(details.billing_emails)}">
+      <small>Separá varias direcciones con punto y coma.</small></label>
+    <label>Tipo de cambio<select name="billing_exchange"><option value="">Sin indicar</option>
+      ${['Divisa','Billete','Pesos'].map(value => `<option${value === details.billing_exchange ? ' selected' : ''}>${value}</option>`).join('')}</select></label>`, grouped) +
+    workflowGroup('Requisitos y documentación', `${text('billing_oc')}${text('billing_hes')}${text('billing_portal','wide')}
+      ${uploadField('budget','Archivo del presupuesto')}${uploadField('attachment','Adjuntos de facturación')}
+      <label class="wide">Observaciones de facturación<textarea name="billing_observations" rows="2" maxlength="3000">${h(details.billing_observations)}</textarea></label>
+      <p class="wide quote-selection-error" role="alert" hidden></p>`, grouped);
+}
+
+function bindBillingInputs(form) {
+  const type = form.elements.billing_type;
+  if (!type) return;
+  const period = form.elements.billing_period;
+  const update = () => {
+    const monthly = type.value === 'monthly';
+    form.querySelector('[data-monthly]').hidden = !monthly;
+    period.required = monthly;
+  };
+  type.addEventListener('change', update);
+  update();
+}
+
+const invoiceReferenceInput = action => `<label class="wide">Referencia de factura emitida en SAP (opcional)
+  <input name="billing_invoice" maxlength="180" value="${h(action.workflow?.billing_invoice)}"></label>`;
+
 const quoteNumber = value => value == null ? '' : value.toLocaleString('es-AR', {maximumFractionDigits:15});
 const photoTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
@@ -523,9 +636,9 @@ function previewQuotePhoto(event) {
 
 function bindQuoteInputs(form, existing = []) {
   const total = form.querySelector('[data-quote-total]');
-  if (!total) return;
   const {quote_technicians: technicians, quote_hours_per_technician: hours, quote_parts: parts} = form.elements;
   const inputs = [...form.querySelectorAll('[data-quote-files]')];
+  if (!inputs.length) return;
   const selected = new Map(inputs.map(input => [input.dataset.quoteFiles, []]));
   const warning = form.querySelector('.quote-selection-error');
   form.quoteAttachments = existing;
@@ -536,9 +649,11 @@ function bindQuoteInputs(form, existing = []) {
       ? quoteNumber(technicians.valueAsNumber * hours.valueAsNumber)
       : !technicians.value && !hours.value ? total.dataset.legacy : '';
   }
-  technicians.addEventListener('input', calculate);
-  hours.addEventListener('input', calculate);
-  calculate();
+  if (total) {
+    technicians.addEventListener('input', calculate);
+    hours.addEventListener('input', calculate);
+    calculate();
+  }
 
   function display(category) {
     const input = inputs.find(input => input.dataset.quoteFiles === category);
@@ -603,7 +718,7 @@ function bindQuoteInputs(form, existing = []) {
     }
     warning.hidden = true;
   };
-  parts.addEventListener('paste', event => {
+  parts?.addEventListener('paste', event => {
     const photos = [...(event.clipboardData?.files ?? [])].filter(file => file.type.startsWith('image/'));
     if (!photos.length) return;
     event.preventDefault();
@@ -630,32 +745,118 @@ async function selectedQuoteFiles(form) {
   return encoded;
 }
 
-function quoteDetails(action) {
-  const fields = [['Cantidad de técnicos', quoteNumber(action.quote_technicians)],
-    ['Horas por técnico', quoteNumber(action.quote_hours_per_technician)], ['Horas totales', quoteNumber(action.quote_hours)],
-    ['Repuestos', action.quote_parts], ['Adicionales', action.quote_extras]]
-    .filter(([,value]) => value);
-  const files = action.attachments ?? [];
-  const photos = files.filter(file => file.category === 'parts');
-  const documents = files.filter(file => file.category === 'attachment');
+function attachmentGroup(action, label, category) {
+  const items = (action.attachments ?? []).filter(file => file.category === category);
+  const photo = category === 'parts';
   const url = file => h(isDemo ? `data:${file.mime};base64,${file.data}` :
     `/api/cases/${action.case_id}/actions/${action.id}/attachments/${file.id}`);
-  const section = (label, items, photo = false) => items.length ? `<section class="quote-files"><h4>${label}</h4>
+  return items.length ? `<section class="quote-files"><h4>${label}</h4>
     <ul class="file-list">${items.map(file => `<li class="quote-file">
       ${photo ? `<button type="button" class="file-thumb" data-preview-photo="${h(file.name)}" aria-label="Ver foto ${h(file.name)}">
         <img src="${url(file)}" alt="" loading="lazy"></button>` : `<span class="case-symbol">${icon(fileIcon(file.name))}</span>`}
       <span class="file-meta"><strong title="${h(file.name)}">${h(file.name)}</strong><small>${fileSize(file.size)}</small></span>
       <a class="button" href="${url(file)}${isDemo || !photo ? '' : '?download'}" download="${h(file.name)}" aria-label="Descargar ${h(file.name)}">Descargar</a>
       </li>`).join('')}</ul></section>` : '';
-  return (fields.length ? `<dl class="quote-details">${fields.map(([label,value]) =>
-    `<div class="${['Repuestos', 'Adicionales'].includes(label) ? 'wide' : ''}"><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>` : '') +
-    section('Fotos de repuestos', photos, true) + section('Adjuntos', documents);
 }
 
-function actionInputs(choices, action, kind = action?.kind, grouped = false) {
+function quoteDetails(action) {
+  const work = action.workflow ?? {};
+  const fields = [['Cantidad de técnicos', quoteNumber(action.quote_technicians)],
+    ['Horas por técnico', quoteNumber(action.quote_hours_per_technician)], ['Horas totales', quoteNumber(action.quote_hours)],
+    ['Etapa',work.quote_stage],['Presupuesto en SAP',work.quote_reference], ['OC',work.quote_purchase_order],
+    ['Seguimiento',action.followup_owner], ['Repuestos', action.quote_parts], ['Adicionales', action.quote_extras]].filter(([,value]) => value);
+  return (fields.length ? `<dl class="quote-details">${fields.map(([label,value]) =>
+    `<div class="${['Repuestos', 'Adicionales'].includes(label) ? 'wide' : ''}"><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>` : '') +
+    attachmentGroup(action, 'Fotos de repuestos', 'parts') + attachmentGroup(action, 'Adjuntos', 'attachment');
+}
+
+function quoteTrackingFields(choices, action, grouped) {
+  const details = action?.workflow ?? {};
+  return workflowGroup('Seguimiento de la cotización', `
+    <label>Etapa<select name="quote_stage"><option value="">Por preparar</option>
+      ${quoteStages.map(stage => `<option${stage === details.quote_stage ? ' selected' : ''}>${stage}</option>`).join('')}</select></label>
+    <label>Responsable de seguimiento<select name="quote_followup_owner_id"><option value="">Responsable de la solicitud</option>
+      ${userOptions(choices.users.filter(user => user.role === 'office'), details.quote_followup_owner_id, action?.followup_owner)}</select></label>
+    <label>Presupuesto en SAP<input name="quote_reference" maxlength="180" value="${h(details.quote_reference)}"></label>
+    <label>OC (si corresponde)<input name="quote_purchase_order" maxlength="180" value="${h(details.quote_purchase_order)}"></label>`, grouped);
+}
+
+function billingDetails(action) {
+  const details = action.workflow ?? {};
+  const fields = [['Tipo', details.billing_type === 'monthly' ? 'Facturación mensual de abono' : 'Facturar un trabajo'],
+    ...Object.entries(billingLabels).map(([key,label]) => [label, details[key]])].filter(([,value]) => value);
+  return `<dl class="quote-details">${fields.map(([label,value]) => `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>` +
+    attachmentGroup(action, 'Archivos del presupuesto', 'budget') + attachmentGroup(action, 'Adjuntos de facturación', 'attachment');
+}
+
+function preparedMail(row, action, warehouse = false) {
+  const order = action.workflow ?? {};
+  const recipients = (warehouse ? order.order_warehouse_email : action.owner_email) ?? '';
+  const link = (isDemo ? location.origin + location.pathname : location.origin) + actionHref(row.id, action.id);
+  const subject = warehouse ? 'Pedido de servicio Nº ' + (order.order_number || action.id) :
+    existingActionLabel(action.kind) + ' · Caso #' + row.id;
+  const parts = warehouse ? order.order_lines.filter(materialLine).slice(0,12).map(line =>
+    line.quantity + ' × ' + line.description + (line.sap_code ? ' · SAP ' + line.sap_code : '')) : [];
+  const body = [subject, row.client + ' · ' + row.subject, action.note?.slice(0,700), ...parts, link].filter(Boolean).join('\r\n');
+  const destination = recipients.split('; ').map(address => encodeURIComponent(address)).join(',');
+  return `<a class="button" href="mailto:${destination}?subject=${h(encodeURIComponent(subject))}&amp;body=${h(encodeURIComponent(body))}">
+    ${warehouse ? 'Preparar correo a Almacén' : 'Preparar correo'}</a>`;
+}
+
+function serviceOrderDetails(action) {
+  const order = action.workflow ?? {};
+  const lines = order.order_lines ?? [];
+  const status = warehouseStatus(lines);
+  const values = Object.entries(serviceOrderLabels).filter(([key]) => key !== 'order_warehouse_email')
+    .map(([key,label]) => [label, order[key]]).filter(([,value]) => value);
+  return (values.length ? `<dl class="quote-details">${values.map(([label,value]) =>
+    `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>` : '') +
+    (order.order_computation_id ? `<p>Cómputo #${order.order_computation_id} · versión ${order.order_computation_version}</p>` : '') +
+    `<p><strong>Almacén</strong> · ${status ? warehouseLabels[status] : 'Circuito directo'}</p>` +
+    (lines.length ? `<ul class="record-list order-lines">${lines.map(line => `<li><div><strong>${h(line.description)}</strong>
+      <span>${h(serviceLineTypes[line.type])} · ${quoteNumber(line.quantity)}${line.equipment ? ' · ' + h(line.equipment) : ''}</span>
+      <span>${h([line.sap_code && 'SAP ' + line.sap_code,line.original_code && 'Original ' + line.original_code].filter(Boolean).join(' · '))}</span>
+      ${materialLine(line) ? `<small>${warehouseLabels[line.warehouse_status ?? 'pending']}${line.warehouse_by ? ' · ' + h(line.warehouse_by) + ' · ' + displayDate(line.warehouse_at) : ''}
+        ${line.missing_note ? ' · ' + h(line.missing_note) : ''}</small>` : ''}
+      ${line.received_by ? `<small>Recibió ${h(line.received_by)} · ${displayDate(line.received_at)}</small>` : ''}
+      ${line.returned_by ? `<small>Devolución ${h(line.returned_by)} · ${displayDate(line.returned_at)}</small>` : ''}
+      </div></li>`).join('')}</ul>` : '');
+}
+
+function actionTools(row, action) {
+  const quote = action.kind === 'Solicitar cotización';
+  const order = action.kind === 'Pedir servicio';
+  const bill = action.kind === 'Solicitar facturación';
+  const materials = order && warehouseStatus(action.workflow?.order_lines);
+  return `<div class="buttons action-tools">
+    ${quote || order || bill ? preparedMail(row,action) : ''}
+    ${quote ? `<button type="button" data-open-computations="${action.id}">Cómputos de presupuesto</button>` : ''}
+    ${quote && !row.closed_at && action.workflow?.quote_stage === 'Aprobada' && visibleViews(activePerson).includes('/cotizaciones')
+      ? `<button type="button" class="primary" data-quote-handoff="${action.id}">Pasar a Coordinación</button>` : ''}
+    ${order ? `<button type="button" data-download-order="${action.id}">Descargar pedido de servicio</button>` : ''}
+    ${materials ? preparedMail(row,action,true) : ''}
+    ${materials && !row.closed_at && action.status !== 'Completada' && action.canEdit !== false
+      ? `<button type="button" data-order-materials="${action.id}">Almacén y recepción</button>` : ''}
+    ${order && !row.closed_at && visibleViews(activePerson).includes('/facturacion')
+      ? `<button type="button" data-order-invoice="${action.id}">Solicitar facturación del pedido</button>` : ''}
+  </div>`;
+}
+
+function downloadWorkflowFile(bytes, type, filename) {
+  const url = URL.createObjectURL(new Blob([bytes], {type}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function actionInputs(choices, action, kind = action?.kind, grouped = false, context = {}) {
   const quick = quickActionDetails[kind];
   const visit = kind === 'Agendar visita';
-  const owners = visit ? techniciansOnly(choices.users) : choices.users;
+  const owners = visit ? techniciansOnly(choices.users) : context.handoff ? choices.users.filter(user => user.can_coordinate) : choices.users;
   const states = choices.actionStatuses.filter(status => !quick || status !== 'Completada');
   const scheduling = `<label>${quick?.owner ?? 'Responsable'}<select name="owner_id" required><option value="">Seleccionar</option>${userOptions(owners, action?.owner_id, action?.owner)}</select></label>
     <label>${visit ? 'Fecha de visita' : 'Fecha prevista (opcional)'}<input type="date" name="due_date" ${visit ? 'required' : ''} value="${h(action?.due_date)}"></label>
@@ -664,11 +865,16 @@ function actionInputs(choices, action, kind = action?.kind, grouped = false) {
   const note = `<label class="wide">${quick?.note ?? 'Detalle'}<textarea name="note" rows="3" maxlength="3000" ${quick && !visit ? 'required' : ''}>${h(action?.note)}</textarea></label>`;
   const status = action ? `<label>Estado<select name="status">${states.map(value =>
     `<option ${value === action.status ? 'selected' : ''}>${value}</option>`).join('')}</select></label>` : '';
-  const quote = kind === 'Solicitar cotización' ? quoteInputs(action ?? undefined, grouped) : '';
-  if (!grouped) return scheduling + note + quote + status;
+  const waiting = visit ? '' : `<label class="wide">En espera de (opcional)<input name="waiting_for" maxlength="180" value="${h(action?.waiting_for)}"></label>`;
+  const quote = kind === 'Solicitar cotización' ? quoteInputs(action ?? undefined, grouped) + quoteTrackingFields(choices, action, grouped) :
+    kind === 'Solicitar facturación' ? billingInputs(action, context, grouped) : kind === 'Pedir servicio' ?
+      serviceOrderFields(action?.workflow, {...context,
+        generate:!action?.workflow?.order_lines?.length && !action?.workflow?.order_computation_id && visibleViews(activePerson).includes('/pedidos'),
+        orderDate:!action ? officeDayKey() : ''}) : '';
+  if (!grouped) return scheduling + note + waiting + quote + status;
   if (!visit) {
     return `<fieldset class="fields two drawer-group"><legend>${kind === 'Pedir servicio' ? 'Información del pedido' : 'Información de la solicitud'}</legend>
-      ${scheduling}${note}${status}</fieldset>${quote}`;
+      ${scheduling}${note}${waiting}${status}</fieldset>${quote}`;
   }
   return `<fieldset class="fields two drawer-group"><legend>Programación</legend>${scheduling}</fieldset>
     <fieldset class="fields two drawer-group"><legend>${action ? 'Indicaciones y estado' : 'Indicaciones'}</legend>${note}${status}</fieldset>`;
@@ -680,7 +886,29 @@ function actionPriorityBadge(action, closed) {
   return priority ? `<span class="badge date-${priority}">${priority === 'late' ? 'Vencido' : priorities[priority]}</span>` : '';
 }
 
-function actionCard(action, choices, closed) {
+function visitResultInputs(choices) {
+  return `<label>Resultado<select name="visit_result"><option value="done">Realizada</option>
+    <option value="follow-up">Realizada con pendiente</option></select></label>
+    <label>Observación de la visita (opcional)<textarea name="observation" rows="2" maxlength="3000"></textarea></label>
+    <fieldset class="fields two drawer-group" data-visit-followup hidden disabled><legend>Pendiente técnico</legend>
+      <label class="wide">Qué queda pendiente<textarea name="followup_note" rows="2" maxlength="3000" required></textarea></label>
+      <label>Responsable<select name="followup_owner" required><option value="">Seleccionar</option>
+        ${userOptions(choices.users.filter(user => user.role === 'office'))}</select></label>
+      <label>Fecha acordada (opcional)<input name="followup_due" type="date"></label>
+    </fieldset>`;
+}
+
+function bindVisitResult(form) {
+  const result = form.elements.visit_result;
+  if (!result) return;
+  const pending = form.querySelector('[data-visit-followup]');
+  const update = () => { pending.disabled = pending.hidden = result.value !== 'follow-up'; };
+  result.addEventListener('change', update);
+  form.addEventListener('reset', () => queueMicrotask(update));
+  update();
+}
+
+function actionCard(action, choices, closed, context = {}) {
   const complete = action.status === 'Completada';
   const visit = action.kind === 'Agendar visita';
   const done = visit ? 'Realizado' : 'Listo';
@@ -688,13 +916,14 @@ function actionCard(action, choices, closed) {
   const canComplete = !closed && !complete && action.canComplete !== false;
   const completion = canComplete ? (visit
     ? `<form class="fields" data-complete data-action="${action.id}" data-version="${action.version}">
-      <label>Observación si quedó algo pendiente<textarea name="observation" rows="3" maxlength="3000"></textarea></label>
+      ${visitResultInputs(choices)}
       ${submit('Registrar como realizado')}</form>`
     : `<form class="complete-inline" data-complete data-action="${action.id}" data-version="${action.version}">
+      ${action.kind === 'Solicitar facturación' ? invoiceReferenceInput(action) : ''}
       ${submit('Marcar listo')}</form>`) : '';
   const canEdit = !closed && !complete && action.canEdit !== false;
   const edit = canEdit ? `<div class="action-edit" id="accion-${action.id}-edit" data-action-panel="edit" hidden>
-    <form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
+    <form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action, action.kind, false, context)}
       <div class="wide">${submit('Guardar acción', '<button type="button" data-cancel-edit>Cancelar</button>')}</div></form></div>` : '';
   const schedule = actionSchedule(action);
   const dateLabel = !visit && action.due_date ? 'Prevista ' : '';
@@ -726,8 +955,12 @@ function actionCard(action, choices, closed) {
     ${visit && action.service ? `<p><strong>Servicio</strong> ${h(action.service)}</p>` : ''}
     ${visit && action.shift ? `<p><strong>Turno</strong> ${h(action.shift)}</p>` : ''}
     ${action.service_order_id ? `<p class="action-meta">Pedido #${action.service_order_id}</p>` : ''}
+    ${action.source_action_id ? `<p class="action-meta">Vinculada a la acción #${action.source_action_id}</p>` : ''}
     ${action.note ? `<p data-action-note>${h(action.note)}</p>` : ''}
     ${action.kind === 'Solicitar cotización' ? quoteDetails(action) : ''}
+    ${action.kind === 'Solicitar facturación' ? billingDetails(action) : ''}
+    ${action.kind === 'Pedir servicio' ? serviceOrderDetails(action) : ''}
+    ${context.id ? actionTools(context, action) : ''}
     ${action.observation ? `<p><strong>Observación</strong> ${h(action.observation)}</p>` : ''}</div>
     ${completion}</div></article>`;
 }
@@ -746,7 +979,7 @@ function caseActions(row, choices) {
       aria-selected="${key === active.key}" tabindex="${key === active.key ? 0 : -1}">${label} <span class="action-count">(${actions.length})</span></button>`).join('')}</div>
     ${sections.map(({key,label,actions}) => `<section class="case-action-group" id="case-${key}-panel" role="tabpanel" tabindex="0"
       aria-labelledby="case-${key}-title" ${key === active.key ? '' : 'hidden'}>
-      <div class="case-action-list" id="case-${key}-actions">${actions.map(action => actionCard(action, choices, row.closed_at)).join('')}</div>
+      <div class="case-action-list" id="case-${key}-actions">${actions.map(action => actionCard(action, choices, row.closed_at, row)).join('')}</div>
       <p class="case-action-empty">No hay acciones ${label.toLowerCase()}.</p>
     </section>`).join('')}`;
 }
@@ -795,7 +1028,7 @@ function nextActionPanel(row) {
   const schedule = next && actionSchedule(next);
   const main = row.closed_at ? `<p>Cerrado el ${displayDate(row.closed_at)}</p>` :
     next ? `<h3>${h(existingActionLabel(next.kind) || 'Por definir')}</h3><div class="next-meta">
-      <span>${icon('user-round')}${h(next.owner || 'Sin asignar')}</span>
+      <span>${icon('user-round')}${next.kind ? 'A cargo de la acción' : 'A cargo del caso'} · ${h(next.owner || 'Sin asignar')}</span>
       <span>${icon(schedule ? 'calendar-days' : 'clock')}${schedule ? h(schedule) : 'Desde ' + displayDate(next.pending_since)}</span>
     </div>` : '<p>No quedan acciones pendientes.</p>';
   return `<section class="panel next-panel" id="next" aria-labelledby="next-title">
@@ -805,7 +1038,25 @@ function nextActionPanel(row) {
   </section>`;
 }
 
+function caseAttention(row) {
+  const today = officeDayKey();
+  const overdue = row.closed_at ? [] : row.actions.filter(action => action.id !== row.next?.id &&
+    action.status !== 'Completada' && action.due_date && action.due_date < today);
+  return `<section class="panel case-attention" id="case-attention"${overdue.length ? '' : ' hidden'}>
+    <h2>Requiere atención</h2><ul>${overdue.map(action =>
+      `<li><a href="${actionHref(row.id, action.id)}" data-open-next="${action.id}">${h(existingActionLabel(action.kind))}</a>
+        <span>${h(action.owner || 'Sin asignar')} · Vencida el ${plannedDate(action.due_date)}</span></li>`).join('')}</ul></section>`;
+}
+
 async function submitAction(form, target, method, data) {
+  data = {...data, ...orderFormPayload(form)};
+  if (method === 'POST') {
+    form.dataset.requestKey ??= Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16).padStart(8,'0')).join('');
+    data = {...data, request_key:form.dataset.requestKey};
+  }
+  if (data.complete && data.visit_result === 'follow-up') {
+    data = {...data, follow_up:{note:data.followup_note, owner_id:data.followup_owner, due_date:data.followup_due}};
+  }
   const warning = form.querySelector('.overlap-warning');
   const signature = JSON.stringify(data);
   const button = form.querySelector('[type=submit]');
@@ -871,8 +1122,12 @@ function actionConsultation(action) {
   return `<section class="drawer-group" data-action-consultation><div class="drawer-summary"><h3>${visit ? 'Datos de la visita' : 'Datos de la acción'}</h3>${statusBadge(status)}</div>
     <dl>${fields.map(([label,value]) => `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>
     ${action.completed_at ? `<p class="muted">Registró ${h(action.completed_by)} · ${displayDate(action.completed_at)}</p>` : ''}
+    ${action.source_action_id ? `<p class="muted">Vinculada a la acción #${action.source_action_id}</p>` : ''}
     ${action.note ? `<h4>${visit ? 'Indicaciones' : h(quickActionDetails[action.kind].note)}</h4><p class="drawer-text">${h(action.note)}</p>` : ''}
+    ${action.waiting_for && action.status !== 'Completada' ? `<p class="notice">En espera de ${h(action.waiting_for)}</p>` : ''}
     ${action.kind === 'Solicitar cotización' ? quoteDetails(action) : ''}
+    ${action.kind === 'Solicitar facturación' ? billingDetails(action) : ''}
+    ${action.kind === 'Pedir servicio' ? serviceOrderDetails(action) : ''}
     ${action.observation ? `<h4>Observación</h4><p class="drawer-text">${h(action.observation)}</p>` : ''}
     </section>`;
 }
@@ -914,10 +1169,14 @@ function updateActionCards(container, incoming, drafts) {
 
 async function detailPage() {
   const views = visibleViews(activePerson);
-  const backPath = ['/', '/mis-pendientes', '/agenda'].find(view => views.includes(view)) ?? views[0];
-  const back = backPath ? `<a href="${backPath}">${h(profileScreens[backPath])}</a>${icon('chevron-right')}` : '';
+  const remembered = workState('return');
+  const fromList = remembered?.caseId === id && (views.includes(remembered.path) || remembered.path === '/buscar');
+  const listing = fromList ? remembered.path : ['/', '/mis-pendientes', '/agenda'].find(view => views.includes(view)) ?? views[0];
+  const backPath = fromList && typeof remembered.route === 'string' && remembered.route.split('?')[0] === listing ? h(remembered.route) : listing;
+  const back = backPath ? `<a href="${backPath}">${h(listing === '/buscar' ? 'Buscar casos' : profileScreens[listing])}</a>${icon('chevron-right')}` : '';
   page.classList.add('case-page');
-  page.innerHTML = `<nav class="case-breadcrumb" aria-label="Ubicación">${back}<span aria-current="page">Caso #${id}</span></nav>` + syncNotice +
+  page.innerHTML = `<nav class="case-breadcrumb" aria-label="Ubicación">${back}<span aria-current="page">Caso #${id}</span>
+    <button type="button" data-case-pdf>${icon('file-text')} Descargar PDF</button></nav>` + syncNotice +
     '<p id="case-feedback" class="notice success-note" role="status" hidden></p><div id="detail" class="case-file"></div>';
   const region = page.querySelector('#detail');
   const compact = matchMedia('(max-width: 700px)');
@@ -931,11 +1190,20 @@ async function detailPage() {
   let historySnapshot;
   let requested = 0;
   let applied = 0;
+  page.querySelector('[data-case-pdf]').onclick = async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const report = await api(caseRoute);
+      downloadWorkflowFile(casePdf(report),'application/pdf',workflowFilename('Aercom-Caso',report.id,report.id,'pdf'));
+    } catch (error) { showDetailError(error); }
+    finally { button.disabled = false; }
+  };
 
   function markup(row) {
     return `<div class="case-header">
       <header id="detail-heading"><div class="case-title"><h1>${h(row.subject)}</h1>${caseStatus(row)}</div>
-        <p>Alta · <time datetime="${h(row.created_at)}">${displayDate(row.created_at)}</time></p>
+        <p>Alta · <time datetime="${h(row.created_at)}">${displayDate(row.created_at)}</time>${row.work_reference ? ' · Trabajo ' + h(row.work_reference) : ''}</p>
       </header>
       <div id="case-editor" class="case-editor">${row.closed_at || row.canEdit === false ? '' :
         `<details><summary class="button">${icon('pencil')}Editar datos del caso</summary>
@@ -947,6 +1215,7 @@ async function detailPage() {
         <div id="case-summary">${caseSummary(row)}</div>
       </details>
       ${nextActionPanel(row)}
+      ${caseAttention(row)}
       <div class="case-layout">
         <section class="panel case-actions" aria-labelledby="case-actions-title">
           <div id="action-editor" class="case-actions-head">${quickActionPanel(choices, row.closed_at || row.canAddActions === false)}</div>
@@ -1015,7 +1284,7 @@ async function detailPage() {
     return true;
   }
 
-  function presentDrawer({title, kind, body, saveLabel, secondary, trigger, restore, save, afterSave, validate, prefill, attachments, fromDrawer = false}) {
+  function presentDrawer({title, kind, body, saveLabel, secondary, trigger, restore, save, afterSave, validate, prefill, attachments, setup, fromDrawer = false}) {
     const previous = drawer;
     if (!dismissDrawer()) return;
     const dialog = document.createElement('dialog');
@@ -1043,6 +1312,7 @@ async function detailPage() {
       dismissDrawer();
     });
     dialog.addEventListener('click', previewQuotePhoto);
+    dialog.addEventListener('click', handleActionTools);
     dialog.addEventListener('keydown', event => {
       if (event.key !== 'Tab') return;
       const controls = [...dialog.querySelectorAll('button,input,select,textarea,a[href]')].filter(control =>
@@ -1055,9 +1325,12 @@ async function detailPage() {
     });
     const alternative = dialog.querySelector('[data-drawer-secondary]');
     if (alternative) alternative.onclick = secondary.run;
+    setup?.(dialog);
     if (form) {
       form.quoteFileLimits = choices.quoteFileLimits;
       bindQuoteInputs(form, attachments);
+      bindBillingInputs(form);
+      bindVisitResult(form);
       drafts.start(form);
       const saving = form.querySelector('.drawer-saving');
       bindForm(form, async data => {
@@ -1109,7 +1382,110 @@ async function detailPage() {
     if (secondary) secondary.disabled = saving || !secondaryAllowed;
   }
 
-  function openActionDrawer(mode, {action, kind = action?.kind, trigger, restore, orderId, prefill, fromDrawer} = {}) {
+  async function openComputationEditor(action, {selectedId, blank, trigger, fromDrawer} = {}) {
+    const endpoint = caseRoute + '/computations';
+    const startingDrawer = drawer;
+    const all = (await api(endpoint)).filter(item => item.quote_id === action.id);
+    if (fromDrawer && drawer !== startingDrawer) return;
+    const editable = action.canEdit !== false && !currentRow.closed_at;
+    const current = blank ? null : all.find(item => item.id === selectedId) ?? all[0];
+    const budgetNumber = action.workflow?.quote_reference ?? '';
+    const body = current?.body ?? {
+      responsible:action.owner,client:currentRow.client,service:currentRow.subject,equipment:currentRow.equipment,
+      budget_number:budgetNumber,blocks:[{label:currentRow.equipment || 'Trabajo',equipment:currentRow.equipment,lines:[]}],
+    };
+    const picker = `<div class="buttons workflow-tools">${all.length ? `<label>Cómputo<select data-budget-choice>
+      ${!current ? '<option value="">Nuevo cómputo</option>' : ''}
+      ${all.map(item => `<option value="${item.id}"${current?.id === item.id ? ' selected' : ''}>Cómputo #${item.id} · v${item.version}</option>`).join('')}</select></label>` : ''}
+      ${current && editable ? '<button type="button" data-new-budget>Nuevo cómputo</button>' : ''}
+      ${current ? '<button type="button" data-download-budget>Descargar Excel</button>' : ''}</div>`;
+    let saved;
+    presentDrawer({
+      title:'Cómputo de presupuesto',kind:action.kind,body:picker + computationFields(body),saveLabel:'Guardar cómputo',
+      trigger,fromDrawer,restore:() => region.querySelector(`#accion-${action.id} [data-action-toggle="detail"]`),
+      validate:row => {
+        const latest = row.actions.find(item => item.id === action.id);
+        return {visible:Boolean(latest),blocked:row.closed_at || latest?.canEdit === false,
+          message:row.closed_at || latest?.canEdit === false ? 'La cotización solo admite consultas.' : ''};
+      },
+      setup:dialog => {
+        bindComputationFields(dialog.querySelector('.drawer-body'), editable);
+        const reopen = options => openComputationEditor(action, {...options,fromDrawer:true}).catch(showDetailError);
+        dialog.querySelector('[data-budget-choice]')?.addEventListener('change', event => {
+          reopen({selectedId:Number(event.target.value)});
+          event.target.value = current?.id ?? '';
+        });
+        dialog.querySelector('[data-new-budget]')?.addEventListener('click', () => reopen({blank:true}));
+        dialog.querySelector('[data-download-budget]')?.addEventListener('click', () => {
+          const reference = budgetNumber || body.budget_number;
+          downloadWorkflowFile(budgetWorkbook(body, {reference,date:plannedDate(current.saved_at.slice(0,10))}),
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            workflowFilename('Computo', reference, currentRow.id, 'xlsx'));
+        });
+      },
+      save:editable ? async form => {
+        saved = await api(endpoint + (current ? '/' + current.id : ''), current ? 'PUT' : 'POST',
+          {quote_id:action.id,version:current?.version,body:readComputation(form)});
+        const feedback = page.querySelector('#case-feedback');
+        feedback.textContent = 'Cómputo guardado · Versión ' + saved.version + '.';
+        feedback.hidden = false;
+        return true;
+      } : undefined,
+      afterSave:editable ? () => openComputationEditor(action, {selectedId:saved.id,trigger}).catch(showDetailError) : undefined,
+    });
+  }
+
+  function installOrderForm(form, source, action) {
+    if (!form) return;
+    bindServiceOrderFields(form, async () => {
+      const list = await api(caseRoute + '/computations?purpose=order' + (action ? '&order_id=' + action.id : ''));
+      return list.filter(item => (!source || source.id === item.quote_id) && item.body.blocks.some(block => block.lines.length));
+    });
+  }
+
+  function openWarehouseEditor(action, trigger) {
+    if (action.canEdit === false || action.status === 'Completada' || currentRow.closed_at) return;
+    const lines = action.workflow?.order_lines ?? [];
+    presentDrawer({
+      title:'Almacén y recepción',kind:action.kind,trigger,fromDrawer:Boolean(drawer),saveLabel:'Guardar registros',
+      body:`<p class="drawer-context-data">Pedido Nº ${h(action.workflow.order_number || action.id)}</p>${warehouseEditorFields(lines)}`,
+      restore:() => region.querySelector(`#accion-${action.id} [data-action-toggle="detail"]`),
+      validate:row => {
+        const latest = row.actions.find(item => item.id === action.id);
+        const blocked = !latest || row.closed_at || latest.status === 'Completada' || latest.canEdit === false;
+        return {visible:Boolean(latest),blocked,message:blocked ? 'El pedido solo admite consultas.' :
+          latest.version !== action.version ? 'El pedido cambió después de abrirlo. Revisá la versión actual.' : ''};
+      },
+      save:async form => {
+        await api(caseRoute + '/actions/' + action.id, 'PUT', {version:action.version,order_materials:readWarehouseEditor(form)});
+        const feedback = page.querySelector('#case-feedback');
+        feedback.textContent = 'Almacén y recepción actualizados.';
+        feedback.hidden = false;
+        return true;
+      },
+    });
+  }
+
+  function handleActionTools(event) {
+    const button = event.target.closest('[data-open-computations],[data-quote-handoff],[data-download-order],[data-order-materials],[data-order-invoice]');
+    if (!button) return;
+    const {openComputations, quoteHandoff, downloadOrder, orderMaterials, orderInvoice} = button.dataset;
+    const action = currentRow.actions.find(item => item.id === Number(openComputations ?? quoteHandoff ?? downloadOrder ?? orderMaterials ?? orderInvoice));
+    if (!action) return;
+    if (openComputations) openComputationEditor(action, {trigger:button,fromDrawer:Boolean(drawer)}).catch(showDetailError);
+    if (quoteHandoff && action.workflow?.quote_stage === 'Aprobada') {
+      openActionDrawer('create', {kind:'Pedir servicio',source:action,fromDrawer:Boolean(drawer),trigger:button,
+        prefill:action.note || currentRow.subject});
+    }
+    if (downloadOrder) downloadWorkflowFile(serviceOrderWorkbook(currentRow, action),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      workflowFilename('Pedido-de-servicio', action.workflow?.order_number || action.id, currentRow.id, 'xlsx'));
+    if (orderMaterials) openWarehouseEditor(action, button);
+    if (orderInvoice) openActionDrawer('create', {kind:'Solicitar facturación',source:action,fromDrawer:Boolean(drawer),trigger:button,
+      prefill:action.note || currentRow.subject});
+  }
+
+  function openActionDrawer(mode, {action, kind = action?.kind, trigger, restore, orderId, prefill, source, fromDrawer} = {}) {
     const read = mode === 'detail';
     const edit = mode === 'edit';
     const reopen = mode === 'reopen';
@@ -1124,8 +1500,9 @@ async function detailPage() {
     const validate = row => {
       const latest = action && row.actions.find(item => item.id === action.id);
       const secondaryAllowed = !row.closed_at && alternative && canChange(latest, alternative);
-      const allowed = action ? canChange(latest, mode) :
-        row.canAddActions !== false && choices.quickActions.includes(kind);
+      const handoff = source && kind === 'Pedir servicio' && row.actions.some(item => item.id === source.id && item.workflow?.quote_stage === 'Aprobada') &&
+        visibleViews(activePerson).includes('/cotizaciones');
+      const allowed = action ? canChange(latest, mode) : handoff || row.canAddActions !== false && choices.quickActions.includes(kind);
       const visible = !action || Boolean(latest);
       if (row.closed_at || !allowed) return {visible, secondaryAllowed, blocked:true, message:'La acción ya no admite cambios. Podés copiar lo ingresado antes de cerrar.'};
       if (latest && latest.version !== action.version) return {visible, secondaryAllowed, message:'La acción cambió mientras la tenías abierta. El guardado verifica la versión original.'};
@@ -1134,7 +1511,7 @@ async function detailPage() {
     const save = !read || complete ? async (form, data) => {
       const target = caseRoute + '/actions' + (action ? '/' + action.id : '');
       const payload = action ? {...data, version:action.version, complete, ...(reopen && {reopen:true})} :
-        {...data, kind, status:'Pendiente', ...(orderId && {service_order_id:Number(orderId)})};
+        {...data, kind, status:'Pendiente', ...(orderId && {service_order_id:Number(orderId)}), ...(source && {source_action_id:source.id})};
       if (!await submitAction(form, target, action ? 'PUT' : 'POST', payload)) return false;
       const feedback = page.querySelector('#case-feedback');
       feedback.textContent = reopen ? 'Acción reabierta. Podés continuar desde Pendientes.' :
@@ -1146,10 +1523,14 @@ async function detailPage() {
     const body = reopen ? `<fieldset class="fields drawer-group"><legend>Nuevo estado</legend>
         <p>La acción vuelve a Pendientes. El cierre anterior queda registrado en el historial.</p>
         <label>Estado<select name="status"><option>Pendiente</option><option>En curso</option></select></label></fieldset>${actionConsultation(action)}`
-      : read ? actionConsultation(action) + (visit && complete
-      ? '<fieldset class="fields drawer-group"><legend>Resultado</legend><label>Observación si quedó algo pendiente<textarea name="observation" rows="3" maxlength="3000"></textarea></label></fieldset>'
-      : '') : (orderId ? `<p class="notice">Visita vinculada al pedido #${h(orderId)}.</p>` : '') +
-        actionInputs(choices, action, kind, true);
+      : read ? actionConsultation(action) + actionTools(currentRow, action) + (visit && complete
+      ? `<fieldset class="fields drawer-group"><legend>Registrar resultado</legend>${visitResultInputs(choices)}</fieldset>`
+      : complete && kind === 'Solicitar facturación' ? workflowGroup('Factura emitida', invoiceReferenceInput(action), true) : '') :
+        (orderId ? `<p class="notice">Visita vinculada al pedido #${h(orderId)}.</p>` : '') +
+        (kind === 'Solicitar facturación' ? `<p class="drawer-context-data"><strong>${h(currentRow.client)}</strong> · ${h(currentRow.subject)}</p>` : '') +
+        (source ? `<p class="notice">${source.kind === 'Pedir servicio' ? 'Pedido vinculado' : 'Cotización aprobada'} #${source.id}
+          ${source.workflow?.quote_reference ? ' · ' + h(source.workflow.quote_reference) : ''}</p>` : '') +
+        actionInputs(choices, action, kind, true, {...currentRow,source,handoff:Boolean(source && kind === 'Pedir servicio')});
     const saveLabel = reopen ? 'Reabrir acción' : complete ? (visit ? 'Registrar como realizado' : 'Marcar listo') : 'Guardar cambios';
     const secondary = alternative ? {label:alternative === 'reopen' ? 'Reabrir' : 'Editar', run:() => {
       const latest = currentRow.actions.find(item => item.id === action.id);
@@ -1158,7 +1539,7 @@ async function detailPage() {
     const afterSave = complete || reopen ? () =>
       selectActionTab(region.querySelector(reopen ? '#case-pending-title' : '#case-completed-title'), true) : undefined;
     presentDrawer({title, kind, body, saveLabel, secondary, trigger, restore, save, afterSave,
-      validate, prefill, attachments:action?.attachments, fromDrawer});
+      validate, prefill, attachments:action?.attachments, fromDrawer,setup:dialog => installOrderForm(dialog.querySelector('form'),source,action)});
   }
 
   function openCaseAction(card, name = 'detail', trigger) {
@@ -1212,6 +1593,7 @@ async function detailPage() {
           if (kind !== 'Agendar visita') delete form.dataset.orderId;
           delete form.dataset.overlapSignature;
           delete form.dataset.overlapLabel;
+          delete form.dataset.requestKey;
           form.oninput = null;
           form.onreset = null;
           editor.querySelector('summary').textContent = kind;
@@ -1231,10 +1613,12 @@ async function detailPage() {
           const linkNotice = form.dataset.orderId && kind === 'Agendar visita'
             ? `<p class="muted wide">Visita vinculada al pedido #${h(form.dataset.orderId)}.</p>` : '';
           const cancel = '<button type="button" data-cancel-action>Cancelar</button>';
-          form.innerHTML = linkNotice + actionInputs(latest, null, kind) +
+          form.innerHTML = linkNotice + actionInputs(latest, null, kind, false, currentRow) +
             `<div class="wide">${submit('Guardar acción', cancel)}</div>`;
           form.quoteFileLimits = latest.quoteFileLimits;
           bindQuoteInputs(form);
+          bindBillingInputs(form);
+          installOrderForm(form);
           form.querySelector('[data-cancel-action]').onclick = () => {
             if (form.hasAttribute('aria-busy') || !drafts.allow(form)) return;
             drafts.end(form);
@@ -1267,6 +1651,9 @@ async function detailPage() {
       if (form.id === 'edit-case') bindEquipment(form, choices, row.equipment_id);
       form.quoteFileLimits = choices.quoteFileLimits;
       bindQuoteInputs(form, row.actions.find(action => action.id === Number(form.dataset.action))?.attachments);
+      bindBillingInputs(form);
+      installOrderForm(form, null, row.actions.find(action => action.id === Number(form.dataset.action)));
+      bindVisitResult(form);
       const target = form.id === 'edit-case' ? caseRoute : caseRoute + '/actions/' + form.dataset.action;
       const details = form.closest('details');
       const card = form.closest('[data-card]');
@@ -1378,7 +1765,7 @@ async function detailPage() {
       historySnapshot = latestHistory;
       if (wasFocused) history.querySelector('[data-history-more]')?.focus({preventScroll:true});
     }
-    for (const selector of ['#detail-heading', '#case-summary', '#next', '#case-editor', '#action-editor']) {
+    for (const selector of ['#detail-heading', '#case-summary', '#next', '#case-attention', '#case-editor', '#action-editor']) {
       const current = region.querySelector(selector);
       const replacement = next.querySelector(selector);
       if (retained.some(form => current.contains(form))) continue;
@@ -1416,10 +1803,14 @@ async function detailPage() {
     const tab = event.target.closest('[role="tab"]');
     if (tab) selectActionTab(tab);
     const next = event.target.closest('[data-open-next]');
-    if (next) openCaseAction(region.querySelector('#accion-' + next.dataset.openNext), 'detail', next);
+    if (next) {
+      event.preventDefault();
+      openCaseAction(region.querySelector('#accion-' + next.dataset.openNext), 'detail', next);
+    }
     const history = event.target.closest('[data-history-more]');
     if (history) toggleHistory(region.querySelector('#history'), history.getAttribute('aria-expanded') === 'false');
     previewQuotePhoto(event);
+    handleActionTools(event);
     const menu = region.querySelector('.action-menu[open]');
     if (menu && !menu.contains(event.target)) menu.open = false;
   });
@@ -1475,7 +1866,7 @@ const queues = {
 };
 
 const queueViews = {
-  '/cotizaciones': { title: 'Solicitudes de cotización', kind: 'Solicitar cotización', description: 'Pedidos de presupuesto pendientes de preparar.' },
+  '/cotizaciones': { title: 'Solicitudes de cotización', kind: 'Solicitar cotización', description: 'Preparación, envío y aprobación de presupuestos.' },
   '/pedidos': { title: 'Pedidos de servicio', kind: 'Pedir servicio', description: 'Coordiná las visitas y revisá los pedidos que quedan por cerrar.' },
   '/facturacion': { title: 'Solicitudes de facturación', kind: 'Solicitar facturación', description: 'Pedidos pendientes de gestionar en Administración.' },
 };
@@ -1505,30 +1896,45 @@ function orderVisitLinks(row) {
   const canSeeAgenda = visibleViews(activePerson).includes('/agenda');
   const label = canSeeAgenda && row.awaiting_review ? 'Para revisar cierre' : scheduled ? 'Agendado' : 'Sin agendar';
   const status = statusBadge(label);
-  if (!canSeeAgenda) return status;
-  return status + `<ul class="order-visits">${visits.map(visit =>
+  const materials = row.materials ? `<small class="row-meta">Almacén · ${warehouseLabels[row.materials]}</small>` : '';
+  if (!canSeeAgenda) return status + materials;
+  return status + materials + `<ul class="order-visits">${visits.map(visit =>
     `<li><a href="${actionHref(row.case_id, visit.id)}">Abrir visita · ${plannedDate(visit.due_date)} ${h(visitRange(visit))}</a>
       ${visit.status === 'Completada' ? '<small>✓ Realizada</small>' :
         `<a href="/casos/${row.case_id}?reprogramar=${visit.id}#accion-${visit.id}">Reprogramar</a>`}</li>`).join('')}</ul>
+    ${row.awaiting_review ? `<a class="button row-button" href="${actionHref(row.case_id, row.action_id)}">Revisar pedido</a>` : ''}
     <a class="button row-button" href="/casos/${row.case_id}?pedido=${row.action_id}">${scheduled ? 'Agregar otra visita' : 'Agendar visita'}</a>`;
+}
+
+function noticeList(rows) {
+  return rows.length ? `<ul class="notice-items">${rows.map(row => `<li>
+    <div><a href="${actionHref(row.case_id, row.action_id)}">${h(row.subject)}</a>
+      <small>${row.event === 'warehouse' ? 'Almacén dio el OK' : h(existingActionLabel(row.kind)) + ' asignado'} · ${displayDate(row.created_at)}</small></div>
+    ${row.read_at ? '<span class="muted">Leído</span>' : `<button type="button" data-read-notice="${row.id}">Marcar leído</button>`}</li>`).join('')}</ul>` :
+    '<p class="muted">Sin avisos por el momento.</p>';
 }
 
 async function pendingPage(mode = 'personal', view) {
   const team = mode === 'team';
   const orders = view?.kind === 'Pedir servicio';
+  const quotes = view?.kind === 'Solicitar cotización';
   const trackOrderReview = orders && visibleViews(activePerson).includes('/agenda');
   const search = new URLSearchParams(pageLocation.search);
   const reviewOnly = trackOrderReview && search.get('revision') === '1';
   const overdueVisitsOnly = view?.kind === 'Agendar visita' && search.get('visitas') === 'vencidas';
-  const title = team ? (view?.title ?? 'Pendientes por puesto') : 'Mis pendientes';
+  const queueTitle = quotes && workProfileKey(activePerson) === 'commercial' ? 'Seguimiento de cotizaciones' : view?.title;
+  const title = team ? (queueTitle ?? 'Pendientes por puesto') : 'Mi trabajo';
   page.innerHTML = heading(title, team ? (view?.description ?? 'Elegí un puesto para ver sus acciones abiertas') : 'A cargo de ' + h(activePerson.name)) +
-    syncNotice + `<section class="panel">
+    syncNotice + (!team ? '<details class="panel" id="work-notices"><summary>Avisos internos</summary><div data-notice-list></div></details>' : '') + `<section class="panel">
       ${team && !view ? `<div class="toolbar"><label>Puesto<select id="queue-kind">${Object.entries(queues).filter(([,kind]) => isDemo || visibleViews(activePerson).includes(Object.keys(queueViews).find(route => queueViews[route].kind === kind) ?? '/agenda')).map(([label, kind]) =>
         `<option value="${h(kind)}">${h(label)}</option>`).join('')}</select></label></div>` : ''}
       <form class="filters" id="pending-filters">
         <label class="filter-search">Buscar<input name="query" type="search" placeholder="Cliente, caso o tarea"></label>
         <label>Estado<select name="status"><option value="">Todos</option><option>Pendiente</option><option>En curso</option>
         ${team ? '' : '<option>Abierto</option>'}</select></label>
+        ${quotes ? `<label>Etapa<select name="quoteStage"><option value="">Todas</option><option>Por preparar</option>
+          ${quoteStages.map(stage => `<option>${stage}</option>`).join('')}</select></label>` : ''}
+        ${team ? '' : '<label>Asignación<select name="assignment"><option value="">Todas</option><option value="case">Casos a mi cargo</option><option value="action">Acciones asignadas</option><option value="waiting">En espera de respuesta</option></select></label>'}
         ${trackOrderReview ? '<label class="checkbox-label"><input type="checkbox" name="review">Solo para revisar cierre</label>' : ''}
         <button type="reset" class="reset-filter">Limpiar filtros</button>
         ${priorityFilters()}
@@ -1542,14 +1948,35 @@ async function pendingPage(mode = 'personal', view) {
   let items = [];
   let snapshot;
   let request = 0;
+  let noticeSnapshot;
+  const notices = page.querySelector('#work-notices');
+  if (notices) notices.addEventListener('click', async event => {
+    const button = event.target.closest('[data-read-notice]');
+    if (!button) return;
+    button.disabled = true;
+    try { await api('notices/' + button.dataset.readNotice, 'PUT', {}); await refresh(); }
+    catch (error) {
+      const message = page.querySelector('#sync-notice');
+      message.textContent = error.message;
+      message.hidden = false;
+      button.disabled = false;
+    }
+  });
   function render() {
-    const {query, status, priority, review} = formData(filters);
+    const {query, status, priority, review, assignment, quoteStage} = formData(filters);
     const today = officeDayKey();
     const rows = items.filter(row => (!status || status === row.status) &&
       (!priority || duePriority(row.due_date, today) === priority) &&
       (!review || row.awaiting_review) &&
-      filterMatches(query, '#' + row.case_id, row.subject, row.client, row.kind, row.equipment, row.note, row.owner));
+      (!quoteStage || quoteStage === (row.quote_stage || 'Por preparar')) &&
+      (!assignment || (assignment === 'case' ? row.action_id == null : row.action_id != null && (assignment === 'waiting' ? row.waiting_for : !row.waiting_for))) &&
+      filterMatches(query, '#' + row.case_id, row.subject, row.client, row.kind, row.equipment, row.note, row.owner,
+        row.quote_reference, row.followup_owner));
     if (trackOrderReview) rows.sort((a, b) => Number(Boolean(b.awaiting_review)) - Number(Boolean(a.awaiting_review)));
+    if (!team) {
+      const rank = row => row.action_id == null ? 3 : row.due_date && row.due_date < today ? 0 : row.due_date === today ? 1 : 2;
+      rows.sort((a, b) => rank(a) - rank(b));
+    }
     const count = page.querySelector('#pending-count');
     const label = resultText(rows.length, 'pendiente', 'pendientes');
     if (count.textContent !== label) count.textContent = label;
@@ -1561,12 +1988,14 @@ async function pendingPage(mode = 'personal', view) {
         const priorityLabel = caseAssignment ? '' : urgency === 'late' ? 'Vencido' : priorities[urgency];
         const assignment = team ? h(existingActionLabel(row.kind)) :
           caseAssignment ? '<strong>Caso a cargo</strong>' :
-          `<strong>${h(existingActionLabel(row.kind))}</strong><small class="row-meta">Acción asignada</small>`;
+          `<strong>${h(existingActionLabel(row.kind))}</strong><small class="row-meta">${row.waiting_for ? 'En espera de ' + h(row.waiting_for) : 'Acción asignada'}</small>`;
         return `<tr><td><a href="${actionHref(row.case_id, row.action_id)}">${h(row.subject)}</a>
-          <small class="row-meta">${h(row.client)} · #${row.case_id}</small></td>
+          <small class="row-meta">${h(row.client)} · #${row.case_id}${row.order_number ? ' · Pedido ' + h(row.order_number) : ''}</small></td>
           <td data-label="${team ? 'Acción' : 'Asignación'}">${assignment}${row.note ? `<small class="row-meta clamp-note">${h(row.note)}</small>` : ''}</td>
           ${team ? `<td data-label="Responsable">${h(row.owner)}</td>` : ''}
-          <td data-label="Estado">${statusBadge(row.status)}</td>
+          <td data-label="Estado">${statusBadge(row.status)}${quotes ? `<small class="row-meta">${h(row.quote_stage || 'Por preparar')}
+            ${row.quote_reference ? ' · ' + h(row.quote_reference) : ''}</small>
+            ${row.quote_stage === 'Enviada' ? `<small class="row-meta">Seguimiento · ${h(row.followup_owner || row.owner)}</small>` : ''}` : ''}</td>
           <td data-label="Fechas">${row.due_date ? `<time datetime="${h(row.due_date)}">${plannedDate(row.due_date)}</time>` : ''}
             ${priorityLabel ? `<span class="badge date-${urgency}">${priorityLabel}</span>` : ''}
             <small class="row-meta">Desde ${displayDate(row.pending_since)}</small></td>
@@ -1577,7 +2006,18 @@ async function pendingPage(mode = 'personal', view) {
   async function refresh() {
     const current = ++request;
     const endpoint = team ? 'queue?kind=' + encodeURIComponent(view?.kind ?? queue.value) : 'my-pending';
-    const latest = await api(endpoint);
+    const [latest, inbox] = await Promise.all([api(endpoint), notices ? api('notices') : []]);
+    if (current !== request) return;
+    if (notices) {
+      const inboxState = JSON.stringify(inbox);
+      if (inboxState !== noticeSnapshot) {
+        const unread = inbox.filter(item => !item.read_at).length;
+        notices.querySelector('summary').textContent = unread ? 'Avisos internos · ' + unread + ' sin leer' : 'Avisos internos';
+        notices.querySelector('[data-notice-list]').innerHTML = noticeList(inbox);
+        if (unread && noticeSnapshot === undefined) notices.open = true;
+        noticeSnapshot = inboxState;
+      }
+    }
     const state = JSON.stringify([officeDayKey(), latest]);
     if (current !== request || state === snapshot) return;
     snapshot = state;
@@ -1590,6 +2030,7 @@ async function pendingPage(mode = 'personal', view) {
     refresh().catch(error => { notice.textContent = error.message; notice.hidden = false; });
   });
   await refresh();
+  rememberList(filters, render);
   poll(refresh, notice);
 }
 
@@ -1766,6 +2207,7 @@ async function agendaPage() {
   document.body.classList.add('agenda-page');
   let week = monday(officeTodayDate());
   let selectedDay = officeDayKey();
+  let selectedPerson = '';
   let mode = 'grid';
   let visits = [];
   let request = 0;
@@ -1810,6 +2252,21 @@ async function agendaPage() {
   const status = page.querySelector('#agenda-status');
   const service = page.querySelector('#agenda-service');
   const notice = page.querySelector('#sync-notice');
+  const savedView = workState('agenda-view');
+  if (savedView && ['grid','day','list'].includes(savedView.mode) && /^\d{4}-\d\d-\d\d$/.test(savedView.day)) {
+    const date = new Date(savedView.day + 'T12:00:00');
+    if (Number.isFinite(date.valueOf())) {
+      selectedDay = savedView.day;
+      week = monday(date);
+    }
+    mode = savedView.mode;
+    selectedPerson = savedView.person ?? '';
+    status.value = savedView.status ?? '';
+    service.value = savedView.service ?? '';
+    for (const view of page.querySelectorAll('[data-view]')) view.setAttribute('aria-pressed', String(view.dataset.view === mode));
+  }
+  rememberCaseLink(() => workState('agenda-view', {day:selectedDay,mode,person:selectedPerson,status:status.value,
+    service:service.value,scroll:scrollY,boardTop:content.scrollTop,boardLeft:content.scrollLeft}));
   async function refresh() {
     const sequence = ++request;
     const date = localDateKey(week);
@@ -1825,9 +2282,15 @@ async function agendaPage() {
     notice.textContent = error.message;
     notice.hidden = false;
   }
-  for (const field of [filter,status,service]) field.addEventListener('change', () => renderVisits());
+  filter.addEventListener('change', () => {
+    selectedPerson = filter.value;
+    renderVisits();
+  });
+  for (const field of [status,service]) field.addEventListener('change', () => renderVisits());
   page.querySelector('#agenda-reset').onclick = () => {
-    for (const field of [filter,status,service]) field.value = '';
+    selectedPerson = '';
+    status.value = '';
+    service.value = '';
     render();
   };
 
@@ -1835,8 +2298,15 @@ async function agendaPage() {
     const lastDay = days.at(-1);
     const first = localDateKey(week);
     const last = localDateKey(lastDay);
+    const people = new Map(roster.map(person => [person.id, person]));
+    for (const visit of visits) if (!people.has(visit.owner_id)) {
+      people.set(visit.owner_id, {id:visit.owner_id, name:visit.owner + ' (inactivo)', canSchedule:false});
+    }
+    const current = [...people.values()];
+    filter.innerHTML = '<option value="">Todos</option>' + userOptions(current, selectedPerson);
+    selectedPerson = filter.value;
     const rows = visits.filter(visit => visit.due_date >= first && visit.due_date <= last &&
-      (mode !== 'day' || selectedDay === visit.due_date) && (!filter.value || visit.owner_id === Number(filter.value)) &&
+      (mode !== 'day' || selectedDay === visit.due_date) && (!selectedPerson || visit.owner_id === Number(selectedPerson)) &&
       (!status.value || (visit.status === 'Completada' ? 'done' : 'pending') === status.value) &&
       (!service.value || visit.service === service.value))
       .sort((a,b) => a.due_date.localeCompare(b.due_date) || (a.start_time || '99').localeCompare(b.start_time || '99'));
@@ -1844,14 +2314,7 @@ async function agendaPage() {
     const count = page.querySelector('#agenda-count');
     const label = resultText(rows.length, 'visita', 'visitas');
     if (count.textContent !== label) count.textContent = label;
-    const selected = filter.value;
-    const people = new Map(roster.map(person => [person.id, person]));
-    for (const visit of visits) if (!people.has(visit.owner_id)) {
-      people.set(visit.owner_id, {id:visit.owner_id, name:visit.owner + ' (inactivo)', canSchedule:false});
-    }
-    const current = [...people.values()];
-    filter.innerHTML = '<option value="">Todos</option>' + userOptions(current, selected);
-    const technicians = current.filter(person => !filter.value || person.id === Number(filter.value));
+    const technicians = current.filter(person => !selectedPerson || person.id === Number(selectedPerson));
     content.innerHTML = !current.length
       ? '<p class="empty-state">No hay técnicos activos ni visitas en esta semana.</p>'
       : mode === 'grid' ? agendaGrid(days, technicians, rows) : agendaList(rows);
@@ -1911,6 +2374,7 @@ async function agendaPage() {
       ${available.length ? `<form class="fields two">
         <label class="wide">Caso vinculado<select name="case_id" required><option value="">Seleccionar caso</option>
           ${selectOptions(available, null, row => row.subject + ' · ' + row.client)}</select></label>
+        <label class="wide">Pedido vinculado<select name="service_order_id"><option value="">Visita directa</option></select></label>
         <label>Técnico<select name="owner_id" required><option value="">Seleccionar técnico</option>${userOptions(roster, personId)}</select></label>
         <label>Fecha<input type="date" name="due_date" required value="${h(date)}"></label>
         ${visitFields()}
@@ -1922,21 +2386,41 @@ async function agendaPage() {
       <button type="button" data-cancel>Volver</button></div>`}`;
     dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
     const form = dialog.querySelector('form');
-    if (form) bindForm(form, async data => {
-      if (!await submitAction(form, 'cases/' + data.case_id + '/actions', 'POST',
-        {...data, kind:'Agendar visita', status:'Pendiente'})) return;
-      dialog.close();
-      selectedDay = data.due_date;
-      week = monday(new Date(selectedDay + 'T12:00:00'));
-      if (filter.value && filter.value !== data.owner_id) filter.value = '';
-      if (status.value === 'done') status.value = '';
-      if (service.value && service.value !== data.service) service.value = '';
-      snapshot = undefined;
-      const feedback = page.querySelector('#agenda-feedback');
-      feedback.textContent = 'Visita agendada para el ' + plannedDate(data.due_date) + '.';
-      feedback.hidden = false;
-      await refresh().catch(report);
-    });
+    if (form) {
+      let sequence = 0;
+      const order = form.elements.service_order_id;
+      const save = form.querySelector('[type=submit]');
+      form.elements.case_id.addEventListener('change', async () => {
+        const caseId = form.elements.case_id.value;
+        const current = ++sequence;
+        order.innerHTML = '<option value="">Visita directa</option>';
+        save.disabled = order.disabled = Boolean(caseId);
+        const error = form.querySelector('.error');
+        error.textContent = '';
+        try {
+          const orders = caseId ? await api('cases/' + caseId + '/open-orders') : [];
+          if (current === sequence) order.insertAdjacentHTML('beforeend',
+            selectOptions(orders, null, item => 'Pedido #' + item.id + ' · ' + item.note.slice(0, 95)));
+        } catch (failure) { if (current === sequence) error.textContent = failure.message; }
+        finally { if (current === sequence) save.disabled = order.disabled = false; }
+      });
+      bindForm(form, async data => {
+        if (order.disabled) throw new Error('Esperá a que se carguen los pedidos del caso.');
+        if (!await submitAction(form, 'cases/' + data.case_id + '/actions', 'POST',
+          {...data, kind:'Agendar visita', status:'Pendiente'})) return;
+        dialog.close();
+        selectedDay = data.due_date;
+        week = monday(new Date(selectedDay + 'T12:00:00'));
+        if (filter.value && filter.value !== data.owner_id) filter.value = '';
+        if (status.value === 'done') status.value = '';
+        if (service.value && service.value !== data.service) service.value = '';
+        snapshot = undefined;
+        const feedback = page.querySelector('#agenda-feedback');
+        feedback.textContent = 'Visita agendada para el ' + plannedDate(data.due_date) + '.';
+        feedback.hidden = false;
+        await refresh().catch(report);
+      });
+    }
     dialog.showModal();
   }
 
@@ -1951,6 +2435,10 @@ async function agendaPage() {
     if (button) openSchedule(button.dataset.technician, button.dataset.date);
   });
   await refresh();
+  if (savedView) requestAnimationFrame(() => {
+    window.scrollTo(0,savedView.scroll ?? 0);
+    content.scrollTo(savedView.boardLeft ?? 0,savedView.boardTop ?? 0);
+  });
   poll(refresh, notice);
 }
 
@@ -1958,7 +2446,7 @@ const profileRoles = {office: 'Oficina', technician: 'Técnico'};
 const techniciansOnly = users => users.filter(user => user.role === 'technician');
 
 const profileScreens = {
-  '/': 'Casos', '/mis-pendientes': 'Mis pendientes', '/cotizaciones': 'Solicitudes de cotización',
+  '/': 'Casos', '/mis-pendientes': 'Mi trabajo', '/cotizaciones': 'Solicitudes de cotización',
   '/pedidos': 'Pedidos de servicio', '/agenda': 'Agenda', '/facturacion': 'Solicitudes de facturación',
   '/pantalla-oficina': 'Pantalla de oficina', '/abonados': 'Abonados', '/terceros': 'Terceros',
   '/equipos-internos': 'Equipos propios',
@@ -1975,21 +2463,26 @@ const allowedCatalogKinds = () => {
 };
 const linkPath = link => link.getAttribute('href').replace(/^#/, '');
 const openProfileHome = destination => location.replace(destination);
+const workProfileKey = profile => profile.work_profile || (profile.is_admin ? 'systems' : 'office');
+function preferredHome(profile) {
+  const views = visibleViews(profile).concat(profile.is_admin ? ['/ajustes'] : []);
+  return views.includes(profile.home_view) ? profile.home_view : orderedWorkViews(views, workProfileKey(profile))[0] ?? '/';
+}
 
 function applyProfileMenu() {
   const views = visibleViews(activePerson);
+  const available = views.concat(activePerson.is_admin || isDemo ? ['/ajustes'] : []);
+  const order = orderedWorkViews(available, workProfileKey(activePerson));
+  const mayCreate = views.includes('/') && ['/abonados','/terceros','/equipos-internos'].some(route => views.includes(route));
+  if (mayCreate) order.splice(order.indexOf('/') + 1, 0, '/nuevo');
+  if (views.length) order.splice(order.includes('/') ? order.indexOf('/') + 1 : order.length === 1 ? 1 : 2, 0, '/buscar');
   for (const link of nav.querySelectorAll('a')) {
     const route = linkPath(link);
-    link.hidden = route === '/ajustes' ? !activePerson.is_admin && !isDemo : !views.includes(route);
+    link.hidden = !order.includes(route);
+    if (route === '/cotizaciones') link.lastChild.textContent = workProfileKey(activePerson) === 'commercial' ? 'Seguimiento de cotizaciones' : profileScreens[route];
   }
-  for (const group of nav.querySelectorAll('.nav-group')) {
-    let link = group.nextElementSibling;
-    group.hidden = true;
-    while (link?.matches('a')) {
-      if (!link.hidden) group.hidden = false;
-      link = link.nextElementSibling;
-    }
-  }
+  const links = new Map([...nav.querySelectorAll('a')].map(link => [linkPath(link), link]));
+  for (const route of order) if (links.has(route)) nav.append(links.get(route));
   for (const link of page.querySelectorAll('.work-links a')) link.hidden = !views.includes(linkPath(link));
 }
 
@@ -2008,7 +2501,12 @@ function profileFields(profile = {role:'office'}) {
       <label class="checkbox-label" data-office-field><input type="checkbox" name="reset" ${!profile.username || profile.role === 'technician' ? 'checked' : ''}>Generar contraseña temporal</label>`}
     <fieldset class="profile-screens" data-office-field><legend>Pantallas visibles</legend>
       <div data-screen-options>${profileChoices(profile)}</div>
-      <button type="button" data-default-screens>Usar pantallas del tipo de perfil</button></fieldset>`;
+      <button type="button" data-default-screens>Usar pantallas del tipo de perfil</button></fieldset>
+    <label data-office-field>Perfil operativo<select name="work_profile">
+      ${Object.entries(workProfiles).map(([key, group]) => `<option value="${key}"${key === workProfileKey(profile) ? ' selected' : ''}>${group.label}</option>`).join('')}
+    </select></label>
+    <label data-office-field>Correo interno para avisos (opcional)<input type="email" name="office_email" maxlength="180" value="${h(profile.office_email)}"></label>
+    <label data-office-field>Pantalla de inicio<select name="home_view"></select></label>`;
 }
 
 function showTemporaryPassword(account) {
@@ -2078,6 +2576,11 @@ async function settingsPage() {
   let profiles = await api('profiles');
   const audit = page.querySelector('#account-audit');
   const refreshAudit = audit ? bindAccountAudit(audit) : null;
+  if (activePerson.is_admin) page.querySelector('.page-head').insertAdjacentHTML('afterend',
+    '<div class="work-links"><a href="#settings-profiles">Perfiles y permisos</a><button type="button" data-open-audit>Auditoría</button></div>');
+  page.querySelector('[data-open-audit]')?.addEventListener('click', () => {
+    if (audit) { audit.open = true; audit.scrollIntoView(); audit.querySelector('summary').focus(); }
+  });
 
   function render() {
     list.innerHTML = profiles.map(profile => `<li><div><strong>${h(profile.name)}</strong>
@@ -2097,19 +2600,29 @@ async function settingsPage() {
     dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
     const form = dialog.querySelector('form');
     const options = form.querySelector('[data-screen-options]');
-    const reset = () => { options.innerHTML = profileChoices({role:form.elements.role.value}); };
+    const home = form.elements.home_view;
+    function updateHome(selected = home.value) {
+      const views = [...options.querySelectorAll('input:checked')].map(input => input.value);
+      home.innerHTML = '<option value="">Primera pantalla habilitada del perfil</option>' +
+        orderedWorkViews(views, form.elements.work_profile.value).map(route => `<option value="${route}">${profileScreens[route]}</option>`).join('');
+      home.value = views.includes(selected) ? selected : '';
+    }
+    const reset = () => { options.innerHTML = profileChoices({role:form.elements.role.value}); updateHome(); };
     function showRoleFields() {
       const agendaOnly = form.elements.role.value === 'technician';
       for (const field of form.querySelectorAll('[data-office-field]')) {
         field.hidden = agendaOnly;
-        for (const control of field.querySelectorAll('input, button')) control.disabled = agendaOnly;
+        for (const control of field.querySelectorAll('input, button, select')) control.disabled = agendaOnly;
       }
       const label = form.querySelector('[data-enabled-label]');
       if (label) label.textContent = agendaOnly ? 'Disponible en Agenda' : 'Cuenta habilitada';
     }
     form.querySelector('[data-default-screens]').onclick = reset;
+    options.addEventListener('change', () => updateHome());
+    form.elements.work_profile.addEventListener('change', () => updateHome());
     form.elements.role.addEventListener('change', () => { reset(); showRoleFields(); });
     showRoleFields();
+    updateHome(profile?.home_view ?? '');
     bindForm(form, async data => {
       const views = data.role === 'technician' ? null : [...options.querySelectorAll('input:checked')].map(input => input.value);
       if (views && !views.length) throw new Error('Elegí al menos una pantalla.');
@@ -2295,13 +2808,12 @@ async function officeScreen() {
       <div><strong>${h(task.client)}</strong><small>${h(task.label)}${task.due_date < today ? ' · Vencida' : ''}</small></div></li>`;
     const contractLine = expired => contract => `<li><time class="${expired ? 'tv-late' : ''}">${plannedDate(contract.due_date)}</time>
       <strong>${h(contract.client)}</strong></li>`;
-    content.innerHTML = `<div class="tv-stats">${stats.map(([value,label]) =>
-      `<div><strong>${value}</strong>${label}</div>`).join('')}</div>
-      <div class="tv-columns">${section('Agenda de hoy', days[0], visitRow, 'Hoy no hay visitas programadas.')}
+    content.innerHTML = `<div class="tv-columns">${section('Agenda de hoy', days[0], visitRow, 'Hoy no hay visitas programadas.')}
         ${section('Agenda de mañana', days[1], visitRow, 'Mañana no hay visitas programadas.')}
         <div class="tv-expirations">${section('Contratos vencidos', expiredContracts, contractLine(true), 'Sin contratos vencidos.')}
           ${section('Próximos vencimientos', upcomingContracts, contractLine(false), 'Sin contratos por vencer en los próximos 7 días.')}
-          ${section('Tareas por fecha', deadlines, deadlineRow, 'Sin vencimientos de tareas.')}</div></div>`;
+          ${section('Tareas por fecha', deadlines, deadlineRow, 'Sin vencimientos de tareas.')}</div></div>
+      <div class="tv-stats">${stats.map(([value,label]) => `<div><strong>${value}</strong>${label}</div>`).join('')}</div>`;
   }
 
   async function refresh() {
@@ -2351,6 +2863,7 @@ async function start() {
   }
   if (!isDemo && (activePerson.must_change || path === '/mi-cuenta')) return passwordPage();
   const views = visibleViews(activePerson);
+  if (path === '/inicio') return openProfileHome(preferredHome(activePerson));
   if (path === '/mis-visitas') return openProfileHome(views.includes('/agenda') ? '/agenda' : views[0] ?? '/');
   if (!views.length && path !== '/') return openProfileHome('/');
   if (!isDemo && path === '/ajustes' && !activePerson.is_admin) return openProfileHome(views[0]);
@@ -2385,6 +2898,7 @@ async function start() {
   if (!views.length) page.innerHTML = heading('Sin pantallas habilitadas', 'Pedile a Sistemas que revise los permisos de tu perfil.');
   else if (path === '/nuevo') await newPage();
   else if (id) await detailPage();
+  else if (path === '/buscar') await casesPage(true);
   else if (path === '/mis-pendientes') await pendingPage();
   else if (path === '/equipos-internos') await internalEquipmentPage();
   else if (path === '/ajustes') await settingsPage();

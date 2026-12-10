@@ -2,7 +2,8 @@ const demoPeople = [
   {id:1,name:'Ana Coordinación'}, {id:2,name:'Luis Técnico'},
   {id:3,name:'Eva Técnica'}, {id:4,name:'Marta Administración'},
   {id:5,name:'Bruno Técnico'}, {id:6,name:'Vera Técnica de campo'},
-].map(person => ({...person, role:[2,5,6].includes(person.id) ? 'technician' : 'office'}));
+].map(person => ({...person, role:[2,5,6].includes(person.id) ? 'technician' : 'office',
+  office_email:[1,3,4].includes(person.id) ? 'oficina' + person.id + '@aercom.example' : ''}));
 const demoKey = 'aercom-demo-unificada-v1';
 const demoPersonKey = demoKey + '-person';
 const demoTime = new Date().toISOString();
@@ -66,9 +67,17 @@ async function demoApi(path, method = 'GET', data = {}) {
   });
   const demoPerson = id => state.profiles.find(row => row.id === Number(id));
   const user = demoPerson(sessionStorage.getItem(demoPersonKey));
+  state.notices ??= [];
+  state.requests ??= [];
+  state.computations ??= [];
   const views = user ? visibleViews(user) : [];
+  const catalogs = {'Abonado':'/abonados','Tercero':'/terceros','Flota de alquiler':'/equipos-internos','Stock para venta':'/equipos-internos'};
+  const canUseCatalog = kind => views.includes(catalogs[kind]);
+  const canSeeOrigin = kind => canUseCatalog(kind) || !Object.values(catalogs).some(route => views.includes(route));
   const canManage = kind => views.includes(demoActionViews[kind]);
   const canReadOwn = action => action.owner_id === user?.id && views.includes('/mis-pendientes');
+  const canFollow = action => action.kind === 'Solicitar cotización' && action.workflow?.quote_stage === 'Enviada' &&
+    action.workflow.quote_followup_owner_id === user?.id && views.includes('/mis-pendientes');
   const canRegister = action => canManage(action.kind) || (action.kind !== 'Agendar visita' && canReadOwn(action));
   const now = new Date().toISOString();
   const save = result => {
@@ -81,19 +90,27 @@ async function demoApi(path, method = 'GET', data = {}) {
   };
   const view = row => {
     const client = state.clients.find(client => client.id === row.client_id);
-    const actions = row.actions.filter(action => canManage(action.kind) || canReadOwn(action))
-      .map(action => ({...action,owner:demoPerson(action.owner_id)?.name,
+    const internal = state.internalUnits.find(item => item.id === row.internal_equipment_id);
+    const kind = client?.kind ?? internal?.category;
+    const manageable = views.includes('/') && canUseCatalog(kind);
+    const visible = row.actions.filter(action => canSeeOrigin(kind) && (canManage(action.kind) || canReadOwn(action) || canFollow(action)));
+    const actions = visible
+      .map(action => ({...action,owner:demoPerson(action.owner_id)?.name,owner_email:demoPerson(action.owner_id)?.office_email,
+        followup_owner:demoPerson(action.workflow?.quote_followup_owner_id)?.name,
         canComplete:canRegister(action), canEdit:action.status !== 'Completada' && canManage(action.kind),
-        canReopen:!row.closed_at && action.status === 'Completada' && canManage(action.kind)}));
+        canReopen:!row.closed_at && action.status === 'Completada' && canManage(action.kind),
+        service_order_id:views.includes('/pedidos') ? action.service_order_id : null,
+        source_action_id:visible.some(item => item.id === action.source_action_id) ? action.source_action_id : null}));
     const next = actions.find(action => action.status === 'En curso') || actions.find(action => action.status === 'Pendiente') ||
       (!actions.length ? {kind:'',owner:demoPerson(row.owner_id)?.name,pending_since:row.assigned_at} : null);
     const equipment = demoEquipment(state).find(item => item.id === row.equipment_id);
-    const internal = state.internalUnits.find(item => item.id === row.internal_equipment_id);
-    const catalog = internal ? '/equipos-internos' : client?.kind === 'Abonado' ? '/abonados' : '/terceros';
+    const fullHistory = manageable && [...Object.values(catalogs),...Object.values(demoActionViews)].every(route => views.includes(route));
     return {...row,equipment_reference:equipment?.reference ?? internal?.reference,equipment_plant:equipment?.plant ?? internal?.location,client:client?.name ?? internal?.category,kind:client?.kind ?? internal?.category,owner:demoPerson(row.owner_id)?.name,actions,next,
-      canEdit:views.includes('/') && views.includes(catalog), canAddActions:demoQuickActions.some(canManage),
+      canEdit:manageable, canAddActions:demoQuickActions.some(canManage), history:fullHistory ? row.history : [],
       without_pending:!row.closed_at && row.actions.length > 0 && row.actions.every(action => action.status === 'Completada')};
   };
+  const hasCase = row => row.canEdit || row.actions.length > 0 ||
+    canSeeOrigin(row.kind) && row.owner_id === user.id && views.includes('/mis-pendientes');
   const log = (row, description) => row.history.unshift({author:user.name,timestamp:now,description});
   if (route === 'people') return state.profiles.filter(person => person.role === 'office');
   if (route === 'selection') {
@@ -104,6 +121,15 @@ async function demoApi(path, method = 'GET', data = {}) {
   }
   if (user?.role !== 'office') throw demoError(401,'Elegí tu nombre para continuar.');
   if (route === 'me') return user;
+  if (route === 'notices' && method === 'GET') return state.notices.filter(item => item.recipient_id === user.id &&
+    view(state.cases.find(row => row.id === item.case_id)).actions.some(action => action.id === item.action_id))
+    .sort((a,b) => Number(Boolean(a.read_at)) - Number(Boolean(b.read_at)) || b.id - a.id).slice(0,80);
+  const noticeId = /^notices\/(\d+)$/.exec(route)?.[1];
+  if (noticeId && method === 'PUT') {
+    const entry = state.notices.find(item => item.id === Number(noticeId) && item.recipient_id === user.id);
+    if (entry) entry.read_at ??= now;
+    return save({});
+  }
   if (route === 'clear-selection') { sessionStorage.removeItem(demoPersonKey); return {}; }
   if (route === 'profiles' && method === 'GET') return state.profiles;
   const profileId = /^profiles\/(\d+)$/.exec(route)?.[1];
@@ -124,8 +150,19 @@ async function demoApi(path, method = 'GET', data = {}) {
     if (data.views != null && (!Array.isArray(data.views) || !data.views.length || data.views.length > allowed.length ||
         data.views.some(view => !allowed.includes(view)))) throw demoError(400,'Elegí al menos una pantalla válida.');
     const views = data.views == null ? null : [...new Set(data.views)];
+    const enabledViews = (Object.hasOwn(data, 'views') ? views : previous?.views) ?? allowed;
+    const work_profile = role === 'office' ? data.work_profile ?? previous?.work_profile ?? '' : '';
+    const selectedHome = role === 'office' ? data.home_view ?? previous?.home_view ?? '' : '';
+    if (work_profile && !Object.hasOwn(workProfiles, work_profile)) throw demoError(400,'Elegí un perfil operativo válido.');
+    if (data.home_view && !enabledViews.includes(data.home_view)) throw demoError(400,'Elegí una pantalla de inicio habilitada.');
+    let office_email;
+    try {
+      office_email = role === 'office' ? workEmails(data.office_email ?? previous?.office_email) : '';
+      if (office_email.includes(';')) throw new Error('Ingresá un único correo interno.');
+    } catch (error) { throw demoError(400,error.message); }
     const profile = { id:previous?.id ?? demoId(state.profiles), name, role,
-      views:Object.hasOwn(data, 'views') ? views : previous?.views ?? null };
+      views:Object.hasOwn(data, 'views') ? views : previous?.views ?? null, work_profile, office_email,
+      home_view:enabledViews.includes(selectedHome) ? selectedHome : '' };
     if (previous) Object.assign(previous, profile);
     else state.profiles.push(profile);
     return save(profile);
@@ -140,7 +177,8 @@ async function demoApi(path, method = 'GET', data = {}) {
     state.internalUnits.push(unit);
     return save(unit);
   }
-  if (route === 'options') return {clients:state.clients,users:state.profiles,equipment:demoEquipment(state),quickActions:demoQuickActions.filter(canManage),
+  if (route === 'options') return {clients:state.clients,users:state.profiles.map(item => ({...item,can_coordinate:visibleViews(item).includes('/pedidos')})),
+    equipment:demoEquipment(state),quickActions:demoQuickActions.filter(canManage),
     actionStatuses:demoActionStatuses,quoteFileLimits};
   if (route === 'clients' && method === 'GET') return state.clients;
   const expiryRoute = /^clients\/(\d+)\/contracts\/(\d+)$/.exec(route);
@@ -209,19 +247,33 @@ async function demoApi(path, method = 'GET', data = {}) {
     return state.cases.flatMap(view).flatMap(row => {
       const info = {case_id:row.id,subject:row.subject,client:row.client,equipment:row.equipment,origin:row.kind};
       const open = row.actions.filter(action => action.status !== 'Completada' &&
-        (!kind || action.kind === kind) && (route === 'queue' || action.owner_id === user.id))
+        (!kind || action.kind === kind) && (route === 'queue' || action.owner_id === user.id || canFollow(action)))
         .map(action => {
           const result = {...action,...info,action_id:action.id};
+          if (route === 'queue' && action.kind === 'Solicitar cotización') return {...result,
+            quote_stage:action.workflow?.quote_stage, quote_reference:action.workflow?.quote_reference};
           if (action.kind !== 'Pedir servicio') return result;
           const visits = row.actions.filter(visit => visit.service_order_id === action.id);
-          return {...result, linked_visits:visits, awaiting_review:visitsReadyForReview(visits)};
+          return {...result, linked_visits:visits, awaiting_review:visitsReadyForReview(visits),
+            order_number:action.workflow?.order_number ?? '', materials:warehouseStatus(action.workflow?.order_lines)};
         });
       if (route === 'my-pending' && !row.without_pending && row.owner_id === user.id) open.unshift({...info,kind:'Responsable del caso',
         status:'Abierto',pending_since:row.assigned_at,due_date:''});
       return open;
     }).sort((a,b) => a.pending_since.localeCompare(b.pending_since));
   }
-  if (route === 'cases' && method === 'GET') return state.cases.map(view).reverse();
+  if (route === 'case-search' && method === 'GET') {
+    const managed = url.searchParams.get('scope') === 'cases';
+    if (managed && !views.includes('/')) throw demoError(403,'Tu perfil no permite gestionar casos.');
+    return state.cases.map(view).filter(row => managed ? row.canEdit : hasCase(row)).map(row => {
+      const {actions,history,...header} = row;
+      const refs = state.computations.filter(item => item.case_id === row.id).map(item =>
+        ({quote_id:item.quote_id,budget_number:item.revisions.at(-1).body.budget_number}));
+      return {...header,search_entries:caseSearchEntries({...header,actions},refs)};
+    }).reverse();
+  }
+  if (route === 'cases' && method === 'GET') return state.cases.map(view)
+    .filter(row => views.includes('/') ? canUseCatalog(row.kind) : views.includes('/agenda') && canSeeOrigin(row.kind)).reverse();
   const [,caseId,section,actionId] = route.split('/');
   const row = state.cases.find(row => row.id === Number(caseId));
   if (route === 'cases' || (row && !section && method === 'PUT')) {
@@ -235,7 +287,8 @@ async function demoApi(path, method = 'GET', data = {}) {
         (!internal && !state.clients.some(client => client.id === client_id))) throw demoError(400,'Revisá el origen y el asunto.');
     const equipment = demoEquipment(state).find(item => item.id === Number(data.equipment_id) && item.client_id === client_id);
     const values = {client_id,subject,owner_id,internal_equipment_id:internal?.id ?? null,
-      equipment_id:equipment?.id ?? null,equipment:internal?.name ?? equipment?.name ?? demoLabel(data.equipment)};
+      equipment_id:equipment?.id ?? null,equipment:internal?.name ?? equipment?.name ?? demoLabel(data.equipment),
+      work_reference:demoLabel(data.work_reference ?? row?.work_reference)};
     if (row) {
       if (row.version !== data.version) throw demoError(409,'Reabrí el editor para aplicar el cambio.');
       const changedOwner = row.owner_id !== owner_id;
@@ -251,18 +304,120 @@ async function demoApi(path, method = 'GET', data = {}) {
     return save(created);
   }
   if (!row) throw demoError(404,'Caso no encontrado.');
-  if (method === 'GET' && !section) return view(row);
+  if (method === 'GET' && !section) {
+    const result = view(row);
+    if (!hasCase(result)) throw demoError(403,'Tu perfil no tiene acceso a este caso.');
+    return result;
+  }
+  if (section === 'computations') {
+    const quotes = view(row).actions.filter(action => action.kind === 'Solicitar cotización');
+    const list = state.computations.filter(item => item.case_id === row.id);
+    const current = item => ({id:item.id,case_id:item.case_id,quote_id:item.quote_id,...item.revisions.at(-1)});
+    if (method === 'GET') {
+      if (url.searchParams.get('purpose') === 'order') {
+        if (!canManage('Pedir servicio')) throw demoError(403,'Tu perfil no permite preparar pedidos.');
+        const orderId = url.searchParams.get('order_id');
+        const order = orderId && row.actions.find(item => item.id === Number(orderId) && item.kind === 'Pedir servicio');
+        if (orderId && !order) throw demoError(404,'Pedido no encontrado.');
+        return list.filter(item => !order?.source_action_id || item.quote_id === order.source_action_id)
+          .map(current).map(({body, ...item}) => ({...item, body:{budget_number:body.budget_number,
+          blocks:body.blocks.map(({label,equipment,lines}) => ({label,equipment,lines:lines.map(
+            ({type,description,quantity,sap_code,original_code}) => ({type,description,quantity,sap_code,original_code}))}))}})).reverse();
+      }
+      return list.filter(item => quotes.some(quote => quote.id === item.quote_id)).map(current).reverse();
+    }
+    const quote = quotes.find(item => item.id === Number(data.quote_id));
+    if (!quote || !canManage(quote.kind)) throw demoError(403,'Tu perfil no permite editar este cómputo.');
+    if (row.closed_at || quote.status === 'Completada') throw demoError(409,'La cotización solo admite consultas.');
+    let body;
+    try { body = normalizeComputation(data.body); }
+    catch (error) { throw demoError(400,error.message); }
+    let item = list.find(record => record.id === Number(actionId) && record.quote_id === quote.id);
+    if (actionId && !item) throw demoError(404,'Cómputo no encontrado.');
+    if (item && current(item).version !== data.version) throw demoError(409,'El cómputo cambió. Volvé a abrirlo antes de guardar.');
+    if (item && JSON.stringify(current(item).body) === JSON.stringify(body)) return current(item);
+    if (!item) {
+      item = {id:demoId(state.computations),case_id:row.id,quote_id:quote.id,revisions:[]};
+      state.computations.push(item);
+    }
+    item.revisions.push({version:item.revisions.length + 1,body,saved_at:now});
+    log(row,'Cómputo guardado · Cómputo #' + item.id + ' versión ' + item.revisions.length + ' · Cotización #' + quote.id);
+    return save(current(item));
+  }
+  if (method === 'GET' && section === 'open-orders') {
+    if (!views.includes('/agenda')) throw demoError(403,'Tu perfil no permite agendar visitas.');
+    return !row.closed_at && views.includes('/pedidos') ? row.actions.filter(item => item.kind === 'Pedir servicio' &&
+      item.status !== 'Completada').map(({id,note}) => ({id,note})) : [];
+  }
   if (section !== 'actions') throw demoError(404,'Acción no encontrada.');
   if (row.closed_at) throw demoError(409,'El caso está cerrado.');
   const action = row.actions.find(item => item.id === Number(actionId));
   if (actionId && !action) throw demoError(404,'Acción no encontrada.');
   const kind = action?.kind ?? data.kind;
-  if (!demoQuickActions.includes(kind)) throw demoError(400,'Elegí una acción válida.');
+  if (!(action ? Object.hasOwn(demoActionViews, kind) : demoQuickActions.includes(kind))) throw demoError(400,'Elegí una acción válida.');
   const completing = action && data.complete === true;
   const reopening = data.reopen === true;
   if (reopening && (completing || !action)) throw demoError(400,'Reabrí una acción existente y completada.');
-  if (!(completing ? canRegister(action) : canManage(kind))) throw demoError(403,'Tu perfil no permite gestionar esta acción.');
+  let computation;
+  if (data.order_from != null) {
+    if (kind !== 'Pedir servicio' || action?.workflow?.order_lines?.length || action?.workflow?.order_computation_id ||
+        !Number.isSafeInteger(data.order_from.id) || !Number.isSafeInteger(data.order_from.version)) {
+      throw demoError(400,'Seleccioná un cómputo para un pedido sin renglones guardados.');
+    }
+    if (!canManage('Pedir servicio')) throw demoError(403,'Coordinación selecciona los renglones del cómputo.');
+    const budget = state.computations.find(item => item.id === data.order_from.id && item.case_id === row.id);
+    const revision = budget?.revisions.find(item => item.version === data.order_from.version);
+    if (!revision) throw demoError(404,'No se encontró esa versión del cómputo.');
+    if (action?.source_action_id && action.source_action_id !== budget.quote_id) throw demoError(400,'Elegí un cómputo de la cotización vinculada.');
+    computation = {...revision,id:budget.id,quote_id:budget.quote_id};
+  }
+  const source = !action && row.actions.find(item => item.id === (computation?.quote_id ?? Number(data.source_action_id)));
+  const handoff = kind === 'Pedir servicio' && source?.kind === 'Solicitar cotización' && source.workflow?.quote_stage === 'Aprobada' &&
+    canManage('Solicitar cotización') && visibleViews(demoPerson(data.owner_id) ?? {role:'technician'}).includes('/pedidos');
+  if (!(completing ? canRegister(action) : canManage(kind) || handoff)) throw demoError(403,'Tu perfil no permite gestionar esta acción.');
+  if (!action && data.source_action_id && (
+    source?.id !== Number(data.source_action_id) ||
+    !(kind === 'Pedir servicio' && source?.kind === 'Solicitar cotización' || kind === 'Solicitar facturación' && source?.kind === 'Pedir servicio'))) {
+    throw demoError(400,'Elegí una acción de origen del mismo caso.');
+  }
+  const requestKey = !action ? demoLabel(data.request_key) : '';
+  const prior = requestKey && state.requests.find(item => item.case_id === row.id && item.author_id === user.id && item.key === requestKey);
+  if (prior) {
+    const saved = row.actions.find(item => item.id === prior.action_id);
+    if (saved.kind !== kind) throw demoError(409,'Este guardado ya corresponde a otra acción.');
+    return saved;
+  }
+  function notify(item, event) {
+    if (demoPerson(item.owner_id)?.role !== 'office') return;
+    if (state.notices.some(entry => entry.action_id === item.id && entry.case_id === row.id &&
+        entry.recipient_id === item.owner_id && entry.event === event && entry.version === item.version)) return;
+    state.notices.push({id:demoId(state.notices), case_id:row.id, action_id:item.id, recipient_id:item.owner_id,
+      subject:row.subject, kind:item.kind, event, created_at:now, version:item.version});
+  }
+  if (Object.hasOwn(data,'order_materials')) {
+    if (action?.kind !== 'Pedir servicio' || completing || reopening) throw demoError(400,'Guardá el registro de Almacén por separado.');
+    if (action.status === 'Completada') throw demoError(409,'El pedido solo admite consultas.');
+    if (data.version !== action.version) throw demoError(409,'Reabrí el editor para aplicar el cambio.');
+    const before = warehouseStatus(action.workflow?.order_lines);
+    let result;
+    try { result = updateMaterials(action.workflow ?? {}, data.order_materials, user.name, now); }
+    catch (error) { throw demoError(400,error.message); }
+    if (!result.changes.length) return action;
+    Object.assign(action,{workflow:result.workflow,version:action.version+1});
+    for (const change of result.changes) log(row,'Almacén y recepción · Pedido #' + action.id + ' · ' + change);
+    if (before !== 'ready' && warehouseStatus(action.workflow.order_lines) === 'ready') notify(action,'warehouse');
+    return save(action);
+  }
   const visit = kind === 'Agendar visita';
+  let followUp;
+  if (completing && data.follow_up) {
+    const owner = demoPerson(data.follow_up.owner_id);
+    const note = demoLabel(data.follow_up.note);
+    const due_date = demoLabel(data.follow_up.due_date);
+    if (!visit || owner?.role !== 'office' || !note || note.length > 3000 ||
+        (due_date && !/^\d{4}-\d{2}-\d{2}$/.test(due_date))) throw demoError(400,'Revisá los datos del pendiente técnico.');
+    followUp = {owner_id:owner.id,note,due_date};
+  }
   function checkOverlap(ownerId, due_date, start_time, end_time) {
     if (!visit || !start_time) return;
     const conflicts = state.cases.filter(item => !item.closed_at).flatMap(item => item.actions
@@ -289,14 +444,42 @@ async function demoApi(path, method = 'GET', data = {}) {
     return save(action);
   }
   if (action?.status === 'Completada') {
-    if (completing && (data.observation === undefined || demoLabel(data.observation) === demoLabel(action.observation))) return action;
+    if (completing && (data.observation === undefined || demoLabel(data.observation) === demoLabel(action.observation)) &&
+        (kind !== 'Solicitar facturación' || data.billing_invoice === undefined ||
+          demoLabel(data.billing_invoice) === (action.workflow?.billing_invoice ?? '')) &&
+        (!followUp || row.actions.some(item => item.source_action_id === action.id && item.source_version === action.version &&
+          Object.entries(followUp).every(([key,value]) => item[key] === value)))) return action;
     throw demoError(409,'La acción ya está completada.');
   }
   if (action && data.version !== action.version) throw demoError(409,'Reabrí el editor para aplicar el cambio.');
+  let workflow = action?.workflow ?? {};
+  if (kind === 'Solicitar facturación') {
+    try { workflow = billingWorkflow(data, workflow, view(row).kind, Boolean(completing)); }
+    catch (error) { throw demoError(400,error.message); }
+  }
+  if (kind === 'Solicitar cotización') {
+    try {
+      workflow = quoteWorkflow(data, workflow);
+      if (workflow.quote_stage === 'Enviada') workflow.quote_followup_owner_id ??= Number(data.owner_id ?? action?.owner_id);
+      if (workflow.quote_followup_owner_id && demoPerson(workflow.quote_followup_owner_id)?.role !== 'office') {
+        throw new Error('Elegí una persona de Oficina para el seguimiento.');
+      }
+    } catch (error) { throw demoError(400,error.message); }
+  }
+  if (kind === 'Pedir servicio' && !completing) {
+    try { workflow = serviceOrderWorkflow(data, workflow, {computation,budgetNumber:source?.workflow?.quote_reference}); }
+    catch (error) { throw demoError(400,error.message); }
+  }
   if (completing) {
     Object.assign(action,{status:'Completada',completed_at:now,completed_by:user.name,
-      observation:demoLabel(data.observation),version:action.version + 1});
+      observation:demoLabel(data.observation),version:action.version + 1,workflow});
     log(row,[kind,visit ? 'Realizado' : 'Listo',action.observation].filter(Boolean).join(' · '));
+    if (followUp) {
+      const pending = {...followUp,id:demoId(row.actions),kind:'Pendiente técnico',status:'Pendiente',version:1,
+        pending_since:now,source_action_id:action.id,source_version:action.version};
+      row.actions.push(pending);
+      log(row,'Pendiente técnico registrado · Acción #' + pending.id + ' · Visita #' + action.id + ' · ' + pending.note);
+    }
     return save(action);
   }
   const owner = demoPerson(data.owner_id);
@@ -327,12 +510,13 @@ async function demoApi(path, method = 'GET', data = {}) {
     shift: demoLabel(data.shift ?? action?.shift),
   } : {};
   let quoteDetails = {};
-  if (kind === 'Solicitar cotización') {
+  if (kind === 'Solicitar cotización' || kind === 'Solicitar facturación') {
     try {
-      const [total, technicians, hours] = quoteHours(data, action);
+      const [total, technicians, hours] = kind === 'Solicitar cotización' ? quoteHours(data, action) : [];
       const saved = action?.attachments ?? [];
       const added = quoteFiles(data.quote_files ?? [], saved,
-        encoded => Uint8Array.from(atob(encoded), char => char.charCodeAt(0)));
+        encoded => Uint8Array.from(atob(encoded), char => char.charCodeAt(0)),
+        kind === 'Solicitar facturación' ? ['budget','attachment'] : undefined);
       quoteDetails = {
         quote_hours:total, quote_technicians:technicians, quote_hours_per_technician:hours,
         quote_parts:demoLabel(data.quote_parts ?? action?.quote_parts),
@@ -344,11 +528,18 @@ async function demoApi(path, method = 'GET', data = {}) {
       throw demoError(400,error.message);
     }
   }
-  const updated = {...visitDetails,...quoteDetails,id:action?.id ?? demoId(row.actions),kind,owner_id:owner.id,note,due_date,
+  const waiting = demoLabel(data.waiting_for ?? action?.waiting_for) ||
+    (workflow.quote_stage === 'Enviada' ? 'Respuesta del cliente' : '');
+  const updated = {...visitDetails,...quoteDetails,id:action?.id ?? demoId(row.actions),kind,owner_id:owner.id,note,due_date,workflow,
+    source_action_id:action?.source_action_id ?? computation?.quote_id ?? source?.id ?? null,
+    waiting_for:action?.workflow?.quote_stage === 'Enviada' && workflow.quote_stage !== 'Enviada' && waiting === 'Respuesta del cliente' ? '' : waiting,
     status:data.status === 'En curso' ? 'En curso' : 'Pendiente',
     version:(action?.version ?? 0) + 1,pending_since:action?.owner_id === owner.id ? action.pending_since : now};
+  const assigned = action?.owner_id !== updated.owner_id;
   if (action) Object.assign(action,updated);
   else row.actions.push(updated);
+  if (requestKey) state.requests.push({case_id:row.id, author_id:user.id, key:requestKey, action_id:updated.id});
+  if (assigned && ['Solicitar cotización','Pedir servicio','Solicitar facturación'].includes(kind)) notify(updated,'assignment');
   log(row,[action ? 'Acción actualizada' : 'Acción registrada',kind,owner.name,note].filter(Boolean).join(' · '));
   return save(updated);
 }

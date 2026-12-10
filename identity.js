@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { HttpError } from './cases.js';
+import { workProfiles, workEmails } from './public/workflow-model.js';
 
 const hashToken = token => createHash('sha256').update(token).digest('hex');
 const duration = 12 * 60 * 60;
@@ -15,12 +16,14 @@ function readProfile({menu_views, ...person}) {
   return {...person, views:menu_views ? JSON.parse(menu_views) : null};
 }
 
+const profileColumns = 'id, name, role, menu_views, username, enabled, is_admin, must_change, home_view, work_profile, office_email';
+
 export function profiles(db) {
-  return db.prepare('SELECT id, name, role, menu_views, username, enabled, is_admin, must_change FROM users ORDER BY name COLLATE NOCASE, id').all().map(readProfile);
+  return db.prepare('SELECT ' + profileColumns + ' FROM users ORDER BY name COLLATE NOCASE, id').all().map(readProfile);
 }
 
 export function profileFor(db, id) {
-  const row = db.prepare('SELECT id, name, role, menu_views, username, enabled, is_admin, must_change FROM users WHERE id = ?').get(id);
+  const row = db.prepare('SELECT ' + profileColumns + ' FROM users WHERE id = ?').get(id);
   return row && readProfile(row);
 }
 
@@ -56,19 +59,34 @@ export function saveProfile(db, data, id) {
         data.views.some(view => !menuViews.has(view))) throw new HttpError(400, 'Elegí al menos una pantalla válida.');
     views = JSON.stringify([...new Set(data.views)]);
   }
+  const before = id === undefined ? null : profileFor(db, id);
+  if (id !== undefined && !before) throw new HttpError(404, 'Perfil no encontrado.');
+  const allowed = Array.isArray(data.views) ? data.views : Object.hasOwn(data, 'views') ? [...menuViews] : before?.views ?? [...menuViews];
+  const workProfile = role === 'office' ? data.work_profile ?? before?.work_profile ?? '' : '';
+  let home = role === 'office' ? data.home_view ?? before?.home_view ?? '' : '';
+  let email;
+  try {
+    email = role === 'office' ? workEmails(data.office_email ?? before?.office_email) : '';
+    if (email.includes(';')) throw new Error('Ingresá un único correo interno.');
+  } catch (error) { throw new HttpError(400, error.message); }
+  if (workProfile && !Object.hasOwn(workProfiles, workProfile)) throw new HttpError(400, 'Elegí un perfil operativo válido.');
+  if (home && !allowed.includes(home) && !(home === '/ajustes' && before?.is_admin)) {
+    if (Object.hasOwn(data, 'home_view')) throw new HttpError(400, 'Elegí una pantalla de inicio habilitada.');
+    home = '';
+  }
   if (id === undefined) {
     const person = addPerson(db, name, role, views);
+    db.prepare('UPDATE users SET home_view = ?, work_profile = ?, office_email = ? WHERE id = ?').run(home, workProfile, email, person.id);
     return profileFor(db, person.id);
   }
-  if (!db.prepare('SELECT 1 FROM users WHERE id = ?').get(id)) throw new HttpError(404, 'Perfil no encontrado.');
   const row = db.prepare(`
-    UPDATE users SET name = ?, role = ?, menu_views = CASE WHEN ? THEN ? ELSE menu_views END
+    UPDATE users SET name = ?, role = ?, menu_views = CASE WHEN ? THEN ? ELSE menu_views END, home_view = ?, work_profile = ?, office_email = ?
     WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE name = ? COLLATE NOCASE AND id != ?)
       AND (? = 'technician' OR NOT EXISTS (
         SELECT 1 FROM actions WHERE owner_id = ? AND kind = 'Agendar visita' AND status != 'Completada'
       ))
-    RETURNING id, name, role, menu_views
-  `).get(name, role, Object.hasOwn(data, 'views') ? 1 : 0, views, id, name, id, role, id);
+    RETURNING id, name, role, menu_views, home_view, work_profile, office_email
+  `).get(name, role, Object.hasOwn(data, 'views') ? 1 : 0, views, home, workProfile, email, id, name, id, role, id);
   if (!row) throw new HttpError(400, 'Revisá el nombre. Si el perfil tiene visitas pendientes, reasignalas antes de pasarlo a Oficina.');
   return readProfile(row);
 }

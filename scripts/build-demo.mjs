@@ -16,6 +16,8 @@ function replace(source, marker, value) {
 }
 
 let app = read('../public/app.js');
+app = app.replace(/^import \{[^\n]+\} from '\.\/(workflow-model|workbook-exports|workflow-forms|case-pdf)\.js';/gm,
+  (_, module) => read('../public/' + module + '.js').replace(/^import [^\n]+\n/gm, '').replace(/^export /gm, ''));
 const adapter = [
   `const demoActionViews = ${JSON.stringify(actionViews)};`,
   `const demoQuickActions = ${JSON.stringify(quickActions)};`,

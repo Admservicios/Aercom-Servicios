@@ -807,6 +807,26 @@ body.auth-page {
 @media (max-width: 360px) {
   .auth-panel, .auth-hero { padding-inline: 19px; }
 }
+.nav-secondary{margin-top:var(--space-8);border-top:1px solid var(--dark-border)}
+.case-attention{padding:var(--space-12) var(--space-16);border-inline-start:4px solid #b33b36}
+.case-attention h2{margin:0 0 var(--space-4)}
+.case-attention ul{display:grid;gap:var(--space-4);margin:0;padding:0;list-style:none}
+.case-attention li{display:flex;flex-wrap:wrap;gap:var(--space-8);font-size:13px}
+.case-attention li span{color:var(--muted-strong)}
+.notice-items{list-style:none;padding:0;margin:0;display:grid;gap:var(--space-8)}
+.notice-items li{display:flex;justify-content:space-between;align-items:center;gap:var(--space-8);padding-block:var(--space-4)}
+.notice-items small{display:block;color:var(--muted-strong)}
+.drawer-context-data{margin:0 0 var(--space-12);color:var(--muted-strong)}
+.drawer-body>.button{margin-block:0 var(--space-12)}
+.action-tools,.workflow-tools{flex-wrap:wrap;margin-block:var(--space-8) var(--space-12)}
+.workflow-tools label{min-width:190px}
+.budget-line{min-width:0;border:1px solid var(--line);border-radius:var(--radius-card);margin-block:var(--space-8);padding:var(--space-8)}
+.derived-order-line{display:grid;grid-template-columns:minmax(0,1fr) 100px;gap:var(--space-12);align-items:center;padding:var(--space-8) 0;border-bottom:1px solid var(--line)}
+.derived-order-line small,.order-lines small{display:block;color:var(--muted-strong)}
+.order-lines{overflow-wrap:anywhere}
+.search-matches{margin:var(--space-4) 0 0;padding:0;list-style:none;font-size:12px;overflow-wrap:anywhere}
+.search-matches ul{padding-left:var(--space-16)}
+.case-breadcrumb [data-case-pdf]{margin-inline-start:auto;min-height:var(--control-compact);font-size:13px;padding:var(--space-4) var(--space-8)}
 
 .demo-banner{padding:12px 22px;background:var(--selection);color:var(--ink);border-bottom:1px solid var(--line);font-size:13px}
 </style>
@@ -935,28 +955,1079 @@ body.auth-page {
   </symbol>
 </svg>
   <header class="top"><div class="top-inner">
-    <div class="shell-title"><a class="brand" href="#/"><img class="brand-logo" src="data:image/png;base64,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" width="138" height="52" alt="Aercom"> <span>Servicios</span></a>
+    <div class="shell-title"><a class="brand" href="#/inicio"><img class="brand-logo" src="data:image/png;base64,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" width="138" height="52" alt="Aercom"> <span>Servicios</span></a>
     <button class="menu-toggle" type="button" aria-controls="nav" aria-expanded="false" hidden><svg class="icon" aria-hidden="true"><use href="#icon-menu"></use></svg>Menú</button></div>
     <nav id="nav" aria-label="Principal" hidden>
+      <a href="#/mis-pendientes"><svg class="icon" aria-hidden="true"><use href="#icon-list-checks"></use></svg>Mi trabajo</a>
       <a href="#/"><svg class="icon" aria-hidden="true"><use href="#icon-folder-open"></use></svg>Casos</a>
-      <a href="#/mis-pendientes"><svg class="icon" aria-hidden="true"><use href="#icon-list-checks"></use></svg>Mis pendientes</a>
-      <p class="nav-group">Oficina</p>
+      <a href="#/buscar"><svg class="icon" aria-hidden="true"><use href="#icon-folder-open"></use></svg>Buscar casos</a>
+      <a href="#/nuevo"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>Nuevo caso</a>
       <a href="#/cotizaciones"><svg class="icon" aria-hidden="true"><use href="#icon-file-text"></use></svg>Solicitudes de cotización</a>
       <a href="#/pedidos"><svg class="icon" aria-hidden="true"><use href="#icon-clipboard-list"></use></svg>Pedidos de servicio</a>
       <a href="#/agenda"><svg class="icon" aria-hidden="true"><use href="#icon-calendar-days"></use></svg>Agenda</a>
       <a href="#/facturacion"><svg class="icon" aria-hidden="true"><use href="#icon-receipt-text"></use></svg>Solicitudes de facturación</a>
-      <a href="#/pantalla-oficina"><svg class="icon" aria-hidden="true"><use href="#icon-monitor"></use></svg>Pantalla de oficina</a>
-      <p class="nav-group">Clientes</p>
       <a href="#/abonados"><svg class="icon" aria-hidden="true"><use href="#icon-building-2"></use></svg>Abonados</a>
       <a href="#/terceros"><svg class="icon" aria-hidden="true"><use href="#icon-users"></use></svg>Terceros</a>
       <a href="#/equipos-internos"><svg class="icon" aria-hidden="true"><use href="#icon-wrench"></use></svg>Equipos propios</a>
-      <p class="nav-group">Configuración</p>
       <a href="#/ajustes"><svg class="icon" aria-hidden="true"><use href="#icon-settings"></use></svg>Ajustes</a>
+      <a href="#/pantalla-oficina" class="nav-secondary"><svg class="icon" aria-hidden="true"><use href="#icon-monitor"></use></svg>Pantalla de oficina</a>
     </nav>
     <div id="account" class="account" hidden><span id="identity"></span><a id="password-link" href="#/mi-cuenta" hidden>Cambiar contraseña</a><button id="change-person" class="quiet" type="button">Cambiar nombre</button><span id="identity-error" role="alert"></span></div>
   </div></header>
   <div class="workspace"><div class="demo-banner"><strong>Demo de oficina y agenda</strong> · Datos ficticios. Los cambios se guardan en esta pestaña.</div><main id="page"></main></div>
 <script>
+const workProfiles = Object.freeze({
+  office: {label:'Oficina y Administración', routes:['/mis-pendientes','/','/facturacion','/abonados','/terceros','/equipos-internos']},
+  coordination: {label:'Coordinación', routes:['/pedidos','/agenda','/mis-pendientes','/']},
+  technical: {label:'Responsables técnicos', routes:['/cotizaciones','/mis-pendientes','/']},
+  commercial: {label:'Comercial', routes:['/cotizaciones','/','/abonados','/terceros']},
+  systems: {label:'Sistemas', routes:['/ajustes','/mis-pendientes','/']},
+});
+
+function orderedWorkViews(views, profile = 'office') {
+  const order = workProfiles[profile]?.routes ?? workProfiles.office.routes;
+  return [...new Set([...order, ...views])].filter(route => views.includes(route) && route !== '/pantalla-oficina')
+    .concat(views.includes('/pantalla-oficina') ? ['/pantalla-oficina'] : []);
+}
+
+function workText(value, label, limit = 180) {
+  if (value == null) return '';
+  if (typeof value !== 'string' || value.trim().length > limit || !value.isWellFormed() ||
+      /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value)) throw new Error('Revisá el campo ' + label + '.');
+  return value.trim();
+}
+
+function workEmails(value) {
+  const addresses = workText(value, 'correos de destino', 500).split(/[\s;,]+/).filter(Boolean);
+  if (addresses.some(address => !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(address))) {
+    throw new Error('Ingresá direcciones de correo válidas.');
+  }
+  return [...new Set(addresses)].join('; ');
+}
+
+const billingLabels = Object.freeze({
+  billing_budget:'Número de presupuesto', billing_emails:'Correo del cliente para la factura',
+  billing_cost_center:'Centro de costo', billing_exchange:'Tipo de cambio', billing_oc:'OC',
+  billing_hes:'HES', billing_portal:'Portal', billing_period:'Período', billing_invoice:'Factura en SAP',
+  billing_observations:'Observaciones de facturación',
+});
+
+function billingWorkflow(input, previous, origin, completing = false) {
+  const type = input.billing_type ?? previous.billing_type ?? 'work';
+  if (!['work','monthly'].includes(type) || type === 'monthly' && origin !== 'Abonado') {
+    throw new Error('La facturación mensual corresponde a un abonado.');
+  }
+  const updated = {billing_type:type};
+  for (const [name,label] of Object.entries(billingLabels)) {
+    const value = name === 'billing_invoice' && !completing ? previous[name] : input[name] ?? previous[name];
+    const text = name === 'billing_emails' ? workEmails(value) :
+      workText(value, label, name === 'billing_observations' ? 3000 : 180);
+    if (text) updated[name] = text;
+  }
+  if (updated.billing_exchange && !['Divisa','Billete','Pesos'].includes(updated.billing_exchange)) throw new Error('Elegí un tipo de cambio válido.');
+  if (type === 'monthly' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(updated.billing_period ?? '')) throw new Error('Indicá el mes de facturación del abono.');
+  if (type === 'work') delete updated.billing_period;
+  return updated;
+}
+
+const quoteStages = Object.freeze(['Preparada','Enviada','Aprobada']);
+const quoteWorkflowLabels = Object.freeze({
+  quote_stage:'Seguimiento de cotización', quote_reference:'Presupuesto en SAP', quote_purchase_order:'OC',
+  quote_followup_owner_id:'Responsable de seguimiento',
+});
+
+function quoteWorkflow(input, previous) {
+  const stage = workText(input.quote_stage ?? previous.quote_stage, 'etapa de cotización', 30);
+  if (stage && !quoteStages.includes(stage)) throw new Error('Elegí una etapa de cotización.');
+  const data = {
+    quote_stage:stage,
+    quote_reference:workText(input.quote_reference ?? previous.quote_reference, 'referencia de presupuesto'),
+    quote_purchase_order:workText(input.quote_purchase_order ?? previous.quote_purchase_order, 'orden de compra'),
+  };
+  const owner = Number(input.quote_followup_owner_id ?? previous.quote_followup_owner_id ?? 0);
+  if (!Number.isSafeInteger(owner) || owner < 0) throw new Error('Elegí un responsable de seguimiento.');
+  if (owner) data.quote_followup_owner_id = owner;
+  return Object.fromEntries(Object.entries(data).filter(([,value]) => value));
+}
+
+const computationLineTypes = Object.freeze({labor:'Mano de obra', part:'Repuesto', extra:'Adicional'});
+
+function workflowNumber(value, label) {
+  if (value == null || value === '') return null;
+  const text = typeof value === 'string' ? value.trim().replace(',', '.') : value;
+  if (text === '') return null;
+  if (typeof text !== 'number' && (typeof text !== 'string' || !/^\d+(?:\.\d{1,6})?$/.test(text))) {
+    throw new Error('Ingresá un número válido para ' + label + '.');
+  }
+  const number = Number(text);
+  if (!Number.isFinite(number) || number < 0 || number > 1_000_000_000) {
+    throw new Error('Revisá el importe o la cantidad de ' + label + '.');
+  }
+  return number;
+}
+
+function normalizeComputation(data) {
+  if (!data || !Array.isArray(data.blocks) || !data.blocks.length || data.blocks.length > 24) throw new Error('Agregá de 1 a 24 bloques.');
+  return {
+    responsible:workText(data.responsible, 'responsable'),
+    client:workText(data.client, 'cliente'),
+    service:workText(data.service, 'servicio'),
+    equipment:workText(data.equipment, 'equipo'),
+    budget_number:workText(data.budget_number, 'número de presupuesto'),
+    blocks:data.blocks.map(block => {
+      if (!block || !Array.isArray(block.lines) || block.lines.length > 60) throw new Error('Cada bloque admite hasta 60 renglones.');
+      const label = workText(block.label, 'tarea o equipo del bloque');
+      if (!label) throw new Error('Identificá la tarea o el equipo de cada bloque.');
+      return {
+        label,
+        equipment:workText(block.equipment, 'equipo del bloque'),
+        exchange_rate:workflowNumber(block.exchange_rate, 'cotización del dólar'),
+        financial_markup:workflowNumber(block.financial_markup, 'recargo financiero'),
+        lines:block.lines.map(line => {
+          if (!line || !Object.hasOwn(computationLineTypes,line.type)) throw new Error('Elegí el tipo de renglón.');
+          const description = workText(line.description, 'descripción', 350);
+          const quantity = workflowNumber(line.quantity, 'cantidad u horas');
+          if (!description || !quantity) throw new Error('Completá la descripción y una cantidad mayor que cero.');
+          return {
+            type:line.type, description, quantity,
+            sap_code:workText(line.sap_code, 'código SAP', 80), original_code:workText(line.original_code, 'código original', 80),
+            cost:workflowNumber(line.cost, 'costo'), unit_price:workflowNumber(line.unit_price, 'precio unitario'),
+          };
+        }),
+      };
+    }),
+  };
+}
+
+function computationTotals(body) {
+  const blocks = body.blocks.map(block => {
+    const subtotals = block.lines.map(line => line.quantity * (line.unit_price ?? 0));
+    // La planilla redondea la suma de cada bloque antes de convertir a pesos.
+    const usd = Math.round(subtotals.reduce((sum, amount) => sum + amount, 0));
+    return {subtotals, usd, pesos:block.exchange_rate == null ? null : block.exchange_rate * usd};
+  });
+  return {blocks, usd:blocks.reduce((sum, block) => sum + block.usd, 0),
+    pesos:blocks.every(block => block.pesos !== null) ? blocks.reduce((sum, block) => sum + block.pesos, 0) : null};
+}
+
+const serviceLineTypes = Object.freeze({
+  ...computationLineTypes, machine:'Maquinaria', tool:'Herramienta', ppe:'EPP',
+});
+const warehouseLabels = Object.freeze({pending:'Pendiente', missing:'Faltantes', ready:'Listo para retirar'});
+const serviceOrderLabels = Object.freeze({
+  order_number:'Número de pedido', order_date:'Fecha de emisión', order_budget_number:'Número de presupuesto',
+  order_service:'Tipo de servicio', order_execution:'Fecha de ejecución', order_contact:'Contacto',
+  order_address:'Dirección de realización', order_access:'Requisitos de ingreso',
+  order_fault:'Falla', order_observation:'Observaciones', order_priority:'Prioridad',
+  order_reviewed:'Revisó', order_control:'Control final', order_billed:'Facturado', order_cash:'Cobra técnico',
+  order_warehouse_email:'Correo interno de Almacén',
+});
+
+const materialLine = line => ['part','machine','tool','ppe'].includes(line.type);
+function warehouseStatus(lines = []) {
+  const materials = lines.filter(materialLine);
+  if (!materials.length) return '';
+  if (materials.every(line => line.warehouse_status === 'ready')) return 'ready';
+  return materials.some(line => line.warehouse_status === 'missing') ? 'missing' : 'pending';
+}
+
+function orderComputationLines(computation, selected) {
+  if (!Array.isArray(selected) || !selected.length || selected.length > 120) throw new Error('Seleccioná de 1 a 120 renglones del cómputo.');
+  const used = new Set();
+  return selected.map(entry => {
+    const [block, index] = [entry?.block, entry?.line].map(value => Number.isSafeInteger(value) ? value : -1);
+    const task = computation.body.blocks[block];
+    const line = task?.lines[index];
+    const key = block + ':' + index;
+    const quantity = workflowNumber(entry?.quantity, 'cantidad solicitada');
+    if (!line || used.has(key) || !quantity || quantity > line.quantity) throw new Error('Revisá la selección y las cantidades del cómputo.');
+    used.add(key);
+    return {
+      type:line.type, description:line.description, quantity,
+      equipment:task.equipment || computation.body.equipment || task.label,
+      sap_code:line.sap_code, original_code:line.original_code, source_line:key,
+    };
+  });
+}
+
+function serviceOrderWorkflow(input, previous, context = {}) {
+  const updated = Object.fromEntries(Object.entries(serviceOrderLabels).flatMap(([key,label]) => {
+    const value = input[key] ?? previous[key] ?? (key === 'order_budget_number' ?
+      context.computation?.body.budget_number || context.budgetNumber : undefined);
+    const text = key === 'order_warehouse_email' ? workEmails(value) :
+      workText(value, label, ['order_fault','order_observation','order_control'].includes(key) ? 3000 : 180);
+    return text ? [[key,text]] : [];
+  }));
+  for (const date of ['order_date','order_execution']) {
+    const value = updated[date];
+    if (value && (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value)) ||
+      new Date(value).toISOString().slice(0,10) !== value)) throw new Error('Revisá las fechas del pedido.');
+  }
+  if (updated.order_priority && !['Baja','Normal','Alta','Urgente'].includes(updated.order_priority)) throw new Error('Elegí una prioridad válida.');
+  if (['order_billed','order_cash'].some(key => updated[key] && !['Sí','No'].includes(updated[key]))) throw new Error('Revisá los datos de ejecución.');
+  const manual = input.order_lines ?? [];
+  if (!Array.isArray(manual)) throw new Error('Revisá los renglones del pedido.');
+  const lines = [...(previous.order_lines ?? []),
+    ...(context.computation ? orderComputationLines(context.computation, input.order_from.lines) : [])];
+  if (lines.length + manual.length > 120) throw new Error('El pedido admite hasta 120 renglones.');
+  for (const line of manual) {
+    if (!line || !Object.hasOwn(serviceLineTypes,line.type)) throw new Error('Elegí el tipo de renglón.');
+    const description = workText(line.description,'descripción',350);
+    const quantity = workflowNumber(line.quantity, 'cantidad u horas');
+    if (!description || !quantity) throw new Error('Completá descripción y cantidad mayor que cero.');
+    lines.push({type:line.type,description,quantity,
+      sap_code:workText(line.sap_code,'código SAP',80),original_code:workText(line.original_code,'código original',80),
+      equipment:workText(line.equipment,'equipo'),reason:workText(line.reason,'motivo',350),
+    });
+  }
+  if (lines.length) updated.order_lines = lines;
+  const computationId = context.computation?.id ?? previous.order_computation_id;
+  if (computationId) {
+    updated.order_computation_id = computationId;
+    updated.order_computation_version = context.computation?.version ?? previous.order_computation_version;
+  }
+  return updated;
+}
+
+function updateMaterials(workflow, input, actor, timestamp) {
+  let lines = workflow.order_lines;
+  if (!Array.isArray(lines) || !Array.isArray(input) || input.length > lines.length) throw new Error('Elegí los materiales del pedido.');
+  lines = lines.slice();
+  const touched = new Set();
+  const changes = [];
+  for (const entry of input) {
+    const index = entry?.index;
+    const line = lines[index];
+    if (!Number.isSafeInteger(index) || !line || !materialLine(line) || touched.has(index)) throw new Error('Revisá los renglones de Almacén.');
+    touched.add(index);
+    const status = entry.status ?? line.warehouse_status ?? 'pending';
+    if (!Object.hasOwn(warehouseLabels,status)) throw new Error('Elegí un estado de Almacén.');
+    const by = status === 'pending' ? '' : workText(entry.warehouse_by ?? line.warehouse_by, 'confirmación de Almacén') || actor;
+    const missing = status === 'missing' ? workText(entry.missing_note ?? line.missing_note, 'faltantes',350) : '';
+    const updated = {...line};
+    const summary = [];
+    if (status !== (line.warehouse_status ?? 'pending') || by !== (line.warehouse_by ?? '') || missing !== (line.missing_note ?? '')) {
+      Object.assign(updated,{warehouse_status:status,warehouse_by:by,warehouse_at:by ? timestamp : '',missing_note:missing});
+      summary.push(warehouseLabels[(line.warehouse_status ?? 'pending')] + ' → ' + warehouseLabels[status] +
+        [by,missing].filter(Boolean).map(value => ' · ' + value).join(''));
+    }
+    for (const [key,label] of [['received','Recepción del técnico'],['returned','Devolución a Almacén']]) {
+      const before = line[key + '_by'] ?? '';
+      const name = workText(entry[key + '_by'] ?? before, label);
+      if (name === before) continue;
+      updated[key + '_by'] = name;
+      updated[key + '_at'] = name ? timestamp : '';
+      summary.push(label + ' «' + (before || '—') + '» → «' + (name || '—') + '»');
+    }
+    if (summary.length) changes.push(line.description + ' · ' + summary.join(' · '));
+    lines[index] = updated;
+  }
+  return {workflow:{...workflow,order_lines:lines},changes};
+}
+
+function caseSearchEntries(row, budgets = []) {
+  const entries = [];
+  const add = (label,value,actionId) => {
+    if (value !== undefined && value !== null && String(value).trim()) entries.push({label,value:String(value),action_id:actionId ?? null});
+  };
+  add('Caso','#' + row.id);
+  add('Trabajo',row.work_reference);
+  add('Cliente',row.client);
+  add('Equipo',row.equipment);
+  add('Referencia de equipo',row.equipment_reference);
+  add('Asunto',row.subject);
+  for (const action of row.actions ?? []) {
+    const work = action.workflow ?? {};
+    const entry = (label,value) => add(label,value,action.id);
+    entry('Trabajo','#' + row.id + '-' + action.id);
+    entry('Presupuesto',work.quote_reference ?? work.billing_budget ?? work.order_budget_number);
+    entry('OC',work.quote_purchase_order ?? work.billing_oc);
+    if (action.kind === 'Pedir servicio') entry('Pedido',work.order_number || '#' + action.id);
+    entry('Factura',work.billing_invoice);
+    entry('HES',work.billing_hes);
+    for (const match of (action.note ?? '').matchAll(/^(P\.S\.|N\.S\.)\s+([^\r\n]{1,120})$/gm)) {
+      entry(match[1] === 'P.S.' ? 'Pedido' : 'Referencia de servicio',match[2]);
+    }
+    if (action.kind === 'Solicitar cotización') for (const budget of budgets) {
+      if (budget.quote_id === action.id) entry('Presupuesto',budget.budget_number);
+    }
+  }
+  return entries.filter((entry,index) => entries.findIndex(item =>
+    item.label === entry.label && item.value === entry.value && item.action_id === entry.action_id) === index);
+}
+
+function findCaseMatches(entries, query) {
+  const normalize = value => String(value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu,'')
+    .toLocaleLowerCase('es-AR').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  const text = normalize(query);
+  if (!text) return [];
+  const ranks = entry => normalize(entry.value) === text ? 0 : entry.action_id ? 1 : 2;
+  return entries.filter(entry => normalize(entry.label + ' ' + entry.value).includes(text)).sort((a,b) => ranks(a) - ranks(b));
+}
+
+
+const xmlEscape = value => String(value ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '')
+  .replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[character]);
+const workbookNamespace = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const relNamespace = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const officeRel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+function workbookZip(files) {
+  const encode = new TextEncoder();
+  const table = Uint32Array.from({length:256}, (_, i) => {
+    for (let bit = 0; bit < 8; bit++) i = (i >>> 1) ^ (i & 1 ? 0xedb88320 : 0);
+    return i;
+  });
+  const segments = [];
+  const directory = [];
+  let length = 0;
+  let directoryLength = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const filename = encode.encode(name);
+    const bytes = encode.encode(text);
+    let crc = 0xffffffff;
+    for (const byte of bytes) crc = (crc >>> 8) ^ table[(crc ^ byte) & 255];
+    crc = (crc ^ 0xffffffff) >>> 0;
+    const local = new Uint8Array(30 + filename.length);
+    const header = new DataView(local.buffer);
+    header.setUint32(0, 0x04034b50, true);
+    header.setUint16(4, 20, true);
+    header.setUint16(12, 33, true);
+    header.setUint32(14, crc, true);
+    header.setUint32(18, bytes.length, true);
+    header.setUint32(22, bytes.length, true);
+    header.setUint16(26, filename.length, true);
+    local.set(filename, 30);
+    const central = new Uint8Array(46 + filename.length);
+    const info = new DataView(central.buffer);
+    info.setUint32(0, 0x02014b50, true);
+    info.setUint16(4, 20, true);
+    info.setUint16(6, 20, true);
+    info.setUint16(14, 33, true);
+    info.setUint32(16, crc, true);
+    info.setUint32(20, bytes.length, true);
+    info.setUint32(24, bytes.length, true);
+    info.setUint16(28, filename.length, true);
+    info.setUint32(42, length, true);
+    central.set(filename, 46);
+    segments.push(local, bytes);
+    directory.push(central);
+    length += local.length + bytes.length;
+    directoryLength += central.length;
+  }
+  const tail = new Uint8Array(22);
+  const end = new DataView(tail.buffer);
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, directory.length, true);
+  end.setUint16(10, directory.length, true);
+  end.setUint32(12, directoryLength, true);
+  end.setUint32(16, length, true);
+  const result = new Uint8Array(length + directoryLength + tail.length);
+  let offset = 0;
+  for (const bytes of [...segments, ...directory, tail]) {
+    result.set(bytes, offset);
+    offset += bytes.length;
+  }
+  return result;
+}
+
+const styles = `<styleSheet xmlns="${workbookNamespace}">
+  <fonts count="3"><font><sz val="10"/><name val="Calibri"/></font>
+    <font><b/><color rgb="FFFFFFFF"/><sz val="10"/><name val="Calibri"/></font>
+    <font><b/><color rgb="FF10284C"/><sz val="14"/><name val="Calibri"/></font></fonts>
+  <fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF075A98"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE4EEF8"/><bgColor indexed="64"/></patternFill></fill></fills>
+  <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>
+    <border><left style="thin"><color rgb="FFD3DCE6"/></left><right style="thin"><color rgb="FFD3DCE6"/></right>
+    <top style="thin"><color rgb="FFD3DCE6"/></top><bottom style="thin"><color rgb="FFD3DCE6"/></bottom><diagonal/></border></borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="5"><xf xfId="0" numFmtId="0" fontId="0" fillId="0" borderId="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+    <xf xfId="0" numFmtId="0" fontId="1" fillId="2" borderId="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+    <xf xfId="0" numFmtId="0" fontId="2" fillId="3" borderId="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+    <xf xfId="0" numFmtId="4" fontId="0" fillId="0" borderId="1" applyNumberFormat="1"/>
+    <xf xfId="0" numFmtId="4" fontId="0" fillId="3" borderId="1" applyNumberFormat="1"/></cellXfs>
+  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+
+function workSheet(widths, printer = {}) {
+  const rows = new Map();
+  const merges = [];
+  const heights = new Map();
+  function cell(column, row, value = '', style = 0, formula) {
+    if (!rows.has(row)) rows.set(row, new Map());
+    const reference = column + row;
+    const opening = `<c r="${reference}" s="${style}"`;
+    const entry = formula ? `${opening}${value == null ? ' t="str"' : ''}><f>${xmlEscape(formula)}</f><v>${value ?? ''}</v></c>` :
+      typeof value === 'number' ? `${opening}><v>${value}</v></c>` :
+        `${opening} t="inlineStr"><is><t xml:space="preserve">${xmlEscape(value)}</t></is></c>`;
+    rows.get(row).set(column, entry);
+  }
+  function span(from, to, value, style, formula) {
+    const [,column,number] = /^([A-Z]+)(\d+)$/.exec(from);
+    cell(column, Number(number), value, style, formula);
+    merges.push(from + ':' + to);
+  }
+  function bytes(last) {
+    const data = [...rows].sort(([a], [b]) => a - b).map(([n, columns]) =>
+      `<row r="${n}"${heights.has(n) ? ` ht="${heights.get(n)}" customHeight="1"` : ''}>${[...columns].sort(([a],[b]) =>
+        a.length - b.length || a.localeCompare(b)).map(([,entry]) => entry).join('')}</row>`).join('');
+    const xml = `<worksheet xmlns="${workbookNamespace}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
+      <sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><sheetFormatPr defaultRowHeight="16"/>
+      <cols>${widths.map((width,index) => `<col min="${index+1}" max="${index+1}" width="${width}" customWidth="1"/>`).join('')}</cols>
+      <sheetData>${data}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(range => `<mergeCell ref="${range}"/>`).join('')}</mergeCells>` : ''}
+      <pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.12" footer="0.12"/>
+      <pageSetup paperSize="9" fitToWidth="1" fitToHeight="0" orientation="${printer.orientation ?? 'portrait'}"/></worksheet>`;
+    return workbookZip({
+      '[Content_Types].xml':`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+        <Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+        <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
+      '_rels/.rels':`<Relationships xmlns="${relNamespace}"><Relationship Id="rId1" Type="${officeRel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+      'xl/workbook.xml':`<workbook xmlns="${workbookNamespace}" xmlns:r="${officeRel}"><sheets><sheet name="FV" sheetId="1" r:id="rId1"/></sheets>
+        <definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">FV!$${printer.first ?? 'C'}$1:$M$${last}</definedName></definedNames><calcPr fullCalcOnLoad="1"/></workbook>`,
+      'xl/_rels/workbook.xml.rels':`<Relationships xmlns="${relNamespace}"><Relationship Id="rId1" Type="${officeRel}/worksheet" Target="worksheets/sheet1.xml"/>
+        <Relationship Id="rId2" Type="${officeRel}/styles" Target="styles.xml"/></Relationships>`,
+      'xl/worksheets/sheet1.xml':xml,
+      'xl/styles.xml':styles,
+    });
+  }
+  return {cell, span, heights, bytes};
+}
+
+function budgetWorkbook(body, {reference = body.budget_number, date = ''} = {}) {
+  const sheet = workSheet([2,2,49,12,17,17,13,13,15,3,13,12,10]);
+  const {cell, span, heights} = sheet;
+  span('D3', 'J3', 'PRESUPUESTOS SAP - CÓMPUTO DE VALORES', 2);
+  span('K3', 'M3', reference, 2);
+  heights.set(3, 28);
+  cell('C', 5, 'Responsable', 1);
+  span('D5', 'E5', body.responsible);
+  cell('F', 5, 'Cliente', 1);
+  span('G5', 'H5', body.client);
+  cell('I', 5, 'Fecha', 1);
+  span('J5', 'M5', date);
+  cell('C', 7, 'Tipo de servicio', 1);
+  span('D7', 'I7', body.service);
+  span('C9', 'M9', 'EQUIPOS ASOCIADOS', 1);
+  span('C10', 'M11', body.equipment);
+  span('C14', 'M14', 'VALORES DE REPUESTOS Y RECURSOS ASOCIADOS', 1);
+  const totals = computationTotals(body);
+  const usdCells = [];
+  const rateCells = [];
+  const pesoCells = [];
+  let start = 18;
+  for (const [index, block] of body.blocks.entries()) {
+    const summary = totals.blocks[index];
+    span('C' + (start-2), 'I' + (start-2), [block.label, block.equipment].filter(Boolean).join(' · '), 2);
+    const headers = ['Descripción','Cantidad / horas','Código SAP','Código original','Costo','Precio','Sub-Total'];
+    headers.forEach((label, column) => cell('CDEFGHI'[column], start, label, 1));
+    heights.set(start, 28);
+    const first = start + 1;
+    const length = Math.max(block.lines.length, 15);
+    const last = start + length;
+    for (let offset = 0; offset < length; offset++) {
+      const row = first + offset;
+      const line = block.lines[offset];
+      cell('C', row, line ? computationLineTypes[line.type] + ' · ' + line.description : '');
+      cell('D', row, line?.quantity);
+      cell('E', row, line?.sap_code);
+      cell('F', row, line?.original_code);
+      cell('G', row, line?.cost ?? '', 3);
+      cell('H', row, line?.unit_price ?? '', 3);
+      cell('I', row, summary.subtotals[offset] ?? 0, 3, 'H' + row + '*D' + row);
+      if (line && line.description.length > 62) heights.set(row, Math.min(70, 17 * Math.ceil(line.description.length / 60)));
+    }
+    const side = (offset, label, value, formula) => {
+      const row = start + offset;
+      span('K' + row, 'M' + row, label, 1);
+      span('K' + (row+1), 'M' + (row+2), value, 4, formula);
+    };
+    side(0, 'TOTAL (USD)', summary.usd, 'ROUND(SUM(I' + first + ':I' + last + '),0)');
+    side(4, 'COTIZACIÓN DÓLAR', block.exchange_rate ?? '');
+    const usd = 'K' + (start+1);
+    const rate = 'K' + (start+5);
+    side(8, 'TOTAL ($) sin IVA', summary.pesos, 'IF(ISNUMBER(' + rate + '),' + rate + '*' + usd + ',"")');
+    side(12, 'Recargo financiero', block.financial_markup ?? '');
+    usdCells.push(usd);
+    rateCells.push(rate);
+    pesoCells.push('K' + (start+9));
+    start = last + 4;
+  }
+  span('C' + start, 'I' + start, 'TOTAL DEL CÓMPUTO', 2);
+  span('K' + start, 'M' + start, totals.usd, 4, 'SUM(' + usdCells.join(',') + ')');
+  span('C' + (start+1), 'I' + (start+1), 'TOTAL EN PESOS SIN IVA', 1);
+  span('K' + (start+1), 'M' + (start+1), totals.pesos, 4,
+    'IF(COUNT(' + rateCells.join(',') + ')=' + rateCells.length + ',SUM(' + pesoCells.join(',') + '),"")');
+  return sheet.bytes(start + 1);
+}
+
+function sheetDate(value) {
+  if (!value) return '';
+  if (value.length === 10) return value.split('-').reverse().join('/');
+  const date = new Date(value);
+  return Number.isFinite(date.valueOf()) ? new Intl.DateTimeFormat('es-AR', {
+    dateStyle:'short', timeStyle:'short', timeZone:'America/Argentina/Buenos_Aires',
+  }).format(date) : value;
+}
+
+function serviceOrderWorkbook(row, action) {
+  const order = action.workflow ?? {};
+  const lines = order.order_lines ?? [];
+  const sheet = workSheet([2,2,2,23,31,18,20,17,23,11,12,12,12], {first:'D',orientation:'landscape'});
+  const {cell, span, heights} = sheet;
+  span('E4','L5','PEDIDO DE SERVICIO',2);
+  heights.set(4,21);
+  cell('D',11,'Responsable',1);
+  cell('E',11,action.owner);
+  cell('F',11,'Pedido Nº',1);
+  span('G11','J11',order.order_number || String(action.id));
+  cell('K',11,'Fecha',1);
+  span('L11','M11',sheetDate(order.order_date || action.pending_since));
+  span('D13','M13','ESPECIFICACIONES DEL SERVICIO',1);
+  const specification = [
+    [15,'Tipo de servicio',order.order_service,'Código de presupuesto',order.order_budget_number,'Fecha de ejecución',sheetDate(order.order_execution)],
+    [17,'Cliente (razón social)',row.client,'Contacto',order.order_contact,'Dirección de realización',order.order_address],
+    [20,'Facturado',order.order_billed,'Cobra técnico',order.order_cash,'Requisitos de ingreso',order.order_access],
+  ];
+  for (const [y,l1,v1,l2,v2,l3,v3] of specification) {
+    cell('D',y,l1,1); cell('E',y,v1); cell('F',y,l2,1); span('G'+y,'H'+y,v2);
+    span('I'+y,'J'+y,l3,1); span('K'+y,'M'+y,v3);
+    heights.set(y,29);
+  }
+  span('D23','M23','EQUIPOS ASOCIADOS',1);
+  const units = [...new Set([row.equipment,...lines.map(line => line.equipment)].filter(Boolean))];
+  const equipmentStart = 24;
+  for (let index = 0; index < Math.max(4,units.length); index++) {
+    const y = equipmentStart + index * 2;
+    cell('D',y,(index + 1) + ' - Descripción',1);
+    cell('F',y,'Teléfono y sitio',1);
+    cell('H',y,'Modelo',1);
+    cell('J',y,'Nº serie / referencia',1);
+    cell('L',y,'Horómetro',1);
+    span('D'+(y+1),'E'+(y+1),units[index] ?? '');
+    span('F'+(y+1),'G'+(y+1),index === 0 ? row.equipment_plant ?? '' : '');
+    span('H'+(y+1),'I'+(y+1),'');
+    span('J'+(y+1),'K'+(y+1),index === 0 ? row.equipment_reference ?? '' : '');
+    span('L'+(y+1),'M'+(y+1),'');
+    heights.set(y+1,20);
+  }
+  const shift = Math.max(0,(units.length-4)*2);
+  span('D'+(33+shift),'D'+(39+shift),'Falla y observaciones',1);
+  span('E'+(33+shift),'M'+(35+shift),order.order_fault || action.note);
+  span('E'+(36+shift),'M'+(39+shift),order.order_observation);
+  for (let y=33+shift; y<=39+shift; y++) heights.set(y,18);
+  span('D'+(41+shift),'M'+(41+shift),'REPUESTOS, MAQUINARIA, HERRAMIENTAS Y EPP NECESARIOS ASOCIADOS',1);
+  const header = 43+shift;
+  const headers = ['Equipo asociado Nº','Descripción','Cantidad / horas','Código original','Código SAP','Motivo / Almacén'];
+  headers.forEach((label,index) => cell('DEFGHI'[index],header,label,1));
+  span('J'+header,'K'+header,'Firma recibido (Técnico)',1);
+  span('L'+header,'M'+header,'Firma devuelto (Almacenes)',1);
+  heights.set(header,32);
+  const length = Math.max(11,lines.length);
+  for (let index=0; index<length; index++) {
+    const line = lines[index];
+    const y = header+1+index;
+    const equipo = units.indexOf(line?.equipment);
+    const reason = line ? [line.reason,warehouseLabels[line.warehouse_status],line.missing_note,line.warehouse_by,sheetDate(line.warehouse_at)].filter(Boolean).join(' · ') : '';
+    cell('D',y,equipo >= 0 ? equipo+1 : '');
+    cell('E',y,line ? serviceLineTypes[line.type] + ' · ' + line.description : '');
+    cell('F',y,line?.quantity);
+    cell('G',y,line?.original_code);
+    cell('H',y,line?.sap_code);
+    cell('I',y,reason);
+    span('J'+y,'K'+y,line ? [line.received_by,sheetDate(line.received_at)].filter(Boolean).join(' · ') : '');
+    span('L'+y,'M'+y,line ? [line.returned_by,sheetDate(line.returned_at)].filter(Boolean).join(' · ') : '');
+    if (line) heights.set(y,Math.max(24,Math.min(110,16*Math.ceil(Math.max(line.description.length/38,reason.length/26)))));
+  }
+  const bottom = header+length+2;
+  cell('D',bottom,'Nivel de prioridad',1);
+  cell('E',bottom,order.order_priority);
+  span('F'+bottom,'G'+bottom,'Revisó',1);
+  cell('H',bottom,order.order_reviewed);
+  span('I'+bottom,'M'+bottom,'CONTROL FINAL',1);
+  span('I'+(bottom+1),'M'+(bottom+4),order.order_control);
+  span('I'+(bottom+5),'M'+(bottom+5),'Firma',1);
+  return sheet.bytes(bottom+5);
+}
+
+function workflowFilename(prefix, reference, caseId, extension) {
+  const clean = String(reference || ('Caso-' + caseId)).replace(/[^\p{L}\p{N}._-]+/gu, '-').slice(0,90);
+  return prefix + '-' + clean + '.' + extension;
+}
+
+
+const formEscape = value => String(value ?? '').replace(/[&<>"']/g, character =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[character]);
+const fieldText = (name, label, value, limit = 180) =>
+  `<label>${label}<input name="${name}" maxlength="${limit}" value="${formEscape(value)}"></label>`;
+const fieldNumber = (name, label, value) =>
+  `<label>${label}<input name="${name}" type="number" step="any" min="0" max="1000000000" value="${formEscape(value)}"></label>`;
+const numberFormat = new Intl.NumberFormat('es-AR', {maximumFractionDigits:2});
+
+function budgetLine(line = {type:'part'}) {
+  return `<fieldset class="fields two budget-line" data-budget-line><legend>Renglón</legend>
+    <label>Tipo<select name="line_type">${Object.entries(computationLineTypes).map(([value,label]) =>
+      `<option value="${value}"${line.type === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+    ${fieldNumber('line_quantity','Cantidad u horas',line.quantity)}
+    <label class="wide">Descripción<input name="line_description" maxlength="350" value="${formEscape(line.description)}"></label>
+    ${fieldText('line_sap','Código SAP',line.sap_code,80)}
+    ${fieldText('line_original','Código original',line.original_code,80)}
+    ${fieldNumber('line_cost','Costo USD',line.cost)}
+    ${fieldNumber('line_unit_price','Precio unitario USD',line.unit_price)}
+    <div class="section-head wide"><span>Subtotal USD <output data-subtotal></output></span>
+      <button type="button" data-remove-line>Quitar renglón</button></div>
+  </fieldset>`;
+}
+
+function budgetBlock(block = {}) {
+  return `<fieldset class="fields two drawer-group" data-budget-block><legend>Tarea o equipo</legend>
+    ${fieldText('block_label','Identificación del bloque',block.label)}
+    ${fieldText('block_equipment','Equipo',block.equipment)}
+    ${fieldNumber('block_exchange','Cotización del dólar',block.exchange_rate)}
+    ${fieldNumber('block_markup','Recargo financiero',block.financial_markup)}
+    <div class="wide" data-budget-lines>${(block.lines ?? []).map(budgetLine).join('')}</div>
+    <div class="section-head wide"><output data-block-total></output>
+      <div class="buttons"><button type="button" data-add-line>Agregar renglón</button>
+      <button type="button" data-remove-block>Quitar bloque</button></div></div>
+  </fieldset>`;
+}
+
+function computationFields(body) {
+  return `<fieldset class="fields two drawer-group"><legend>Datos del cómputo</legend>
+    ${fieldText('budget_responsible','Responsable',body.responsible)}
+    ${fieldText('budget_client','Cliente',body.client)}
+    ${fieldText('budget_service','Servicio',body.service)}
+    ${fieldText('budget_equipment','Equipos asociados',body.equipment)}
+    ${fieldText('budget_number','Número de presupuesto',body.budget_number)}</fieldset>
+    <div data-budget-blocks>${body.blocks.map(budgetBlock).join('')}</div>
+    <div class="section-head"><button type="button" data-add-block>Agregar bloque</button>
+      <strong><output data-budget-total></output></strong></div>`;
+}
+
+const inputValue = (node, name) => node.querySelector(`[name="${name}"]`).value;
+const numericValue = (node, name) => {
+  const value = inputValue(node, name);
+  return value === '' ? null : Number(value);
+};
+
+function readComputation(container) {
+  return {
+    responsible:inputValue(container, 'budget_responsible'), client:inputValue(container, 'budget_client'),
+    service:inputValue(container, 'budget_service'), equipment:inputValue(container, 'budget_equipment'),
+    budget_number:inputValue(container, 'budget_number'),
+    blocks:[...container.querySelectorAll('[data-budget-block]')].map(block => ({
+      label:inputValue(block,'block_label'), equipment:inputValue(block,'block_equipment'),
+      exchange_rate:numericValue(block,'block_exchange'), financial_markup:numericValue(block,'block_markup'),
+      lines:[...block.querySelectorAll('[data-budget-line]')].map(line => ({
+        type:inputValue(line,'line_type'), description:inputValue(line,'line_description'),
+        quantity:numericValue(line,'line_quantity'), sap_code:inputValue(line,'line_sap'), original_code:inputValue(line,'line_original'),
+        cost:numericValue(line,'line_cost'), unit_price:numericValue(line,'line_unit_price'),
+      })),
+    })),
+  };
+}
+
+function bindComputationFields(container, editable) {
+  const blocks = container.querySelector('[data-budget-blocks]');
+  const updateTotals = () => {
+    const calculated = computationTotals(readComputation(container));
+    for (const [index,node] of [...blocks.children].entries()) {
+      const block = calculated.blocks[index];
+      node.querySelector('[data-block-total]').textContent = 'USD ' + numberFormat.format(block.usd) +
+        (block.pesos == null ? '' : ' · $ ' + numberFormat.format(block.pesos) + ' sin IVA');
+      node.querySelectorAll('[data-subtotal]').forEach((cell,line) => { cell.textContent = numberFormat.format(block.subtotals[line]); });
+    }
+    container.querySelector('[data-budget-total]').textContent = 'Total USD ' + numberFormat.format(calculated.usd) +
+      (calculated.pesos == null ? '' : ' · $ ' + numberFormat.format(calculated.pesos) + ' sin IVA');
+  };
+  updateTotals();
+  if (!editable) {
+    container.querySelectorAll('fieldset, [data-add-block]').forEach(control => { control.disabled = true; });
+    return;
+  }
+  container.addEventListener('input', updateTotals);
+  container.addEventListener('click', event => {
+    const button = event.target.closest('[data-add-block],[data-remove-block],[data-add-line],[data-remove-line]');
+    if (!button) return;
+    if (button.hasAttribute('data-add-block')) {
+      if (blocks.children.length >= 24) return;
+      blocks.insertAdjacentHTML('beforeend', budgetBlock());
+      blocks.lastElementChild.querySelector('input').focus();
+    } else if (button.hasAttribute('data-remove-block')) {
+      if (blocks.children.length <= 1) return;
+      button.closest('[data-budget-block]').remove();
+      container.querySelector('[data-add-block]').focus();
+    } else {
+      const owner = button.closest('[data-budget-block]');
+      const lines = owner.querySelector('[data-budget-lines]');
+      if (button.hasAttribute('data-add-line')) {
+        if (lines.children.length >= 60) return;
+        lines.insertAdjacentHTML('beforeend', budgetLine());
+        lines.lastElementChild.querySelector('[name=line_description]').focus();
+      } else {
+        button.closest('[data-budget-line]').remove();
+        owner.querySelector('[data-add-line]').focus();
+      }
+    }
+    container.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+}
+
+const orderOptions = (value, options) => options.map(([key,label]) =>
+  `<option value="${formEscape(key)}"${key === value ? ' selected' : ''}>${label}</option>`).join('');
+const orderSelect = (name,label,value,options) => `<label>${label}<select name="${name}">${orderOptions(value,options)}</select></label>`;
+const orderArea = (name,label,value) => `<label class="wide">${label}<textarea name="${name}" maxlength="3000" rows="2">${formEscape(value)}</textarea></label>`;
+
+function manualOrderLine(equipment) {
+  return `<fieldset class="fields two budget-line" data-order-line><legend>Renglón manual</legend>
+    ${orderSelect('order_line_type','Tipo','part',Object.entries(serviceLineTypes))}
+    ${fieldNumber('order_line_quantity','Cantidad u horas')}
+    <label class="wide">Descripción<input name="order_line_description" maxlength="350" required></label>
+    ${fieldText('order_line_equipment','Equipo',equipment)}
+    ${fieldText('order_line_sap','Código SAP','',80)}
+    ${fieldText('order_line_original','Código original','',80)}
+    ${fieldText('order_line_reason','Motivo','',350)}
+    <button type="button" data-remove-order-line>Quitar renglón</button></fieldset>`;
+}
+
+function serviceOrderFields(order = {}, context = {}) {
+  const {kind, client, equipment, orderDate, source, generate = false} = context;
+  const text = name => fieldText(name,serviceOrderLabels[name],order[name]);
+  const date = (name,value) => `<label>${serviceOrderLabels[name]}<input name="${name}" type="date" value="${formEscape(value)}"></label>`;
+  const yesNo = [['','Sin indicar'],['Sí','Sí'],['No','No']];
+  return `<div class="wide" data-order-form data-equipment="${formEscape(equipment)}">
+    <fieldset class="fields two drawer-group"><legend>Datos del pedido</legend>
+      ${kind ? `<p class="wide drawer-context-data">${formEscape([client,equipment].filter(Boolean).join(' · '))}</p>` : ''}
+      ${text('order_number')}${date('order_date',order.order_date ?? orderDate)}
+      ${text('order_service')}${date('order_execution',order.order_execution)}
+      ${fieldText('order_budget_number','Presupuesto en SAP',order.order_budget_number ?? source?.workflow?.quote_reference)}
+      ${orderSelect('order_priority','Nivel de prioridad',order.order_priority,[['','Sin indicar'],...['Baja','Normal','Alta','Urgente'].map(label => [label,label])])}
+      ${text('order_contact')}${text('order_address')}${text('order_access')}
+      ${orderSelect('order_billed','Facturado',order.order_billed,yesNo)}
+      ${orderSelect('order_cash','Cobra técnico',order.order_cash,yesNo)}
+      ${orderArea('order_fault','Falla',order.order_fault)}
+      ${orderArea('order_observation','Observaciones del pedido',order.order_observation)}
+      ${text('order_reviewed')}${orderArea('order_control','Control final',order.order_control)}
+    </fieldset>
+    <fieldset class="fields drawer-group"><legend>Renglones del pedido</legend>
+      ${order.order_computation_id ? `<p>Cómputo #${order.order_computation_id} · versión ${order.order_computation_version}</p>` : ''}
+      ${order.order_lines?.length ? `<p>${order.order_lines.length} renglones guardados.</p>` : ''}
+      ${generate ? `<div class="buttons"><button type="button" data-load-order-budgets>Generar desde cómputo</button></div>
+        <div data-order-budget-picker hidden></div>` : ''}
+      <div data-manual-order-lines></div>
+      <div class="buttons"><button type="button" data-add-order-line>Agregar renglón manual</button></div>
+      ${text('order_warehouse_email')}
+    </fieldset></div>`;
+}
+
+function bindServiceOrderFields(form, loadComputations) {
+  const section = form.querySelector('[data-order-form]');
+  if (!section) return;
+  const container = section.querySelector('[data-manual-order-lines]');
+  const addLine = section.querySelector('[data-add-order-line]');
+  const load = section.querySelector('[data-load-order-budgets]');
+  addLine.onclick = () => {
+    if (container.children.length >= 120) return;
+    container.insertAdjacentHTML('beforeend', manualOrderLine(section.dataset.equipment));
+    container.lastElementChild.querySelector('[name=order_line_description]').focus();
+    form.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  container.addEventListener('click', event => {
+    const remove = event.target.closest('[data-remove-order-line]');
+    if (!remove) return;
+    remove.closest('[data-order-line]').remove();
+    addLine.focus();
+    form.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  if (!load) return;
+  load.onclick = async () => {
+    load.disabled = true;
+    const picker = section.querySelector('[data-order-budget-picker]');
+    try {
+      const choices = await loadComputations();
+      if (!form.isConnected) return;
+      picker.hidden = false;
+      picker.innerHTML = `<label>Cómputo<select name="order_computation_pick"><option value="">Elegí un cómputo</option>
+        ${choices.map(item => `<option value="${item.id}">Cómputo #${item.id} · v${item.version}${item.body.budget_number ? ' · ' + formEscape(item.body.budget_number) : ''}</option>`).join('')}</select></label>
+        <div data-derived-order-lines>${choices.length ? '' : '<p class="muted">Todavía no hay cómputos con renglones para este caso.</p>'}</div>`;
+      const select = form.elements.order_computation_pick;
+      select.focus();
+      select.onchange = () => {
+        const picked = choices.find(item => item.id === Number(select.value));
+        const lines = picker.querySelector('[data-derived-order-lines]');
+        lines.dataset.version = picked?.version ?? '';
+        lines.innerHTML = picked ? picked.body.blocks.flatMap((block, blockIndex) => block.lines.map((line, index) =>
+          `<div class="derived-order-line" data-source-block="${blockIndex}" data-source-line="${index}">
+            <label class="checkbox-label"><input type="checkbox" name="order_include_line" value="${blockIndex}:${index}" checked>
+              <span>${formEscape(line.description)}<small>${formEscape([block.equipment || block.label, serviceLineTypes[line.type], line.sap_code, line.original_code].filter(Boolean).join(' · '))}</small></span></label>
+            <label>Cantidad<input name="order_source_quantity" type="number" step="any" min="0.000001" max="${line.quantity}" value="${line.quantity}" required></label>
+          </div>`)).join('') : '';
+        const budget = form.elements.order_budget_number;
+        if (!budget.value && picked?.body.budget_number) budget.value = picked.body.budget_number;
+      };
+      picker.onchange = event => {
+        const row = event.target.closest('[data-source-line]');
+        if (row && event.target.name === 'order_include_line') row.querySelector('[name=order_source_quantity]').disabled = !event.target.checked;
+      };
+      load.hidden = true;
+    } catch (error) { form.querySelector('.error').textContent = error.message; }
+    finally { load.disabled = false; }
+  };
+}
+
+function orderFormPayload(form) {
+  const section = form.querySelector('[data-order-form]');
+  if (!section) return {};
+  const order_lines = [...section.querySelectorAll('[data-order-line]')].map(line => ({
+    type:inputValue(line,'order_line_type'), description:inputValue(line,'order_line_description'),
+    quantity:numericValue(line,'order_line_quantity'), equipment:inputValue(line,'order_line_equipment'),
+    sap_code:inputValue(line,'order_line_sap'), original_code:inputValue(line,'order_line_original'), reason:inputValue(line,'order_line_reason'),
+  }));
+  const computation = Number(form.elements.order_computation_pick?.value);
+  if (!computation) return {order_lines};
+  const derived = section.querySelector('[data-derived-order-lines]');
+  const lines = [...derived.querySelectorAll('[data-source-line]')].filter(line => line.querySelector('[type=checkbox]').checked)
+    .map(line => ({block:Number(line.dataset.sourceBlock),line:Number(line.dataset.sourceLine),
+      quantity:numericValue(line,'order_source_quantity')}));
+  return {order_lines, order_from:{id:computation,version:Number(derived.dataset.version),lines}};
+}
+
+function warehouseEditorFields(lines) {
+  return lines.map((line,index) => materialLine(line) ? `<fieldset class="drawer-group fields two" data-material-index="${index}">
+    <legend>${formEscape(line.description)}</legend>
+    <p class="wide muted">${formEscape(serviceLineTypes[line.type])} · ${numberFormat.format(line.quantity)}${line.equipment ? ' · ' + formEscape(line.equipment) : ''}</p>
+    ${orderSelect('material_status','Estado de Almacén',line.warehouse_status ?? 'pending',Object.entries(warehouseLabels))}
+    ${fieldText('material_warehouse_by','Quién confirmó desde Almacén',line.warehouse_by)}
+    ${fieldText('material_missing','Detalle de faltantes',line.missing_note,350)}
+    ${fieldText('material_received','Recibió (técnico)',line.received_by)}
+    ${fieldText('material_returned','Devolución recibida por',line.returned_by)}
+  </fieldset>` : '').join('');
+}
+
+function readWarehouseEditor(form) {
+  return [...form.querySelectorAll('[data-material-index]')].map(line => ({
+    index:Number(line.dataset.materialIndex), status:inputValue(line,'material_status'),
+    warehouse_by:inputValue(line,'material_warehouse_by'),missing_note:inputValue(line,'material_missing'),
+    received_by:inputValue(line,'material_received'),returned_by:inputValue(line,'material_returned'),
+  }));
+}
+
+
+const reportLabels = {
+  'Solicitar cotización':'Cotización', 'Pedir servicio':'Pedido de servicio',
+  'Agendar visita':'Visita técnica', 'Pendiente técnico':'Pendiente técnico',
+  'Solicitar facturación':'Solicitud de facturación',
+};
+const reportName = action => (reportLabels[action.kind] ?? action.kind) + ' #' + action.id;
+const reportDate = new Intl.DateTimeFormat('es-AR', {timeZone:'America/Argentina/Buenos_Aires', dateStyle:'short', timeStyle:'short'});
+const reportWhen = value => {
+  if (!value) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value.split('-').reverse().join('/');
+  const date = new Date(value);
+  return Number.isFinite(date.valueOf()) ? reportDate.format(date) : String(value);
+};
+
+function caseRelationships(row) {
+  const actions = new Map(row.actions.map(action => [action.id,action]));
+  const relations = [];
+  const linked = new Set();
+  for (const action of row.actions) {
+    const work = action.workflow ?? {};
+    const source = actions.get(action.source_action_id || action.service_order_id);
+    if (source) {
+      relations.push([reportName(source), reportName(action)]);
+      linked.add(source.id);
+      linked.add(action.id);
+    }
+    if (work.order_computation_id) {
+      relations.push(['Cómputo #' + work.order_computation_id + ' v' + work.order_computation_version, reportName(action)]);
+      linked.add(action.id);
+    }
+    const warehouse = warehouseStatus(work.order_lines);
+    if (warehouse) {
+      relations.push([reportName(action), 'Almacén · ' + warehouseLabels[warehouse]]);
+      linked.add(action.id);
+    }
+  }
+  return {relations, direct:row.actions.filter(action => !linked.has(action.id)).map(reportName)};
+}
+
+// El PDF usa la codificación WinAnsi de las fuentes estándar.
+const reportWinAnsi = '€\u0000‚ƒ„…†‡ˆ‰Š‹Œ\u0000Ž\u0000\u0000‘’“”•–—˜™š›œ\u0000žŸ';
+function reportCharacters(value) {
+  return Array.from(String(value ?? '').replace(/→/g,'->').replace(/\u00a0/g,' '), character => {
+    const code = character.codePointAt(0);
+    if ((code >= 32 && code <= 126) || (code >= 160 && code <= 255) || reportWinAnsi.includes(character) || character === '\n') return character;
+    if (character === '\t') return ' ';
+    return '[U+' + code.toString(16).toUpperCase() + ']';
+  }).join('');
+}
+
+function pdfText(value) {
+  return '<' + Array.from(value, character => {
+    const special = reportWinAnsi.indexOf(character);
+    return (special >= 0 ? 128 + special : character.charCodeAt(0)).toString(16).padStart(2,'0');
+  }).join('') + '>';
+}
+
+function wrapReport(value, size, width) {
+  const limit = Math.floor(width / (size * 0.57));
+  return reportCharacters(value).split('\n').flatMap(paragraph => {
+    const lines = [];
+    let line = '';
+    for (const word of paragraph.trim().split(/\s+/)) {
+      if (line && line.length + word.length + 1 > limit) {
+        lines.push(line);
+        line = '';
+      }
+      if (word.length > limit) {
+        for (let start=0; start<word.length; start+=limit) lines.push(word.slice(start,start+limit));
+      } else line += (line ? ' ' : '') + word;
+    }
+    if (line || !lines.length) lines.push(line);
+    return lines;
+  });
+}
+
+function writePdf(pages) {
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Count ' + pages.length + ' /Kids [' + pages.map((_,index) => (5 + index*2) + ' 0 R').join(' ') + '] >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+  ];
+  for (const commands of pages) {
+    const contents = commands.join('\n') + '\n';
+    objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' +
+      (objects.length + 2) + ' 0 R >>', '<< /Length ' + contents.length + ' >>\nstream\n' + contents + 'endstream');
+  }
+  let pdf = '%PDF-1.4\n% Aercom Servicios\n';
+  let xref = 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n';
+  for (const [index,object] of objects.entries()) {
+    xref += String(pdf.length).padStart(10, '0') + ' 00000 n \n';
+    pdf += (index + 1) + ' 0 obj\n' + object + '\nendobj\n';
+  }
+  return new TextEncoder().encode(pdf + xref + 'trailer\n<< /Root 1 0 R /Size ' + (objects.length + 1) + ' >>\nstartxref\n' + pdf.length + '\n%%EOF\n');
+}
+
+function casePdf(row) {
+  const pages = [];
+  const width = 515;
+  let y;
+  let commands;
+  const text = (value,x,baseline,size,bold = false,color = '0.09 0.15 0.24') => {
+    commands.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${color} rg 1 0 0 1 ${x} ${baseline} Tm ${pdfText(value)} Tj ET`);
+  };
+  function newPage() {
+    commands = [];
+    pages.push(commands);
+    commands.push('0.03 0.16 0.31 rg 0 782 595 60 re f');
+    text('AERCOM SERVICIOS',40,809,15,true,'1 1 1');
+    text('Reporte del caso #' + row.id,40,791,10,false,'0.83 0.9 0.97');
+    text('Caso #' + row.id + '   |   Página ' + pages.length,40,24,9,false,'0.32 0.4 0.49');
+    y = 762;
+  }
+  function ensure(height) { if (y - height < 48) newPage(); }
+  function paragraph(value, {size = 10, bold = false, space = 4, indent = 0, color} = {}) {
+    const step = size + 4;
+    for (const line of wrapReport(value,size,width-indent)) {
+      ensure(step);
+      text(line,40+indent,y,size,bold,color);
+      y -= step;
+    }
+    y -= space;
+  }
+  function section(title) {
+    ensure(42);
+    y -= 8;
+    paragraph(title,{size:13,bold:true,color:'0.03 0.35 0.6'});
+  }
+  const field = (label,value) => { if (value != null && value !== '') paragraph(label + ': ' + value); };
+  function arrow(from, to) {
+    ensure(47);
+    const height = 34;
+    commands.push(`0.89 0.94 0.98 rg 40 ${y-height} 224 ${height} re f 331 ${y-height} 224 ${height} re f`);
+    const mid = y-17;
+    commands.push(`0.03 0.35 0.6 RG 1.2 w 270 ${mid} m 325 ${mid} l S
+      320 ${mid+4} m 325 ${mid} l 320 ${mid-4} l S`);
+    wrapReport(from,10,205).forEach((line,index) => text(line,48,y-14-index*12,10,true));
+    wrapReport(to,10,205).forEach((line,index) => text(line,339,y-14-index*12,10,true));
+    y -= 42;
+  }
+  newPage();
+  paragraph(row.subject,{size:21,bold:true,space:8});
+  const state = row.closed_at ? 'Cerrado' : row.without_pending ? 'Sin pendientes' : 'Abierto';
+  field('Estado',state);
+  field('Trabajo',row.work_reference);
+  field('Cliente u origen',row.client);
+  field('Planta o ubicación',row.equipment_plant);
+  field('Equipo',[row.equipment,row.equipment_reference].filter(Boolean).join(' · '));
+  field('Responsable del caso',row.owner || 'Sin asignar');
+  field('Alta',reportWhen(row.created_at));
+  field('Cierre',reportWhen(row.closed_at));
+  if (row.next?.kind) field('Próxima acción',reportName(row.next) + ' · ' + (row.next.owner || 'Sin asignar'));
+
+  section('Mapa de relaciones');
+  const map = caseRelationships(row);
+  for (const [parent,child] of map.relations) arrow(parent,child);
+  if (map.direct.length) paragraph('Acciones directas del caso: ' + map.direct.join(' · '));
+  if (!map.direct.length && !map.relations.length) paragraph('Sin acciones registradas para este alcance.');
+
+  section('Pendientes');
+  const pending = !row.closed_at ? row.actions.filter(action => action.status !== 'Completada') : [];
+  if (!pending.length) paragraph('Sin pendientes visibles.');
+  for (const action of pending) paragraph([reportName(action),action.status,action.owner,reportWhen(action.due_date),
+    action.waiting_for && 'En espera de ' + action.waiting_for].filter(Boolean).join(' · '));
+  section('Detalle de acciones');
+  if (!row.actions.length) paragraph('Sin acciones para mostrar.');
+  for (const action of row.actions) {
+    const work = action.workflow ?? {};
+    ensure(58);
+    paragraph(reportName(action),{size:11,bold:true});
+    field('Estado', action.status === 'Completada' ? (action.kind === 'Agendar visita' ? 'Realizada' : 'Lista') : action.status);
+    field(action.kind === 'Agendar visita' ? 'Técnico' : 'Responsable',action.owner);
+    field('Fecha prevista',[reportWhen(action.due_date),action.start_time,action.end_time].filter(Boolean).join(' · '));
+    field('Servicio y lugar',[action.service,action.visit_location,action.shift].filter(Boolean).join(' · '));
+    field('Desde',reportWhen(action.pending_since));
+    field('Resultado registrado',[action.completed_by,reportWhen(action.completed_at)].filter(Boolean).join(' · '));
+    field('Detalle',action.note);
+    field('Observación',action.observation);
+    const labels = action.kind === 'Solicitar facturación' ? billingLabels : action.kind === 'Pedir servicio' ? serviceOrderLabels :
+      {quote_stage:'Etapa',quote_reference:'Presupuesto en SAP',quote_purchase_order:'OC'};
+    if (action.kind === 'Solicitar facturación') field('Tipo de factura',work.billing_type === 'monthly' ? 'Facturación mensual de abono' : 'Facturar un trabajo');
+    for (const [key,label] of Object.entries(labels)) field(label,work[key]);
+    if (action.kind === 'Solicitar cotización') {
+      field('Seguimiento',action.followup_owner);
+      field('Horas totales',action.quote_hours);
+      field('Repuestos',action.quote_parts);
+      field('Adicionales',action.quote_extras);
+    }
+    if (work.order_computation_id) field('Origen','Cómputo #' + work.order_computation_id + ' · versión ' + work.order_computation_version);
+    for (const line of work.order_lines ?? []) {
+      paragraph([serviceLineTypes[line.type],line.description,'Cantidad ' + line.quantity,line.equipment,
+        line.sap_code && 'SAP ' + line.sap_code,line.original_code && 'Original ' + line.original_code,line.reason,
+        warehouseLabels[line.warehouse_status],line.missing_note,line.warehouse_by,reportWhen(line.warehouse_at),
+        line.received_by && 'Recibió ' + line.received_by + ' · ' + reportWhen(line.received_at),
+        line.returned_by && 'Devolución ' + line.returned_by + ' · ' + reportWhen(line.returned_at),
+      ].filter(Boolean).join(' · '),{indent:10});
+    }
+    y -= 4;
+  }
+
+  section('Índice de adjuntos');
+  const files = row.actions.flatMap(action => (action.attachments ?? []).map(file => ({action,file})));
+  if (!files.length) paragraph('Sin adjuntos para este alcance.');
+  for (const {action,file} of files) paragraph(reportName(action) + ' · ' + file.name + ' · ' + file.size + ' bytes');
+  section('Historial');
+  if (!row.history.length) paragraph('Sin eventos disponibles para este perfil.');
+  for (const event of row.history) {
+    ensure(39);
+    paragraph([reportWhen(event.timestamp),event.author].filter(Boolean).join(' · '),{bold:true});
+    paragraph(event.description,{space:7});
+  }
+  return writePdf(pages);
+}
+
+
 const page = document.querySelector('#page');
 const nav = document.querySelector('#nav');
 const account = document.querySelector('#account');
@@ -1066,8 +2137,9 @@ function signInPage() {
     </form>
     <p class="auth-help">Si necesitás recuperar el acceso, contactá a Sistemas.</p>`;
   bindForm(panel.querySelector('form'), async data => {
-    await api('login', 'POST', data);
-    location.reload();
+    const profile = await api('login', 'POST', data);
+    if (path === '/' && !profile.must_change) openProfileHome('/inicio');
+    else location.reload();
   });
 }
 
@@ -1094,7 +2166,7 @@ function passwordPage() {
   bindForm(page.querySelector('form'), async ({current,password,confirmation}) => {
     if (password !== confirmation) throw new Error('Las contraseñas nuevas deben coincidir.');
     await api('password', 'POST', {current,password});
-    if (path === '/mi-cuenta') openProfileHome('/');
+    if (path === '/mi-cuenta' || path === '/' || path === '/inicio') openProfileHome('/inicio');
     else location.reload();
   });
 }
@@ -1120,7 +2192,8 @@ async function choosePerson({ changing = false } = {}) {
       try {
         await api(route, 'POST', data);
         casePageDrafts?.release();
-        location.reload();
+        if (route === 'selection' && path === '/') openProfileHome('/inicio');
+        else location.reload();
       } catch (error) {
         picker.querySelector('.error').textContent = error.message;
         enabled.forEach(control => { control.disabled = false; });
@@ -1192,7 +2265,9 @@ const trackingOwner = row => row.next?.owner || row.owner || '';
 
 function matchesCase(row, filters) {
   const responsible = trackingOwner(row);
-  return filterMatches(filters.query, '#' + row.id, row.subject, row.client, row.equipment) &&
+  const text = !filters.query?.trim() || (row.search_entries ? findCaseMatches(row.search_entries,filters.query).length :
+    filterMatches(filters.query, '#' + row.id, row.subject, row.client, row.equipment));
+  return Boolean(text) &&
     (!filters.kind || row.kind === filters.kind) &&
     (filters.status === 'daily'
       ? hasCaseFilters(filters) || caseState(row) === 'open'
@@ -1201,20 +2276,67 @@ function matchesCase(row, filters) {
 }
 
 function bindFilters(form, render) {
+  let previous;
+  const update = () => {
+    const state = JSON.stringify(formData(form));
+    if (state === previous) return;
+    previous = state;
+    render();
+  };
   form.addEventListener('submit', event => event.preventDefault());
-  for (const event of ['input','change']) form.addEventListener(event, render);
-  form.addEventListener('reset', () => requestAnimationFrame(render));
+  for (const event of ['input','change']) form.addEventListener(event, update);
+  form.addEventListener('reset', () => requestAnimationFrame(update));
+}
+
+function workState(key, value) {
+  try {
+    const name = 'aercom-work:' + activePerson.id + ':' + key;
+    if (value === undefined) return JSON.parse(sessionStorage.getItem(name));
+    sessionStorage.setItem(name, JSON.stringify(value));
+  } catch { return null; }
+}
+
+function rememberCaseLink(remember) {
+  const route = path + pageLocation.search;
+  window.addEventListener('pagehide', remember);
+  page.addEventListener('click', event => {
+    const match = /^(?:#)?\/casos\/(\d+)(?:[?#]|$)/.exec(event.target.closest('a[href]')?.getAttribute('href') ?? '');
+    if (!match) return;
+    remember();
+    workState('return', {caseId:match[1], route, path});
+  });
+}
+
+function rememberList(filters, render) {
+  const route = path + pageLocation.search;
+  const saved = workState(route);
+  rememberCaseLink(() => {
+    const fields = formData(filters);
+    for (const checkbox of filters.querySelectorAll('input[type="checkbox"][name]')) fields[checkbox.name] = checkbox.checked;
+    workState(route, {fields, scroll:scrollY});
+  });
+  if (!saved) return;
+  for (const [name,value] of Object.entries(saved.fields ?? {})) {
+    const control = filters.elements.namedItem(name);
+    if (!control) continue;
+    if (control.type === 'checkbox') control.checked = Boolean(value);
+    else control.value = value;
+  }
+  render();
+  requestAnimationFrame(() => window.scrollTo(0, saved.scroll));
 }
 const resultText = (count, singular, plural) => count + ' ' + (count === 1 ? singular : plural);
 
-async function casesPage() {
-  page.innerHTML = heading('Casos', 'Seguimiento de pedidos de Servicios', `<a class="button primary" href="#/nuevo">${icon('plus')} Nuevo caso</a>`) +
-    `<div class="work-links" aria-label="Accesos rápidos"><a href="#/mis-pendientes">Mis pendientes ${icon('arrow-right')}</a>
+async function casesPage(searchMode = false) {
+  const mayCreate = visibleViews(activePerson).includes('/');
+  page.innerHTML = heading(searchMode ? 'Buscar casos' : 'Casos', 'Seguimiento de pedidos de Servicios',
+    mayCreate ? `<a class="button primary" href="#/nuevo">${icon('plus')} Nuevo caso</a>` : '') +
+    `<div class="work-links" aria-label="Accesos rápidos"><a href="#/mis-pendientes">Mi trabajo ${icon('arrow-right')}</a>
       <a href="#/pedidos">Pedidos de servicio ${icon('arrow-right')}</a><a href="#/agenda">Ver agenda ${icon('arrow-right')}</a></div>` +
     syncNotice + `<section class="panel"><form class="filters" id="case-filters">
-      <label class="filter-search">Buscar casos<input type="search" name="query" placeholder="Cliente, asunto, equipo o número"></label>
+      <label class="filter-search">Buscar casos<input type="search" name="query" placeholder="Caso, trabajo, cliente, equipo, presupuesto, pedido, OC o factura"></label>
       <label>Tipo<select name="kind"><option value="">Todos</option><option>Abonado</option><option>Tercero</option><option>Flota de alquiler</option><option>Stock para venta</option></select></label>
-      <label>Estado<select name="status" aria-describedby="case-filter-scope"><option value="daily">Seguimiento diario</option><option value="">Todos</option><option value="open">Abiertos</option><option value="done">Sin pendientes</option><option value="closed">Cerrados</option></select></label>
+      <label>Estado<select name="status" aria-describedby="case-filter-scope"><option value="daily">Seguimiento diario</option><option value=""${searchMode ? ' selected' : ''}>Todos</option><option value="open">Abiertos</option><option value="done">Sin pendientes</option><option value="closed">Cerrados</option></select></label>
       <label>Responsable de seguimiento<select name="owner" id="case-owner" aria-describedby="case-filter-owner"><option value="">Todos</option><option value="unassigned">Sin asignar</option></select></label>
       <button type="reset" class="reset-filter">Limpiar filtros</button>
     </form><div class="case-filter-help">
@@ -1227,6 +2349,16 @@ async function casesPage() {
   const scope = page.querySelector('#case-filter-scope');
   let cases = [];
   let snapshot;
+  const matchList = (row, query) => {
+    const entries = findCaseMatches(row.search_entries ?? [], query);
+    if (!entries.length) return '';
+    const renderEntry = entry => {
+      const label = h(entry.label + ' · ' + entry.value);
+      return `<li>${entry.action_id ? `<a href="${actionHref(row.id,entry.action_id)}">${label}</a>` : label}</li>`;
+    };
+    return `<ul class="search-matches">${entries.slice(0,4).map(renderEntry).join('')}</ul>` + (entries.length > 4 ?
+      `<details class="search-matches"><summary>Más coincidencias</summary><ul>${entries.slice(4).map(renderEntry).join('')}</ul></details>` : '');
+  };
   function render() {
     const values = formData(filters);
     scope.hidden = values.status !== 'daily';
@@ -1238,14 +2370,14 @@ async function casesPage() {
     const label = resultText(rows.length, 'caso', 'casos');
     if (count.textContent !== label) count.textContent = label;
     list.innerHTML = rows.length ? `<table class="work-table"><thead><tr><th>Caso</th><th>Cliente o equipo propio</th><th>Estado</th><th>Próxima acción</th></tr></thead>
-      <tbody>${rows.map(row => `<tr><td><a href="#/casos/${row.id}">${h(row.subject)}</a><small class="row-meta">#${row.id}</small></td>
+      <tbody>${rows.map(row => `<tr><td><a href="#/casos/${row.id}">${h(row.subject)}</a><small class="row-meta">#${row.id}${row.work_reference ? ' · Trabajo ' + h(row.work_reference) : ''}</small>${matchList(row,values.query)}</td>
       <td data-label="Cliente o equipo propio">${h(row.internal_equipment_id ? row.equipment : row.client)}<small class="row-meta">${h(row.kind)}</small></td><td data-label="Estado">${caseStatus(row)}</td>
       <td data-label="Próxima acción">${row.next ? `<strong>${h(existingActionLabel(row.next.kind) || 'Por definir')}</strong>` : '—'}
       <small class="row-meta">${row.next?.kind && row.next.owner ? 'Acción' : 'Caso'} · ${h(trackingOwner(row) || 'Sin asignar')}${row.next?.pending_since ? ' · Desde ' + displayDate(row.next.pending_since) : ''}</small></td></tr>`).join('')}</tbody></table>`
       : `<p class="empty-state">${cases.length ? 'No hay casos que coincidan con los filtros.' : 'Todavía no hay casos. Podés crear el primero desde Nuevo caso.'}</p>`;
   }
   async function refresh() {
-    const latest = await api('cases');
+    const latest = await api('case-search' + (searchMode ? '' : '?scope=cases'));
     const state = JSON.stringify(latest);
     if (state === snapshot) return;
     cases = latest;
@@ -1261,6 +2393,7 @@ async function casesPage() {
   }
   bindFilters(filters, render);
   await refresh();
+  rememberList(filters, render);
   poll(refresh, page.querySelector('#sync-notice'));
 }
 
@@ -1268,15 +2401,16 @@ function caseInputs({ clients, users }, row = {}) {
   const responsible = row.id
     ? `<label>Responsable<select name="owner_id" required><option value="" disabled ${row.owner_id ? '' : 'selected'}>Elegir responsable</option>${userOptions(users, row.owner_id, row.owner)}</select></label>`
     : `<p class="muted wide owner-context">Responsable inicial: <strong>${h(activePerson.name)}</strong></p>`;
+  const reference = `<label>Número de trabajo (opcional)<input name="work_reference" maxlength="120" value="${h(row.work_reference)}"></label>`;
   if (row.internal_equipment_id) return `<div class="wide unit-context"><strong>${h(row.equipment)}</strong><small>${h(row.kind)}</small></div>
     <input type="hidden" name="internal_equipment_id" value="${row.internal_equipment_id}">
     <label class="wide">Asunto<input name="subject" required maxlength="180" value="${h(row.subject)}"></label>
-    ${responsible}`;
+    ${reference}${responsible}`;
   return `<label class="wide">Cliente<select name="client_id" required><option value="">Seleccionar cliente</option>${clientOptions(clients, row.client_id)}</select></label>
     <label class="wide">Asunto<input name="subject" required maxlength="180" value="${h(row.subject)}"></label>
     <label data-equipment hidden>Equipo registrado<select name="equipment_id"><option value="">Sin seleccionar</option></select></label>
     <label>Equipo (opcional)<input name="equipment" maxlength="160" value="${h(row.equipment_id ? '' : row.equipment)}"></label>
-    ${responsible}`;
+    ${reference}${responsible}`;
 }
 
 const equipmentLabel = row => [row.name, row.plant, row.reference].filter(Boolean).join(' · ');
@@ -1373,6 +2507,7 @@ const quickActionDetails = {
   'Pedir servicio': { owner: 'Responsable de Coordinación', note: 'Qué servicio hay que hacer', icon: 'clipboard-list', label: 'Pedido de servicio' },
   'Agendar visita': { owner: 'Técnico', note: 'Indicaciones para el técnico (opcional)', icon: 'calendar-days', label: 'Visita técnica' },
   'Solicitar facturación': { owner: 'Responsable de Administración', note: 'Qué hay que facturar', icon: 'receipt-text', label: 'Solicitud de facturación' },
+  'Pendiente técnico': { owner: 'Responsable de Oficina', note: 'Qué queda pendiente', icon: 'wrench', label: 'Pendiente técnico' },
 };
 
 const actionIcon = kind => icon(quickActionDetails[kind]?.icon ?? 'clipboard-list');
@@ -1430,6 +2565,50 @@ function quoteInputs(action = {}, grouped = false) {
   return hours + content + '<p class="wide quote-selection-error" role="alert" hidden></p>';
 }
 
+function workflowGroup(title, fields, grouped) {
+  return grouped ? `<fieldset class="fields two drawer-group"><legend>${title}</legend>${fields}</fieldset>` :
+    `<fieldset class="fields two wide drawer-group"><legend>${title}</legend>${fields}</fieldset>`;
+}
+
+function uploadField(category, label) {
+  return `<div class="wide"><label class="quote-picker">${label}<input type="file" data-quote-files="${category}" multiple>
+    <small>Hasta 5 MB por archivo y 15 MB en total.</small></label><ul class="file-list" data-selected-files="${category}" hidden></ul></div>`;
+}
+
+function billingInputs(action, context, grouped) {
+  const details = action?.workflow ?? {billing_budget:context.source?.workflow?.order_budget_number};
+  const text = (name, classes = '') => `<label class="${classes}">${billingLabels[name]}<input name="${name}" maxlength="180" value="${h(details[name])}"></label>`;
+  return workflowGroup('Datos de facturación', `
+    <label>Tipo de solicitud<select name="billing_type"><option value="work">Facturar un trabajo</option>
+      ${context.kind === 'Abonado' ? `<option value="monthly"${details.billing_type === 'monthly' ? ' selected' : ''}>Facturación mensual de abono</option>` : ''}</select></label>
+    <label data-monthly hidden>Período del abono<input type="month" name="billing_period" value="${h(details.billing_period)}"></label>
+    ${text('billing_budget')}${text('billing_cost_center')}
+    <label class="wide">Correo del cliente para la factura<input name="billing_emails" maxlength="500" autocomplete="off" value="${h(details.billing_emails)}">
+      <small>Separá varias direcciones con punto y coma.</small></label>
+    <label>Tipo de cambio<select name="billing_exchange"><option value="">Sin indicar</option>
+      ${['Divisa','Billete','Pesos'].map(value => `<option${value === details.billing_exchange ? ' selected' : ''}>${value}</option>`).join('')}</select></label>`, grouped) +
+    workflowGroup('Requisitos y documentación', `${text('billing_oc')}${text('billing_hes')}${text('billing_portal','wide')}
+      ${uploadField('budget','Archivo del presupuesto')}${uploadField('attachment','Adjuntos de facturación')}
+      <label class="wide">Observaciones de facturación<textarea name="billing_observations" rows="2" maxlength="3000">${h(details.billing_observations)}</textarea></label>
+      <p class="wide quote-selection-error" role="alert" hidden></p>`, grouped);
+}
+
+function bindBillingInputs(form) {
+  const type = form.elements.billing_type;
+  if (!type) return;
+  const period = form.elements.billing_period;
+  const update = () => {
+    const monthly = type.value === 'monthly';
+    form.querySelector('[data-monthly]').hidden = !monthly;
+    period.required = monthly;
+  };
+  type.addEventListener('change', update);
+  update();
+}
+
+const invoiceReferenceInput = action => `<label class="wide">Referencia de factura emitida en SAP (opcional)
+  <input name="billing_invoice" maxlength="180" value="${h(action.workflow?.billing_invoice)}"></label>`;
+
 const quoteNumber = value => value == null ? '' : value.toLocaleString('es-AR', {maximumFractionDigits:15});
 const photoTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
@@ -1474,9 +2653,9 @@ function previewQuotePhoto(event) {
 
 function bindQuoteInputs(form, existing = []) {
   const total = form.querySelector('[data-quote-total]');
-  if (!total) return;
   const {quote_technicians: technicians, quote_hours_per_technician: hours, quote_parts: parts} = form.elements;
   const inputs = [...form.querySelectorAll('[data-quote-files]')];
+  if (!inputs.length) return;
   const selected = new Map(inputs.map(input => [input.dataset.quoteFiles, []]));
   const warning = form.querySelector('.quote-selection-error');
   form.quoteAttachments = existing;
@@ -1487,9 +2666,11 @@ function bindQuoteInputs(form, existing = []) {
       ? quoteNumber(technicians.valueAsNumber * hours.valueAsNumber)
       : !technicians.value && !hours.value ? total.dataset.legacy : '';
   }
-  technicians.addEventListener('input', calculate);
-  hours.addEventListener('input', calculate);
-  calculate();
+  if (total) {
+    technicians.addEventListener('input', calculate);
+    hours.addEventListener('input', calculate);
+    calculate();
+  }
 
   function display(category) {
     const input = inputs.find(input => input.dataset.quoteFiles === category);
@@ -1554,7 +2735,7 @@ function bindQuoteInputs(form, existing = []) {
     }
     warning.hidden = true;
   };
-  parts.addEventListener('paste', event => {
+  parts?.addEventListener('paste', event => {
     const photos = [...(event.clipboardData?.files ?? [])].filter(file => file.type.startsWith('image/'));
     if (!photos.length) return;
     event.preventDefault();
@@ -1581,32 +2762,118 @@ async function selectedQuoteFiles(form) {
   return encoded;
 }
 
-function quoteDetails(action) {
-  const fields = [['Cantidad de técnicos', quoteNumber(action.quote_technicians)],
-    ['Horas por técnico', quoteNumber(action.quote_hours_per_technician)], ['Horas totales', quoteNumber(action.quote_hours)],
-    ['Repuestos', action.quote_parts], ['Adicionales', action.quote_extras]]
-    .filter(([,value]) => value);
-  const files = action.attachments ?? [];
-  const photos = files.filter(file => file.category === 'parts');
-  const documents = files.filter(file => file.category === 'attachment');
+function attachmentGroup(action, label, category) {
+  const items = (action.attachments ?? []).filter(file => file.category === category);
+  const photo = category === 'parts';
   const url = file => h(isDemo ? `data:${file.mime};base64,${file.data}` :
     `/api/cases/${action.case_id}/actions/${action.id}/attachments/${file.id}`);
-  const section = (label, items, photo = false) => items.length ? `<section class="quote-files"><h4>${label}</h4>
+  return items.length ? `<section class="quote-files"><h4>${label}</h4>
     <ul class="file-list">${items.map(file => `<li class="quote-file">
       ${photo ? `<button type="button" class="file-thumb" data-preview-photo="${h(file.name)}" aria-label="Ver foto ${h(file.name)}">
         <img src="${url(file)}" alt="" loading="lazy"></button>` : `<span class="case-symbol">${icon(fileIcon(file.name))}</span>`}
       <span class="file-meta"><strong title="${h(file.name)}">${h(file.name)}</strong><small>${fileSize(file.size)}</small></span>
       <a class="button" href="${url(file)}${isDemo || !photo ? '' : '?download'}" download="${h(file.name)}" aria-label="Descargar ${h(file.name)}">Descargar</a>
       </li>`).join('')}</ul></section>` : '';
-  return (fields.length ? `<dl class="quote-details">${fields.map(([label,value]) =>
-    `<div class="${['Repuestos', 'Adicionales'].includes(label) ? 'wide' : ''}"><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>` : '') +
-    section('Fotos de repuestos', photos, true) + section('Adjuntos', documents);
 }
 
-function actionInputs(choices, action, kind = action?.kind, grouped = false) {
+function quoteDetails(action) {
+  const work = action.workflow ?? {};
+  const fields = [['Cantidad de técnicos', quoteNumber(action.quote_technicians)],
+    ['Horas por técnico', quoteNumber(action.quote_hours_per_technician)], ['Horas totales', quoteNumber(action.quote_hours)],
+    ['Etapa',work.quote_stage],['Presupuesto en SAP',work.quote_reference], ['OC',work.quote_purchase_order],
+    ['Seguimiento',action.followup_owner], ['Repuestos', action.quote_parts], ['Adicionales', action.quote_extras]].filter(([,value]) => value);
+  return (fields.length ? `<dl class="quote-details">${fields.map(([label,value]) =>
+    `<div class="${['Repuestos', 'Adicionales'].includes(label) ? 'wide' : ''}"><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>` : '') +
+    attachmentGroup(action, 'Fotos de repuestos', 'parts') + attachmentGroup(action, 'Adjuntos', 'attachment');
+}
+
+function quoteTrackingFields(choices, action, grouped) {
+  const details = action?.workflow ?? {};
+  return workflowGroup('Seguimiento de la cotización', `
+    <label>Etapa<select name="quote_stage"><option value="">Por preparar</option>
+      ${quoteStages.map(stage => `<option${stage === details.quote_stage ? ' selected' : ''}>${stage}</option>`).join('')}</select></label>
+    <label>Responsable de seguimiento<select name="quote_followup_owner_id"><option value="">Responsable de la solicitud</option>
+      ${userOptions(choices.users.filter(user => user.role === 'office'), details.quote_followup_owner_id, action?.followup_owner)}</select></label>
+    <label>Presupuesto en SAP<input name="quote_reference" maxlength="180" value="${h(details.quote_reference)}"></label>
+    <label>OC (si corresponde)<input name="quote_purchase_order" maxlength="180" value="${h(details.quote_purchase_order)}"></label>`, grouped);
+}
+
+function billingDetails(action) {
+  const details = action.workflow ?? {};
+  const fields = [['Tipo', details.billing_type === 'monthly' ? 'Facturación mensual de abono' : 'Facturar un trabajo'],
+    ...Object.entries(billingLabels).map(([key,label]) => [label, details[key]])].filter(([,value]) => value);
+  return `<dl class="quote-details">${fields.map(([label,value]) => `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>` +
+    attachmentGroup(action, 'Archivos del presupuesto', 'budget') + attachmentGroup(action, 'Adjuntos de facturación', 'attachment');
+}
+
+function preparedMail(row, action, warehouse = false) {
+  const order = action.workflow ?? {};
+  const recipients = (warehouse ? order.order_warehouse_email : action.owner_email) ?? '';
+  const link = (isDemo ? location.origin + location.pathname : location.origin) + actionHref(row.id, action.id);
+  const subject = warehouse ? 'Pedido de servicio Nº ' + (order.order_number || action.id) :
+    existingActionLabel(action.kind) + ' · Caso #' + row.id;
+  const parts = warehouse ? order.order_lines.filter(materialLine).slice(0,12).map(line =>
+    line.quantity + ' × ' + line.description + (line.sap_code ? ' · SAP ' + line.sap_code : '')) : [];
+  const body = [subject, row.client + ' · ' + row.subject, action.note?.slice(0,700), ...parts, link].filter(Boolean).join('\r\n');
+  const destination = recipients.split('; ').map(address => encodeURIComponent(address)).join(',');
+  return `<a class="button" href="mailto:${destination}?subject=${h(encodeURIComponent(subject))}&amp;body=${h(encodeURIComponent(body))}">
+    ${warehouse ? 'Preparar correo a Almacén' : 'Preparar correo'}</a>`;
+}
+
+function serviceOrderDetails(action) {
+  const order = action.workflow ?? {};
+  const lines = order.order_lines ?? [];
+  const status = warehouseStatus(lines);
+  const values = Object.entries(serviceOrderLabels).filter(([key]) => key !== 'order_warehouse_email')
+    .map(([key,label]) => [label, order[key]]).filter(([,value]) => value);
+  return (values.length ? `<dl class="quote-details">${values.map(([label,value]) =>
+    `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>` : '') +
+    (order.order_computation_id ? `<p>Cómputo #${order.order_computation_id} · versión ${order.order_computation_version}</p>` : '') +
+    `<p><strong>Almacén</strong> · ${status ? warehouseLabels[status] : 'Circuito directo'}</p>` +
+    (lines.length ? `<ul class="record-list order-lines">${lines.map(line => `<li><div><strong>${h(line.description)}</strong>
+      <span>${h(serviceLineTypes[line.type])} · ${quoteNumber(line.quantity)}${line.equipment ? ' · ' + h(line.equipment) : ''}</span>
+      <span>${h([line.sap_code && 'SAP ' + line.sap_code,line.original_code && 'Original ' + line.original_code].filter(Boolean).join(' · '))}</span>
+      ${materialLine(line) ? `<small>${warehouseLabels[line.warehouse_status ?? 'pending']}${line.warehouse_by ? ' · ' + h(line.warehouse_by) + ' · ' + displayDate(line.warehouse_at) : ''}
+        ${line.missing_note ? ' · ' + h(line.missing_note) : ''}</small>` : ''}
+      ${line.received_by ? `<small>Recibió ${h(line.received_by)} · ${displayDate(line.received_at)}</small>` : ''}
+      ${line.returned_by ? `<small>Devolución ${h(line.returned_by)} · ${displayDate(line.returned_at)}</small>` : ''}
+      </div></li>`).join('')}</ul>` : '');
+}
+
+function actionTools(row, action) {
+  const quote = action.kind === 'Solicitar cotización';
+  const order = action.kind === 'Pedir servicio';
+  const bill = action.kind === 'Solicitar facturación';
+  const materials = order && warehouseStatus(action.workflow?.order_lines);
+  return `<div class="buttons action-tools">
+    ${quote || order || bill ? preparedMail(row,action) : ''}
+    ${quote ? `<button type="button" data-open-computations="${action.id}">Cómputos de presupuesto</button>` : ''}
+    ${quote && !row.closed_at && action.workflow?.quote_stage === 'Aprobada' && visibleViews(activePerson).includes('/cotizaciones')
+      ? `<button type="button" class="primary" data-quote-handoff="${action.id}">Pasar a Coordinación</button>` : ''}
+    ${order ? `<button type="button" data-download-order="${action.id}">Descargar pedido de servicio</button>` : ''}
+    ${materials ? preparedMail(row,action,true) : ''}
+    ${materials && !row.closed_at && action.status !== 'Completada' && action.canEdit !== false
+      ? `<button type="button" data-order-materials="${action.id}">Almacén y recepción</button>` : ''}
+    ${order && !row.closed_at && visibleViews(activePerson).includes('/facturacion')
+      ? `<button type="button" data-order-invoice="${action.id}">Solicitar facturación del pedido</button>` : ''}
+  </div>`;
+}
+
+function downloadWorkflowFile(bytes, type, filename) {
+  const url = URL.createObjectURL(new Blob([bytes], {type}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function actionInputs(choices, action, kind = action?.kind, grouped = false, context = {}) {
   const quick = quickActionDetails[kind];
   const visit = kind === 'Agendar visita';
-  const owners = visit ? techniciansOnly(choices.users) : choices.users;
+  const owners = visit ? techniciansOnly(choices.users) : context.handoff ? choices.users.filter(user => user.can_coordinate) : choices.users;
   const states = choices.actionStatuses.filter(status => !quick || status !== 'Completada');
   const scheduling = `<label>${quick?.owner ?? 'Responsable'}<select name="owner_id" required><option value="">Seleccionar</option>${userOptions(owners, action?.owner_id, action?.owner)}</select></label>
     <label>${visit ? 'Fecha de visita' : 'Fecha prevista (opcional)'}<input type="date" name="due_date" ${visit ? 'required' : ''} value="${h(action?.due_date)}"></label>
@@ -1615,11 +2882,16 @@ function actionInputs(choices, action, kind = action?.kind, grouped = false) {
   const note = `<label class="wide">${quick?.note ?? 'Detalle'}<textarea name="note" rows="3" maxlength="3000" ${quick && !visit ? 'required' : ''}>${h(action?.note)}</textarea></label>`;
   const status = action ? `<label>Estado<select name="status">${states.map(value =>
     `<option ${value === action.status ? 'selected' : ''}>${value}</option>`).join('')}</select></label>` : '';
-  const quote = kind === 'Solicitar cotización' ? quoteInputs(action ?? undefined, grouped) : '';
-  if (!grouped) return scheduling + note + quote + status;
+  const waiting = visit ? '' : `<label class="wide">En espera de (opcional)<input name="waiting_for" maxlength="180" value="${h(action?.waiting_for)}"></label>`;
+  const quote = kind === 'Solicitar cotización' ? quoteInputs(action ?? undefined, grouped) + quoteTrackingFields(choices, action, grouped) :
+    kind === 'Solicitar facturación' ? billingInputs(action, context, grouped) : kind === 'Pedir servicio' ?
+      serviceOrderFields(action?.workflow, {...context,
+        generate:!action?.workflow?.order_lines?.length && !action?.workflow?.order_computation_id && visibleViews(activePerson).includes('/pedidos'),
+        orderDate:!action ? officeDayKey() : ''}) : '';
+  if (!grouped) return scheduling + note + waiting + quote + status;
   if (!visit) {
     return `<fieldset class="fields two drawer-group"><legend>${kind === 'Pedir servicio' ? 'Información del pedido' : 'Información de la solicitud'}</legend>
-      ${scheduling}${note}${status}</fieldset>${quote}`;
+      ${scheduling}${note}${waiting}${status}</fieldset>${quote}`;
   }
   return `<fieldset class="fields two drawer-group"><legend>Programación</legend>${scheduling}</fieldset>
     <fieldset class="fields two drawer-group"><legend>${action ? 'Indicaciones y estado' : 'Indicaciones'}</legend>${note}${status}</fieldset>`;
@@ -1631,7 +2903,29 @@ function actionPriorityBadge(action, closed) {
   return priority ? `<span class="badge date-${priority}">${priority === 'late' ? 'Vencido' : priorities[priority]}</span>` : '';
 }
 
-function actionCard(action, choices, closed) {
+function visitResultInputs(choices) {
+  return `<label>Resultado<select name="visit_result"><option value="done">Realizada</option>
+    <option value="follow-up">Realizada con pendiente</option></select></label>
+    <label>Observación de la visita (opcional)<textarea name="observation" rows="2" maxlength="3000"></textarea></label>
+    <fieldset class="fields two drawer-group" data-visit-followup hidden disabled><legend>Pendiente técnico</legend>
+      <label class="wide">Qué queda pendiente<textarea name="followup_note" rows="2" maxlength="3000" required></textarea></label>
+      <label>Responsable<select name="followup_owner" required><option value="">Seleccionar</option>
+        ${userOptions(choices.users.filter(user => user.role === 'office'))}</select></label>
+      <label>Fecha acordada (opcional)<input name="followup_due" type="date"></label>
+    </fieldset>`;
+}
+
+function bindVisitResult(form) {
+  const result = form.elements.visit_result;
+  if (!result) return;
+  const pending = form.querySelector('[data-visit-followup]');
+  const update = () => { pending.disabled = pending.hidden = result.value !== 'follow-up'; };
+  result.addEventListener('change', update);
+  form.addEventListener('reset', () => queueMicrotask(update));
+  update();
+}
+
+function actionCard(action, choices, closed, context = {}) {
   const complete = action.status === 'Completada';
   const visit = action.kind === 'Agendar visita';
   const done = visit ? 'Realizado' : 'Listo';
@@ -1639,13 +2933,14 @@ function actionCard(action, choices, closed) {
   const canComplete = !closed && !complete && action.canComplete !== false;
   const completion = canComplete ? (visit
     ? `<form class="fields" data-complete data-action="${action.id}" data-version="${action.version}">
-      <label>Observación si quedó algo pendiente<textarea name="observation" rows="3" maxlength="3000"></textarea></label>
+      ${visitResultInputs(choices)}
       ${submit('Registrar como realizado')}</form>`
     : `<form class="complete-inline" data-complete data-action="${action.id}" data-version="${action.version}">
+      ${action.kind === 'Solicitar facturación' ? invoiceReferenceInput(action) : ''}
       ${submit('Marcar listo')}</form>`) : '';
   const canEdit = !closed && !complete && action.canEdit !== false;
   const edit = canEdit ? `<div class="action-edit" id="accion-${action.id}-edit" data-action-panel="edit" hidden>
-    <form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action)}
+    <form class="fields two" data-action="${action.id}" data-version="${action.version}">${actionInputs(choices, action, action.kind, false, context)}
       <div class="wide">${submit('Guardar acción', '<button type="button" data-cancel-edit>Cancelar</button>')}</div></form></div>` : '';
   const schedule = actionSchedule(action);
   const dateLabel = !visit && action.due_date ? 'Prevista ' : '';
@@ -1677,8 +2972,12 @@ function actionCard(action, choices, closed) {
     ${visit && action.service ? `<p><strong>Servicio</strong> ${h(action.service)}</p>` : ''}
     ${visit && action.shift ? `<p><strong>Turno</strong> ${h(action.shift)}</p>` : ''}
     ${action.service_order_id ? `<p class="action-meta">Pedido #${action.service_order_id}</p>` : ''}
+    ${action.source_action_id ? `<p class="action-meta">Vinculada a la acción #${action.source_action_id}</p>` : ''}
     ${action.note ? `<p data-action-note>${h(action.note)}</p>` : ''}
     ${action.kind === 'Solicitar cotización' ? quoteDetails(action) : ''}
+    ${action.kind === 'Solicitar facturación' ? billingDetails(action) : ''}
+    ${action.kind === 'Pedir servicio' ? serviceOrderDetails(action) : ''}
+    ${context.id ? actionTools(context, action) : ''}
     ${action.observation ? `<p><strong>Observación</strong> ${h(action.observation)}</p>` : ''}</div>
     ${completion}</div></article>`;
 }
@@ -1697,7 +2996,7 @@ function caseActions(row, choices) {
       aria-selected="${key === active.key}" tabindex="${key === active.key ? 0 : -1}">${label} <span class="action-count">(${actions.length})</span></button>`).join('')}</div>
     ${sections.map(({key,label,actions}) => `<section class="case-action-group" id="case-${key}-panel" role="tabpanel" tabindex="0"
       aria-labelledby="case-${key}-title" ${key === active.key ? '' : 'hidden'}>
-      <div class="case-action-list" id="case-${key}-actions">${actions.map(action => actionCard(action, choices, row.closed_at)).join('')}</div>
+      <div class="case-action-list" id="case-${key}-actions">${actions.map(action => actionCard(action, choices, row.closed_at, row)).join('')}</div>
       <p class="case-action-empty">No hay acciones ${label.toLowerCase()}.</p>
     </section>`).join('')}`;
 }
@@ -1746,7 +3045,7 @@ function nextActionPanel(row) {
   const schedule = next && actionSchedule(next);
   const main = row.closed_at ? `<p>Cerrado el ${displayDate(row.closed_at)}</p>` :
     next ? `<h3>${h(existingActionLabel(next.kind) || 'Por definir')}</h3><div class="next-meta">
-      <span>${icon('user-round')}${h(next.owner || 'Sin asignar')}</span>
+      <span>${icon('user-round')}${next.kind ? 'A cargo de la acción' : 'A cargo del caso'} · ${h(next.owner || 'Sin asignar')}</span>
       <span>${icon(schedule ? 'calendar-days' : 'clock')}${schedule ? h(schedule) : 'Desde ' + displayDate(next.pending_since)}</span>
     </div>` : '<p>No quedan acciones pendientes.</p>';
   return `<section class="panel next-panel" id="next" aria-labelledby="next-title">
@@ -1756,7 +3055,25 @@ function nextActionPanel(row) {
   </section>`;
 }
 
+function caseAttention(row) {
+  const today = officeDayKey();
+  const overdue = row.closed_at ? [] : row.actions.filter(action => action.id !== row.next?.id &&
+    action.status !== 'Completada' && action.due_date && action.due_date < today);
+  return `<section class="panel case-attention" id="case-attention"${overdue.length ? '' : ' hidden'}>
+    <h2>Requiere atención</h2><ul>${overdue.map(action =>
+      `<li><a href="${actionHref(row.id, action.id)}" data-open-next="${action.id}">${h(existingActionLabel(action.kind))}</a>
+        <span>${h(action.owner || 'Sin asignar')} · Vencida el ${plannedDate(action.due_date)}</span></li>`).join('')}</ul></section>`;
+}
+
 async function submitAction(form, target, method, data) {
+  data = {...data, ...orderFormPayload(form)};
+  if (method === 'POST') {
+    form.dataset.requestKey ??= Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16).padStart(8,'0')).join('');
+    data = {...data, request_key:form.dataset.requestKey};
+  }
+  if (data.complete && data.visit_result === 'follow-up') {
+    data = {...data, follow_up:{note:data.followup_note, owner_id:data.followup_owner, due_date:data.followup_due}};
+  }
   const warning = form.querySelector('.overlap-warning');
   const signature = JSON.stringify(data);
   const button = form.querySelector('[type=submit]');
@@ -1822,8 +3139,12 @@ function actionConsultation(action) {
   return `<section class="drawer-group" data-action-consultation><div class="drawer-summary"><h3>${visit ? 'Datos de la visita' : 'Datos de la acción'}</h3>${statusBadge(status)}</div>
     <dl>${fields.map(([label,value]) => `<div><dt>${label}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>
     ${action.completed_at ? `<p class="muted">Registró ${h(action.completed_by)} · ${displayDate(action.completed_at)}</p>` : ''}
+    ${action.source_action_id ? `<p class="muted">Vinculada a la acción #${action.source_action_id}</p>` : ''}
     ${action.note ? `<h4>${visit ? 'Indicaciones' : h(quickActionDetails[action.kind].note)}</h4><p class="drawer-text">${h(action.note)}</p>` : ''}
+    ${action.waiting_for && action.status !== 'Completada' ? `<p class="notice">En espera de ${h(action.waiting_for)}</p>` : ''}
     ${action.kind === 'Solicitar cotización' ? quoteDetails(action) : ''}
+    ${action.kind === 'Solicitar facturación' ? billingDetails(action) : ''}
+    ${action.kind === 'Pedir servicio' ? serviceOrderDetails(action) : ''}
     ${action.observation ? `<h4>Observación</h4><p class="drawer-text">${h(action.observation)}</p>` : ''}
     </section>`;
 }
@@ -1865,10 +3186,14 @@ function updateActionCards(container, incoming, drafts) {
 
 async function detailPage() {
   const views = visibleViews(activePerson);
-  const backPath = ['/', '/mis-pendientes', '/agenda'].find(view => views.includes(view)) ?? views[0];
-  const back = backPath ? `<a href="#${backPath}">${h(profileScreens[backPath])}</a>${icon('chevron-right')}` : '';
+  const remembered = workState('return');
+  const fromList = remembered?.caseId === id && (views.includes(remembered.path) || remembered.path === '/buscar');
+  const listing = fromList ? remembered.path : ['/', '/mis-pendientes', '/agenda'].find(view => views.includes(view)) ?? views[0];
+  const backPath = fromList && typeof remembered.route === 'string' && remembered.route.split('?')[0] === listing ? h(remembered.route) : listing;
+  const back = backPath ? `<a href="#${backPath}">${h(listing === '/buscar' ? 'Buscar casos' : profileScreens[listing])}</a>${icon('chevron-right')}` : '';
   page.classList.add('case-page');
-  page.innerHTML = `<nav class="case-breadcrumb" aria-label="Ubicación">${back}<span aria-current="page">Caso #${id}</span></nav>` + syncNotice +
+  page.innerHTML = `<nav class="case-breadcrumb" aria-label="Ubicación">${back}<span aria-current="page">Caso #${id}</span>
+    <button type="button" data-case-pdf>${icon('file-text')} Descargar PDF</button></nav>` + syncNotice +
     '<p id="case-feedback" class="notice success-note" role="status" hidden></p><div id="detail" class="case-file"></div>';
   const region = page.querySelector('#detail');
   const compact = matchMedia('(max-width: 700px)');
@@ -1882,11 +3207,20 @@ async function detailPage() {
   let historySnapshot;
   let requested = 0;
   let applied = 0;
+  page.querySelector('[data-case-pdf]').onclick = async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const report = await api(caseRoute);
+      downloadWorkflowFile(casePdf(report),'application/pdf',workflowFilename('Aercom-Caso',report.id,report.id,'pdf'));
+    } catch (error) { showDetailError(error); }
+    finally { button.disabled = false; }
+  };
 
   function markup(row) {
     return `<div class="case-header">
       <header id="detail-heading"><div class="case-title"><h1>${h(row.subject)}</h1>${caseStatus(row)}</div>
-        <p>Alta · <time datetime="${h(row.created_at)}">${displayDate(row.created_at)}</time></p>
+        <p>Alta · <time datetime="${h(row.created_at)}">${displayDate(row.created_at)}</time>${row.work_reference ? ' · Trabajo ' + h(row.work_reference) : ''}</p>
       </header>
       <div id="case-editor" class="case-editor">${row.closed_at || row.canEdit === false ? '' :
         `<details><summary class="button">${icon('pencil')}Editar datos del caso</summary>
@@ -1898,6 +3232,7 @@ async function detailPage() {
         <div id="case-summary">${caseSummary(row)}</div>
       </details>
       ${nextActionPanel(row)}
+      ${caseAttention(row)}
       <div class="case-layout">
         <section class="panel case-actions" aria-labelledby="case-actions-title">
           <div id="action-editor" class="case-actions-head">${quickActionPanel(choices, row.closed_at || row.canAddActions === false)}</div>
@@ -1966,7 +3301,7 @@ async function detailPage() {
     return true;
   }
 
-  function presentDrawer({title, kind, body, saveLabel, secondary, trigger, restore, save, afterSave, validate, prefill, attachments, fromDrawer = false}) {
+  function presentDrawer({title, kind, body, saveLabel, secondary, trigger, restore, save, afterSave, validate, prefill, attachments, setup, fromDrawer = false}) {
     const previous = drawer;
     if (!dismissDrawer()) return;
     const dialog = document.createElement('dialog');
@@ -1994,6 +3329,7 @@ async function detailPage() {
       dismissDrawer();
     });
     dialog.addEventListener('click', previewQuotePhoto);
+    dialog.addEventListener('click', handleActionTools);
     dialog.addEventListener('keydown', event => {
       if (event.key !== 'Tab') return;
       const controls = [...dialog.querySelectorAll('button,input,select,textarea,a[href]')].filter(control =>
@@ -2006,9 +3342,12 @@ async function detailPage() {
     });
     const alternative = dialog.querySelector('[data-drawer-secondary]');
     if (alternative) alternative.onclick = secondary.run;
+    setup?.(dialog);
     if (form) {
       form.quoteFileLimits = choices.quoteFileLimits;
       bindQuoteInputs(form, attachments);
+      bindBillingInputs(form);
+      bindVisitResult(form);
       drafts.start(form);
       const saving = form.querySelector('.drawer-saving');
       bindForm(form, async data => {
@@ -2060,7 +3399,110 @@ async function detailPage() {
     if (secondary) secondary.disabled = saving || !secondaryAllowed;
   }
 
-  function openActionDrawer(mode, {action, kind = action?.kind, trigger, restore, orderId, prefill, fromDrawer} = {}) {
+  async function openComputationEditor(action, {selectedId, blank, trigger, fromDrawer} = {}) {
+    const endpoint = caseRoute + '/computations';
+    const startingDrawer = drawer;
+    const all = (await api(endpoint)).filter(item => item.quote_id === action.id);
+    if (fromDrawer && drawer !== startingDrawer) return;
+    const editable = action.canEdit !== false && !currentRow.closed_at;
+    const current = blank ? null : all.find(item => item.id === selectedId) ?? all[0];
+    const budgetNumber = action.workflow?.quote_reference ?? '';
+    const body = current?.body ?? {
+      responsible:action.owner,client:currentRow.client,service:currentRow.subject,equipment:currentRow.equipment,
+      budget_number:budgetNumber,blocks:[{label:currentRow.equipment || 'Trabajo',equipment:currentRow.equipment,lines:[]}],
+    };
+    const picker = `<div class="buttons workflow-tools">${all.length ? `<label>Cómputo<select data-budget-choice>
+      ${!current ? '<option value="">Nuevo cómputo</option>' : ''}
+      ${all.map(item => `<option value="${item.id}"${current?.id === item.id ? ' selected' : ''}>Cómputo #${item.id} · v${item.version}</option>`).join('')}</select></label>` : ''}
+      ${current && editable ? '<button type="button" data-new-budget>Nuevo cómputo</button>' : ''}
+      ${current ? '<button type="button" data-download-budget>Descargar Excel</button>' : ''}</div>`;
+    let saved;
+    presentDrawer({
+      title:'Cómputo de presupuesto',kind:action.kind,body:picker + computationFields(body),saveLabel:'Guardar cómputo',
+      trigger,fromDrawer,restore:() => region.querySelector(`#accion-${action.id} [data-action-toggle="detail"]`),
+      validate:row => {
+        const latest = row.actions.find(item => item.id === action.id);
+        return {visible:Boolean(latest),blocked:row.closed_at || latest?.canEdit === false,
+          message:row.closed_at || latest?.canEdit === false ? 'La cotización solo admite consultas.' : ''};
+      },
+      setup:dialog => {
+        bindComputationFields(dialog.querySelector('.drawer-body'), editable);
+        const reopen = options => openComputationEditor(action, {...options,fromDrawer:true}).catch(showDetailError);
+        dialog.querySelector('[data-budget-choice]')?.addEventListener('change', event => {
+          reopen({selectedId:Number(event.target.value)});
+          event.target.value = current?.id ?? '';
+        });
+        dialog.querySelector('[data-new-budget]')?.addEventListener('click', () => reopen({blank:true}));
+        dialog.querySelector('[data-download-budget]')?.addEventListener('click', () => {
+          const reference = budgetNumber || body.budget_number;
+          downloadWorkflowFile(budgetWorkbook(body, {reference,date:plannedDate(current.saved_at.slice(0,10))}),
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            workflowFilename('Computo', reference, currentRow.id, 'xlsx'));
+        });
+      },
+      save:editable ? async form => {
+        saved = await api(endpoint + (current ? '/' + current.id : ''), current ? 'PUT' : 'POST',
+          {quote_id:action.id,version:current?.version,body:readComputation(form)});
+        const feedback = page.querySelector('#case-feedback');
+        feedback.textContent = 'Cómputo guardado · Versión ' + saved.version + '.';
+        feedback.hidden = false;
+        return true;
+      } : undefined,
+      afterSave:editable ? () => openComputationEditor(action, {selectedId:saved.id,trigger}).catch(showDetailError) : undefined,
+    });
+  }
+
+  function installOrderForm(form, source, action) {
+    if (!form) return;
+    bindServiceOrderFields(form, async () => {
+      const list = await api(caseRoute + '/computations?purpose=order' + (action ? '&order_id=' + action.id : ''));
+      return list.filter(item => (!source || source.id === item.quote_id) && item.body.blocks.some(block => block.lines.length));
+    });
+  }
+
+  function openWarehouseEditor(action, trigger) {
+    if (action.canEdit === false || action.status === 'Completada' || currentRow.closed_at) return;
+    const lines = action.workflow?.order_lines ?? [];
+    presentDrawer({
+      title:'Almacén y recepción',kind:action.kind,trigger,fromDrawer:Boolean(drawer),saveLabel:'Guardar registros',
+      body:`<p class="drawer-context-data">Pedido Nº ${h(action.workflow.order_number || action.id)}</p>${warehouseEditorFields(lines)}`,
+      restore:() => region.querySelector(`#accion-${action.id} [data-action-toggle="detail"]`),
+      validate:row => {
+        const latest = row.actions.find(item => item.id === action.id);
+        const blocked = !latest || row.closed_at || latest.status === 'Completada' || latest.canEdit === false;
+        return {visible:Boolean(latest),blocked,message:blocked ? 'El pedido solo admite consultas.' :
+          latest.version !== action.version ? 'El pedido cambió después de abrirlo. Revisá la versión actual.' : ''};
+      },
+      save:async form => {
+        await api(caseRoute + '/actions/' + action.id, 'PUT', {version:action.version,order_materials:readWarehouseEditor(form)});
+        const feedback = page.querySelector('#case-feedback');
+        feedback.textContent = 'Almacén y recepción actualizados.';
+        feedback.hidden = false;
+        return true;
+      },
+    });
+  }
+
+  function handleActionTools(event) {
+    const button = event.target.closest('[data-open-computations],[data-quote-handoff],[data-download-order],[data-order-materials],[data-order-invoice]');
+    if (!button) return;
+    const {openComputations, quoteHandoff, downloadOrder, orderMaterials, orderInvoice} = button.dataset;
+    const action = currentRow.actions.find(item => item.id === Number(openComputations ?? quoteHandoff ?? downloadOrder ?? orderMaterials ?? orderInvoice));
+    if (!action) return;
+    if (openComputations) openComputationEditor(action, {trigger:button,fromDrawer:Boolean(drawer)}).catch(showDetailError);
+    if (quoteHandoff && action.workflow?.quote_stage === 'Aprobada') {
+      openActionDrawer('create', {kind:'Pedir servicio',source:action,fromDrawer:Boolean(drawer),trigger:button,
+        prefill:action.note || currentRow.subject});
+    }
+    if (downloadOrder) downloadWorkflowFile(serviceOrderWorkbook(currentRow, action),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      workflowFilename('Pedido-de-servicio', action.workflow?.order_number || action.id, currentRow.id, 'xlsx'));
+    if (orderMaterials) openWarehouseEditor(action, button);
+    if (orderInvoice) openActionDrawer('create', {kind:'Solicitar facturación',source:action,fromDrawer:Boolean(drawer),trigger:button,
+      prefill:action.note || currentRow.subject});
+  }
+
+  function openActionDrawer(mode, {action, kind = action?.kind, trigger, restore, orderId, prefill, source, fromDrawer} = {}) {
     const read = mode === 'detail';
     const edit = mode === 'edit';
     const reopen = mode === 'reopen';
@@ -2075,8 +3517,9 @@ async function detailPage() {
     const validate = row => {
       const latest = action && row.actions.find(item => item.id === action.id);
       const secondaryAllowed = !row.closed_at && alternative && canChange(latest, alternative);
-      const allowed = action ? canChange(latest, mode) :
-        row.canAddActions !== false && choices.quickActions.includes(kind);
+      const handoff = source && kind === 'Pedir servicio' && row.actions.some(item => item.id === source.id && item.workflow?.quote_stage === 'Aprobada') &&
+        visibleViews(activePerson).includes('/cotizaciones');
+      const allowed = action ? canChange(latest, mode) : handoff || row.canAddActions !== false && choices.quickActions.includes(kind);
       const visible = !action || Boolean(latest);
       if (row.closed_at || !allowed) return {visible, secondaryAllowed, blocked:true, message:'La acción ya no admite cambios. Podés copiar lo ingresado antes de cerrar.'};
       if (latest && latest.version !== action.version) return {visible, secondaryAllowed, message:'La acción cambió mientras la tenías abierta. El guardado verifica la versión original.'};
@@ -2085,7 +3528,7 @@ async function detailPage() {
     const save = !read || complete ? async (form, data) => {
       const target = caseRoute + '/actions' + (action ? '/' + action.id : '');
       const payload = action ? {...data, version:action.version, complete, ...(reopen && {reopen:true})} :
-        {...data, kind, status:'Pendiente', ...(orderId && {service_order_id:Number(orderId)})};
+        {...data, kind, status:'Pendiente', ...(orderId && {service_order_id:Number(orderId)}), ...(source && {source_action_id:source.id})};
       if (!await submitAction(form, target, action ? 'PUT' : 'POST', payload)) return false;
       const feedback = page.querySelector('#case-feedback');
       feedback.textContent = reopen ? 'Acción reabierta. Podés continuar desde Pendientes.' :
@@ -2097,10 +3540,14 @@ async function detailPage() {
     const body = reopen ? `<fieldset class="fields drawer-group"><legend>Nuevo estado</legend>
         <p>La acción vuelve a Pendientes. El cierre anterior queda registrado en el historial.</p>
         <label>Estado<select name="status"><option>Pendiente</option><option>En curso</option></select></label></fieldset>${actionConsultation(action)}`
-      : read ? actionConsultation(action) + (visit && complete
-      ? '<fieldset class="fields drawer-group"><legend>Resultado</legend><label>Observación si quedó algo pendiente<textarea name="observation" rows="3" maxlength="3000"></textarea></label></fieldset>'
-      : '') : (orderId ? `<p class="notice">Visita vinculada al pedido #${h(orderId)}.</p>` : '') +
-        actionInputs(choices, action, kind, true);
+      : read ? actionConsultation(action) + actionTools(currentRow, action) + (visit && complete
+      ? `<fieldset class="fields drawer-group"><legend>Registrar resultado</legend>${visitResultInputs(choices)}</fieldset>`
+      : complete && kind === 'Solicitar facturación' ? workflowGroup('Factura emitida', invoiceReferenceInput(action), true) : '') :
+        (orderId ? `<p class="notice">Visita vinculada al pedido #${h(orderId)}.</p>` : '') +
+        (kind === 'Solicitar facturación' ? `<p class="drawer-context-data"><strong>${h(currentRow.client)}</strong> · ${h(currentRow.subject)}</p>` : '') +
+        (source ? `<p class="notice">${source.kind === 'Pedir servicio' ? 'Pedido vinculado' : 'Cotización aprobada'} #${source.id}
+          ${source.workflow?.quote_reference ? ' · ' + h(source.workflow.quote_reference) : ''}</p>` : '') +
+        actionInputs(choices, action, kind, true, {...currentRow,source,handoff:Boolean(source && kind === 'Pedir servicio')});
     const saveLabel = reopen ? 'Reabrir acción' : complete ? (visit ? 'Registrar como realizado' : 'Marcar listo') : 'Guardar cambios';
     const secondary = alternative ? {label:alternative === 'reopen' ? 'Reabrir' : 'Editar', run:() => {
       const latest = currentRow.actions.find(item => item.id === action.id);
@@ -2109,7 +3556,7 @@ async function detailPage() {
     const afterSave = complete || reopen ? () =>
       selectActionTab(region.querySelector(reopen ? '#case-pending-title' : '#case-completed-title'), true) : undefined;
     presentDrawer({title, kind, body, saveLabel, secondary, trigger, restore, save, afterSave,
-      validate, prefill, attachments:action?.attachments, fromDrawer});
+      validate, prefill, attachments:action?.attachments, fromDrawer,setup:dialog => installOrderForm(dialog.querySelector('form'),source,action)});
   }
 
   function openCaseAction(card, name = 'detail', trigger) {
@@ -2163,6 +3610,7 @@ async function detailPage() {
           if (kind !== 'Agendar visita') delete form.dataset.orderId;
           delete form.dataset.overlapSignature;
           delete form.dataset.overlapLabel;
+          delete form.dataset.requestKey;
           form.oninput = null;
           form.onreset = null;
           editor.querySelector('summary').textContent = kind;
@@ -2182,10 +3630,12 @@ async function detailPage() {
           const linkNotice = form.dataset.orderId && kind === 'Agendar visita'
             ? `<p class="muted wide">Visita vinculada al pedido #${h(form.dataset.orderId)}.</p>` : '';
           const cancel = '<button type="button" data-cancel-action>Cancelar</button>';
-          form.innerHTML = linkNotice + actionInputs(latest, null, kind) +
+          form.innerHTML = linkNotice + actionInputs(latest, null, kind, false, currentRow) +
             `<div class="wide">${submit('Guardar acción', cancel)}</div>`;
           form.quoteFileLimits = latest.quoteFileLimits;
           bindQuoteInputs(form);
+          bindBillingInputs(form);
+          installOrderForm(form);
           form.querySelector('[data-cancel-action]').onclick = () => {
             if (form.hasAttribute('aria-busy') || !drafts.allow(form)) return;
             drafts.end(form);
@@ -2218,6 +3668,9 @@ async function detailPage() {
       if (form.id === 'edit-case') bindEquipment(form, choices, row.equipment_id);
       form.quoteFileLimits = choices.quoteFileLimits;
       bindQuoteInputs(form, row.actions.find(action => action.id === Number(form.dataset.action))?.attachments);
+      bindBillingInputs(form);
+      installOrderForm(form, null, row.actions.find(action => action.id === Number(form.dataset.action)));
+      bindVisitResult(form);
       const target = form.id === 'edit-case' ? caseRoute : caseRoute + '/actions/' + form.dataset.action;
       const details = form.closest('details');
       const card = form.closest('[data-card]');
@@ -2329,7 +3782,7 @@ async function detailPage() {
       historySnapshot = latestHistory;
       if (wasFocused) history.querySelector('[data-history-more]')?.focus({preventScroll:true});
     }
-    for (const selector of ['#detail-heading', '#case-summary', '#next', '#case-editor', '#action-editor']) {
+    for (const selector of ['#detail-heading', '#case-summary', '#next', '#case-attention', '#case-editor', '#action-editor']) {
       const current = region.querySelector(selector);
       const replacement = next.querySelector(selector);
       if (retained.some(form => current.contains(form))) continue;
@@ -2367,10 +3820,14 @@ async function detailPage() {
     const tab = event.target.closest('[role="tab"]');
     if (tab) selectActionTab(tab);
     const next = event.target.closest('[data-open-next]');
-    if (next) openCaseAction(region.querySelector('#accion-' + next.dataset.openNext), 'detail', next);
+    if (next) {
+      event.preventDefault();
+      openCaseAction(region.querySelector('#accion-' + next.dataset.openNext), 'detail', next);
+    }
     const history = event.target.closest('[data-history-more]');
     if (history) toggleHistory(region.querySelector('#history'), history.getAttribute('aria-expanded') === 'false');
     previewQuotePhoto(event);
+    handleActionTools(event);
     const menu = region.querySelector('.action-menu[open]');
     if (menu && !menu.contains(event.target)) menu.open = false;
   });
@@ -2426,7 +3883,7 @@ const queues = {
 };
 
 const queueViews = {
-  '/cotizaciones': { title: 'Solicitudes de cotización', kind: 'Solicitar cotización', description: 'Pedidos de presupuesto pendientes de preparar.' },
+  '/cotizaciones': { title: 'Solicitudes de cotización', kind: 'Solicitar cotización', description: 'Preparación, envío y aprobación de presupuestos.' },
   '/pedidos': { title: 'Pedidos de servicio', kind: 'Pedir servicio', description: 'Coordiná las visitas y revisá los pedidos que quedan por cerrar.' },
   '/facturacion': { title: 'Solicitudes de facturación', kind: 'Solicitar facturación', description: 'Pedidos pendientes de gestionar en Administración.' },
 };
@@ -2456,30 +3913,45 @@ function orderVisitLinks(row) {
   const canSeeAgenda = visibleViews(activePerson).includes('/agenda');
   const label = canSeeAgenda && row.awaiting_review ? 'Para revisar cierre' : scheduled ? 'Agendado' : 'Sin agendar';
   const status = statusBadge(label);
-  if (!canSeeAgenda) return status;
-  return status + `<ul class="order-visits">${visits.map(visit =>
+  const materials = row.materials ? `<small class="row-meta">Almacén · ${warehouseLabels[row.materials]}</small>` : '';
+  if (!canSeeAgenda) return status + materials;
+  return status + materials + `<ul class="order-visits">${visits.map(visit =>
     `<li><a href="${actionHref(row.case_id, visit.id)}">Abrir visita · ${plannedDate(visit.due_date)} ${h(visitRange(visit))}</a>
       ${visit.status === 'Completada' ? '<small>✓ Realizada</small>' :
         `<a href="#/casos/${row.case_id}?reprogramar=${visit.id}#accion-${visit.id}">Reprogramar</a>`}</li>`).join('')}</ul>
+    ${row.awaiting_review ? `<a class="button row-button" href="${actionHref(row.case_id, row.action_id)}">Revisar pedido</a>` : ''}
     <a class="button row-button" href="#/casos/${row.case_id}?pedido=${row.action_id}">${scheduled ? 'Agregar otra visita' : 'Agendar visita'}</a>`;
+}
+
+function noticeList(rows) {
+  return rows.length ? `<ul class="notice-items">${rows.map(row => `<li>
+    <div><a href="${actionHref(row.case_id, row.action_id)}">${h(row.subject)}</a>
+      <small>${row.event === 'warehouse' ? 'Almacén dio el OK' : h(existingActionLabel(row.kind)) + ' asignado'} · ${displayDate(row.created_at)}</small></div>
+    ${row.read_at ? '<span class="muted">Leído</span>' : `<button type="button" data-read-notice="${row.id}">Marcar leído</button>`}</li>`).join('')}</ul>` :
+    '<p class="muted">Sin avisos por el momento.</p>';
 }
 
 async function pendingPage(mode = 'personal', view) {
   const team = mode === 'team';
   const orders = view?.kind === 'Pedir servicio';
+  const quotes = view?.kind === 'Solicitar cotización';
   const trackOrderReview = orders && visibleViews(activePerson).includes('/agenda');
   const search = new URLSearchParams(pageLocation.search);
   const reviewOnly = trackOrderReview && search.get('revision') === '1';
   const overdueVisitsOnly = view?.kind === 'Agendar visita' && search.get('visitas') === 'vencidas';
-  const title = team ? (view?.title ?? 'Pendientes por puesto') : 'Mis pendientes';
+  const queueTitle = quotes && workProfileKey(activePerson) === 'commercial' ? 'Seguimiento de cotizaciones' : view?.title;
+  const title = team ? (queueTitle ?? 'Pendientes por puesto') : 'Mi trabajo';
   page.innerHTML = heading(title, team ? (view?.description ?? 'Elegí un puesto para ver sus acciones abiertas') : 'A cargo de ' + h(activePerson.name)) +
-    syncNotice + `<section class="panel">
+    syncNotice + (!team ? '<details class="panel" id="work-notices"><summary>Avisos internos</summary><div data-notice-list></div></details>' : '') + `<section class="panel">
       ${team && !view ? `<div class="toolbar"><label>Puesto<select id="queue-kind">${Object.entries(queues).filter(([,kind]) => isDemo || visibleViews(activePerson).includes(Object.keys(queueViews).find(route => queueViews[route].kind === kind) ?? '/agenda')).map(([label, kind]) =>
         `<option value="${h(kind)}">${h(label)}</option>`).join('')}</select></label></div>` : ''}
       <form class="filters" id="pending-filters">
         <label class="filter-search">Buscar<input name="query" type="search" placeholder="Cliente, caso o tarea"></label>
         <label>Estado<select name="status"><option value="">Todos</option><option>Pendiente</option><option>En curso</option>
         ${team ? '' : '<option>Abierto</option>'}</select></label>
+        ${quotes ? `<label>Etapa<select name="quoteStage"><option value="">Todas</option><option>Por preparar</option>
+          ${quoteStages.map(stage => `<option>${stage}</option>`).join('')}</select></label>` : ''}
+        ${team ? '' : '<label>Asignación<select name="assignment"><option value="">Todas</option><option value="case">Casos a mi cargo</option><option value="action">Acciones asignadas</option><option value="waiting">En espera de respuesta</option></select></label>'}
         ${trackOrderReview ? '<label class="checkbox-label"><input type="checkbox" name="review">Solo para revisar cierre</label>' : ''}
         <button type="reset" class="reset-filter">Limpiar filtros</button>
         ${priorityFilters()}
@@ -2493,14 +3965,35 @@ async function pendingPage(mode = 'personal', view) {
   let items = [];
   let snapshot;
   let request = 0;
+  let noticeSnapshot;
+  const notices = page.querySelector('#work-notices');
+  if (notices) notices.addEventListener('click', async event => {
+    const button = event.target.closest('[data-read-notice]');
+    if (!button) return;
+    button.disabled = true;
+    try { await api('notices/' + button.dataset.readNotice, 'PUT', {}); await refresh(); }
+    catch (error) {
+      const message = page.querySelector('#sync-notice');
+      message.textContent = error.message;
+      message.hidden = false;
+      button.disabled = false;
+    }
+  });
   function render() {
-    const {query, status, priority, review} = formData(filters);
+    const {query, status, priority, review, assignment, quoteStage} = formData(filters);
     const today = officeDayKey();
     const rows = items.filter(row => (!status || status === row.status) &&
       (!priority || duePriority(row.due_date, today) === priority) &&
       (!review || row.awaiting_review) &&
-      filterMatches(query, '#' + row.case_id, row.subject, row.client, row.kind, row.equipment, row.note, row.owner));
+      (!quoteStage || quoteStage === (row.quote_stage || 'Por preparar')) &&
+      (!assignment || (assignment === 'case' ? row.action_id == null : row.action_id != null && (assignment === 'waiting' ? row.waiting_for : !row.waiting_for))) &&
+      filterMatches(query, '#' + row.case_id, row.subject, row.client, row.kind, row.equipment, row.note, row.owner,
+        row.quote_reference, row.followup_owner));
     if (trackOrderReview) rows.sort((a, b) => Number(Boolean(b.awaiting_review)) - Number(Boolean(a.awaiting_review)));
+    if (!team) {
+      const rank = row => row.action_id == null ? 3 : row.due_date && row.due_date < today ? 0 : row.due_date === today ? 1 : 2;
+      rows.sort((a, b) => rank(a) - rank(b));
+    }
     const count = page.querySelector('#pending-count');
     const label = resultText(rows.length, 'pendiente', 'pendientes');
     if (count.textContent !== label) count.textContent = label;
@@ -2512,12 +4005,14 @@ async function pendingPage(mode = 'personal', view) {
         const priorityLabel = caseAssignment ? '' : urgency === 'late' ? 'Vencido' : priorities[urgency];
         const assignment = team ? h(existingActionLabel(row.kind)) :
           caseAssignment ? '<strong>Caso a cargo</strong>' :
-          `<strong>${h(existingActionLabel(row.kind))}</strong><small class="row-meta">Acción asignada</small>`;
+          `<strong>${h(existingActionLabel(row.kind))}</strong><small class="row-meta">${row.waiting_for ? 'En espera de ' + h(row.waiting_for) : 'Acción asignada'}</small>`;
         return `<tr><td><a href="${actionHref(row.case_id, row.action_id)}">${h(row.subject)}</a>
-          <small class="row-meta">${h(row.client)} · #${row.case_id}</small></td>
+          <small class="row-meta">${h(row.client)} · #${row.case_id}${row.order_number ? ' · Pedido ' + h(row.order_number) : ''}</small></td>
           <td data-label="${team ? 'Acción' : 'Asignación'}">${assignment}${row.note ? `<small class="row-meta clamp-note">${h(row.note)}</small>` : ''}</td>
           ${team ? `<td data-label="Responsable">${h(row.owner)}</td>` : ''}
-          <td data-label="Estado">${statusBadge(row.status)}</td>
+          <td data-label="Estado">${statusBadge(row.status)}${quotes ? `<small class="row-meta">${h(row.quote_stage || 'Por preparar')}
+            ${row.quote_reference ? ' · ' + h(row.quote_reference) : ''}</small>
+            ${row.quote_stage === 'Enviada' ? `<small class="row-meta">Seguimiento · ${h(row.followup_owner || row.owner)}</small>` : ''}` : ''}</td>
           <td data-label="Fechas">${row.due_date ? `<time datetime="${h(row.due_date)}">${plannedDate(row.due_date)}</time>` : ''}
             ${priorityLabel ? `<span class="badge date-${urgency}">${priorityLabel}</span>` : ''}
             <small class="row-meta">Desde ${displayDate(row.pending_since)}</small></td>
@@ -2528,7 +4023,18 @@ async function pendingPage(mode = 'personal', view) {
   async function refresh() {
     const current = ++request;
     const endpoint = team ? 'queue?kind=' + encodeURIComponent(view?.kind ?? queue.value) : 'my-pending';
-    const latest = await api(endpoint);
+    const [latest, inbox] = await Promise.all([api(endpoint), notices ? api('notices') : []]);
+    if (current !== request) return;
+    if (notices) {
+      const inboxState = JSON.stringify(inbox);
+      if (inboxState !== noticeSnapshot) {
+        const unread = inbox.filter(item => !item.read_at).length;
+        notices.querySelector('summary').textContent = unread ? 'Avisos internos · ' + unread + ' sin leer' : 'Avisos internos';
+        notices.querySelector('[data-notice-list]').innerHTML = noticeList(inbox);
+        if (unread && noticeSnapshot === undefined) notices.open = true;
+        noticeSnapshot = inboxState;
+      }
+    }
     const state = JSON.stringify([officeDayKey(), latest]);
     if (current !== request || state === snapshot) return;
     snapshot = state;
@@ -2541,6 +4047,7 @@ async function pendingPage(mode = 'personal', view) {
     refresh().catch(error => { notice.textContent = error.message; notice.hidden = false; });
   });
   await refresh();
+  rememberList(filters, render);
   poll(refresh, notice);
 }
 
@@ -2717,6 +4224,7 @@ async function agendaPage() {
   document.body.classList.add('agenda-page');
   let week = monday(officeTodayDate());
   let selectedDay = officeDayKey();
+  let selectedPerson = '';
   let mode = 'grid';
   let visits = [];
   let request = 0;
@@ -2761,6 +4269,21 @@ async function agendaPage() {
   const status = page.querySelector('#agenda-status');
   const service = page.querySelector('#agenda-service');
   const notice = page.querySelector('#sync-notice');
+  const savedView = workState('agenda-view');
+  if (savedView && ['grid','day','list'].includes(savedView.mode) && /^\d{4}-\d\d-\d\d$/.test(savedView.day)) {
+    const date = new Date(savedView.day + 'T12:00:00');
+    if (Number.isFinite(date.valueOf())) {
+      selectedDay = savedView.day;
+      week = monday(date);
+    }
+    mode = savedView.mode;
+    selectedPerson = savedView.person ?? '';
+    status.value = savedView.status ?? '';
+    service.value = savedView.service ?? '';
+    for (const view of page.querySelectorAll('[data-view]')) view.setAttribute('aria-pressed', String(view.dataset.view === mode));
+  }
+  rememberCaseLink(() => workState('agenda-view', {day:selectedDay,mode,person:selectedPerson,status:status.value,
+    service:service.value,scroll:scrollY,boardTop:content.scrollTop,boardLeft:content.scrollLeft}));
   async function refresh() {
     const sequence = ++request;
     const date = localDateKey(week);
@@ -2776,9 +4299,15 @@ async function agendaPage() {
     notice.textContent = error.message;
     notice.hidden = false;
   }
-  for (const field of [filter,status,service]) field.addEventListener('change', () => renderVisits());
+  filter.addEventListener('change', () => {
+    selectedPerson = filter.value;
+    renderVisits();
+  });
+  for (const field of [status,service]) field.addEventListener('change', () => renderVisits());
   page.querySelector('#agenda-reset').onclick = () => {
-    for (const field of [filter,status,service]) field.value = '';
+    selectedPerson = '';
+    status.value = '';
+    service.value = '';
     render();
   };
 
@@ -2786,8 +4315,15 @@ async function agendaPage() {
     const lastDay = days.at(-1);
     const first = localDateKey(week);
     const last = localDateKey(lastDay);
+    const people = new Map(roster.map(person => [person.id, person]));
+    for (const visit of visits) if (!people.has(visit.owner_id)) {
+      people.set(visit.owner_id, {id:visit.owner_id, name:visit.owner + ' (inactivo)', canSchedule:false});
+    }
+    const current = [...people.values()];
+    filter.innerHTML = '<option value="">Todos</option>' + userOptions(current, selectedPerson);
+    selectedPerson = filter.value;
     const rows = visits.filter(visit => visit.due_date >= first && visit.due_date <= last &&
-      (mode !== 'day' || selectedDay === visit.due_date) && (!filter.value || visit.owner_id === Number(filter.value)) &&
+      (mode !== 'day' || selectedDay === visit.due_date) && (!selectedPerson || visit.owner_id === Number(selectedPerson)) &&
       (!status.value || (visit.status === 'Completada' ? 'done' : 'pending') === status.value) &&
       (!service.value || visit.service === service.value))
       .sort((a,b) => a.due_date.localeCompare(b.due_date) || (a.start_time || '99').localeCompare(b.start_time || '99'));
@@ -2795,14 +4331,7 @@ async function agendaPage() {
     const count = page.querySelector('#agenda-count');
     const label = resultText(rows.length, 'visita', 'visitas');
     if (count.textContent !== label) count.textContent = label;
-    const selected = filter.value;
-    const people = new Map(roster.map(person => [person.id, person]));
-    for (const visit of visits) if (!people.has(visit.owner_id)) {
-      people.set(visit.owner_id, {id:visit.owner_id, name:visit.owner + ' (inactivo)', canSchedule:false});
-    }
-    const current = [...people.values()];
-    filter.innerHTML = '<option value="">Todos</option>' + userOptions(current, selected);
-    const technicians = current.filter(person => !filter.value || person.id === Number(filter.value));
+    const technicians = current.filter(person => !selectedPerson || person.id === Number(selectedPerson));
     content.innerHTML = !current.length
       ? '<p class="empty-state">No hay técnicos activos ni visitas en esta semana.</p>'
       : mode === 'grid' ? agendaGrid(days, technicians, rows) : agendaList(rows);
@@ -2862,6 +4391,7 @@ async function agendaPage() {
       ${available.length ? `<form class="fields two">
         <label class="wide">Caso vinculado<select name="case_id" required><option value="">Seleccionar caso</option>
           ${selectOptions(available, null, row => row.subject + ' · ' + row.client)}</select></label>
+        <label class="wide">Pedido vinculado<select name="service_order_id"><option value="">Visita directa</option></select></label>
         <label>Técnico<select name="owner_id" required><option value="">Seleccionar técnico</option>${userOptions(roster, personId)}</select></label>
         <label>Fecha<input type="date" name="due_date" required value="${h(date)}"></label>
         ${visitFields()}
@@ -2873,21 +4403,41 @@ async function agendaPage() {
       <button type="button" data-cancel>Volver</button></div>`}`;
     dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
     const form = dialog.querySelector('form');
-    if (form) bindForm(form, async data => {
-      if (!await submitAction(form, 'cases/' + data.case_id + '/actions', 'POST',
-        {...data, kind:'Agendar visita', status:'Pendiente'})) return;
-      dialog.close();
-      selectedDay = data.due_date;
-      week = monday(new Date(selectedDay + 'T12:00:00'));
-      if (filter.value && filter.value !== data.owner_id) filter.value = '';
-      if (status.value === 'done') status.value = '';
-      if (service.value && service.value !== data.service) service.value = '';
-      snapshot = undefined;
-      const feedback = page.querySelector('#agenda-feedback');
-      feedback.textContent = 'Visita agendada para el ' + plannedDate(data.due_date) + '.';
-      feedback.hidden = false;
-      await refresh().catch(report);
-    });
+    if (form) {
+      let sequence = 0;
+      const order = form.elements.service_order_id;
+      const save = form.querySelector('[type=submit]');
+      form.elements.case_id.addEventListener('change', async () => {
+        const caseId = form.elements.case_id.value;
+        const current = ++sequence;
+        order.innerHTML = '<option value="">Visita directa</option>';
+        save.disabled = order.disabled = Boolean(caseId);
+        const error = form.querySelector('.error');
+        error.textContent = '';
+        try {
+          const orders = caseId ? await api('cases/' + caseId + '/open-orders') : [];
+          if (current === sequence) order.insertAdjacentHTML('beforeend',
+            selectOptions(orders, null, item => 'Pedido #' + item.id + ' · ' + item.note.slice(0, 95)));
+        } catch (failure) { if (current === sequence) error.textContent = failure.message; }
+        finally { if (current === sequence) save.disabled = order.disabled = false; }
+      });
+      bindForm(form, async data => {
+        if (order.disabled) throw new Error('Esperá a que se carguen los pedidos del caso.');
+        if (!await submitAction(form, 'cases/' + data.case_id + '/actions', 'POST',
+          {...data, kind:'Agendar visita', status:'Pendiente'})) return;
+        dialog.close();
+        selectedDay = data.due_date;
+        week = monday(new Date(selectedDay + 'T12:00:00'));
+        if (filter.value && filter.value !== data.owner_id) filter.value = '';
+        if (status.value === 'done') status.value = '';
+        if (service.value && service.value !== data.service) service.value = '';
+        snapshot = undefined;
+        const feedback = page.querySelector('#agenda-feedback');
+        feedback.textContent = 'Visita agendada para el ' + plannedDate(data.due_date) + '.';
+        feedback.hidden = false;
+        await refresh().catch(report);
+      });
+    }
     dialog.showModal();
   }
 
@@ -2902,6 +4452,10 @@ async function agendaPage() {
     if (button) openSchedule(button.dataset.technician, button.dataset.date);
   });
   await refresh();
+  if (savedView) requestAnimationFrame(() => {
+    window.scrollTo(0,savedView.scroll ?? 0);
+    content.scrollTo(savedView.boardLeft ?? 0,savedView.boardTop ?? 0);
+  });
   poll(refresh, notice);
 }
 
@@ -2909,7 +4463,7 @@ const profileRoles = {office: 'Oficina', technician: 'Técnico'};
 const techniciansOnly = users => users.filter(user => user.role === 'technician');
 
 const profileScreens = {
-  '/': 'Casos', '/mis-pendientes': 'Mis pendientes', '/cotizaciones': 'Solicitudes de cotización',
+  '/': 'Casos', '/mis-pendientes': 'Mi trabajo', '/cotizaciones': 'Solicitudes de cotización',
   '/pedidos': 'Pedidos de servicio', '/agenda': 'Agenda', '/facturacion': 'Solicitudes de facturación',
   '/pantalla-oficina': 'Pantalla de oficina', '/abonados': 'Abonados', '/terceros': 'Terceros',
   '/equipos-internos': 'Equipos propios',
@@ -2926,21 +4480,26 @@ const allowedCatalogKinds = () => {
 };
 const linkPath = link => link.getAttribute('href').replace(/^#/, '');
 const openProfileHome = destination => location.replace('#' + destination);
+const workProfileKey = profile => profile.work_profile || (profile.is_admin ? 'systems' : 'office');
+function preferredHome(profile) {
+  const views = visibleViews(profile).concat(profile.is_admin ? ['/ajustes'] : []);
+  return views.includes(profile.home_view) ? profile.home_view : orderedWorkViews(views, workProfileKey(profile))[0] ?? '/';
+}
 
 function applyProfileMenu() {
   const views = visibleViews(activePerson);
+  const available = views.concat(activePerson.is_admin || isDemo ? ['/ajustes'] : []);
+  const order = orderedWorkViews(available, workProfileKey(activePerson));
+  const mayCreate = views.includes('/') && ['/abonados','/terceros','/equipos-internos'].some(route => views.includes(route));
+  if (mayCreate) order.splice(order.indexOf('/') + 1, 0, '/nuevo');
+  if (views.length) order.splice(order.includes('/') ? order.indexOf('/') + 1 : order.length === 1 ? 1 : 2, 0, '/buscar');
   for (const link of nav.querySelectorAll('a')) {
     const route = linkPath(link);
-    link.hidden = route === '/ajustes' ? !activePerson.is_admin && !isDemo : !views.includes(route);
+    link.hidden = !order.includes(route);
+    if (route === '/cotizaciones') link.lastChild.textContent = workProfileKey(activePerson) === 'commercial' ? 'Seguimiento de cotizaciones' : profileScreens[route];
   }
-  for (const group of nav.querySelectorAll('.nav-group')) {
-    let link = group.nextElementSibling;
-    group.hidden = true;
-    while (link?.matches('a')) {
-      if (!link.hidden) group.hidden = false;
-      link = link.nextElementSibling;
-    }
-  }
+  const links = new Map([...nav.querySelectorAll('a')].map(link => [linkPath(link), link]));
+  for (const route of order) if (links.has(route)) nav.append(links.get(route));
   for (const link of page.querySelectorAll('.work-links a')) link.hidden = !views.includes(linkPath(link));
 }
 
@@ -2959,7 +4518,12 @@ function profileFields(profile = {role:'office'}) {
       <label class="checkbox-label" data-office-field><input type="checkbox" name="reset" ${!profile.username || profile.role === 'technician' ? 'checked' : ''}>Generar contraseña temporal</label>`}
     <fieldset class="profile-screens" data-office-field><legend>Pantallas visibles</legend>
       <div data-screen-options>${profileChoices(profile)}</div>
-      <button type="button" data-default-screens>Usar pantallas del tipo de perfil</button></fieldset>`;
+      <button type="button" data-default-screens>Usar pantallas del tipo de perfil</button></fieldset>
+    <label data-office-field>Perfil operativo<select name="work_profile">
+      ${Object.entries(workProfiles).map(([key, group]) => `<option value="${key}"${key === workProfileKey(profile) ? ' selected' : ''}>${group.label}</option>`).join('')}
+    </select></label>
+    <label data-office-field>Correo interno para avisos (opcional)<input type="email" name="office_email" maxlength="180" value="${h(profile.office_email)}"></label>
+    <label data-office-field>Pantalla de inicio<select name="home_view"></select></label>`;
 }
 
 function showTemporaryPassword(account) {
@@ -3029,6 +4593,11 @@ async function settingsPage() {
   let profiles = await api('profiles');
   const audit = page.querySelector('#account-audit');
   const refreshAudit = audit ? bindAccountAudit(audit) : null;
+  if (activePerson.is_admin) page.querySelector('.page-head').insertAdjacentHTML('afterend',
+    '<div class="work-links"><a href="#settings-profiles">Perfiles y permisos</a><button type="button" data-open-audit>Auditoría</button></div>');
+  page.querySelector('[data-open-audit]')?.addEventListener('click', () => {
+    if (audit) { audit.open = true; audit.scrollIntoView(); audit.querySelector('summary').focus(); }
+  });
 
   function render() {
     list.innerHTML = profiles.map(profile => `<li><div><strong>${h(profile.name)}</strong>
@@ -3048,19 +4617,29 @@ async function settingsPage() {
     dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
     const form = dialog.querySelector('form');
     const options = form.querySelector('[data-screen-options]');
-    const reset = () => { options.innerHTML = profileChoices({role:form.elements.role.value}); };
+    const home = form.elements.home_view;
+    function updateHome(selected = home.value) {
+      const views = [...options.querySelectorAll('input:checked')].map(input => input.value);
+      home.innerHTML = '<option value="">Primera pantalla habilitada del perfil</option>' +
+        orderedWorkViews(views, form.elements.work_profile.value).map(route => `<option value="${route}">${profileScreens[route]}</option>`).join('');
+      home.value = views.includes(selected) ? selected : '';
+    }
+    const reset = () => { options.innerHTML = profileChoices({role:form.elements.role.value}); updateHome(); };
     function showRoleFields() {
       const agendaOnly = form.elements.role.value === 'technician';
       for (const field of form.querySelectorAll('[data-office-field]')) {
         field.hidden = agendaOnly;
-        for (const control of field.querySelectorAll('input, button')) control.disabled = agendaOnly;
+        for (const control of field.querySelectorAll('input, button, select')) control.disabled = agendaOnly;
       }
       const label = form.querySelector('[data-enabled-label]');
       if (label) label.textContent = agendaOnly ? 'Disponible en Agenda' : 'Cuenta habilitada';
     }
     form.querySelector('[data-default-screens]').onclick = reset;
+    options.addEventListener('change', () => updateHome());
+    form.elements.work_profile.addEventListener('change', () => updateHome());
     form.elements.role.addEventListener('change', () => { reset(); showRoleFields(); });
     showRoleFields();
+    updateHome(profile?.home_view ?? '');
     bindForm(form, async data => {
       const views = data.role === 'technician' ? null : [...options.querySelectorAll('input:checked')].map(input => input.value);
       if (views && !views.length) throw new Error('Elegí al menos una pantalla.');
@@ -3246,13 +4825,12 @@ async function officeScreen() {
       <div><strong>${h(task.client)}</strong><small>${h(task.label)}${task.due_date < today ? ' · Vencida' : ''}</small></div></li>`;
     const contractLine = expired => contract => `<li><time class="${expired ? 'tv-late' : ''}">${plannedDate(contract.due_date)}</time>
       <strong>${h(contract.client)}</strong></li>`;
-    content.innerHTML = `<div class="tv-stats">${stats.map(([value,label]) =>
-      `<div><strong>${value}</strong>${label}</div>`).join('')}</div>
-      <div class="tv-columns">${section('Agenda de hoy', days[0], visitRow, 'Hoy no hay visitas programadas.')}
+    content.innerHTML = `<div class="tv-columns">${section('Agenda de hoy', days[0], visitRow, 'Hoy no hay visitas programadas.')}
         ${section('Agenda de mañana', days[1], visitRow, 'Mañana no hay visitas programadas.')}
         <div class="tv-expirations">${section('Contratos vencidos', expiredContracts, contractLine(true), 'Sin contratos vencidos.')}
           ${section('Próximos vencimientos', upcomingContracts, contractLine(false), 'Sin contratos por vencer en los próximos 7 días.')}
-          ${section('Tareas por fecha', deadlines, deadlineRow, 'Sin vencimientos de tareas.')}</div></div>`;
+          ${section('Tareas por fecha', deadlines, deadlineRow, 'Sin vencimientos de tareas.')}</div></div>
+      <div class="tv-stats">${stats.map(([value,label]) => `<div><strong>${value}</strong>${label}</div>`).join('')}</div>`;
   }
 
   async function refresh() {
@@ -3302,6 +4880,7 @@ async function start() {
   }
   if (!isDemo && (activePerson.must_change || path === '/mi-cuenta')) return passwordPage();
   const views = visibleViews(activePerson);
+  if (path === '/inicio') return openProfileHome(preferredHome(activePerson));
   if (path === '/mis-visitas') return openProfileHome(views.includes('/agenda') ? '/agenda' : views[0] ?? '/');
   if (!views.length && path !== '/') return openProfileHome('/');
   if (!isDemo && path === '/ajustes' && !activePerson.is_admin) return openProfileHome(views[0]);
@@ -3336,6 +4915,7 @@ async function start() {
   if (!views.length) page.innerHTML = heading('Sin pantallas habilitadas', 'Pedile a Sistemas que revise los permisos de tu perfil.');
   else if (path === '/nuevo') await newPage();
   else if (id) await detailPage();
+  else if (path === '/buscar') await casesPage(true);
   else if (path === '/mis-pendientes') await pendingPage();
   else if (path === '/equipos-internos') await internalEquipmentPage();
   else if (path === '/ajustes') await settingsPage();
@@ -3353,7 +4933,7 @@ async function start() {
   applyProfileMenu();
 }
 
-const demoActionViews = {"Solicitar cotización":"/cotizaciones","Pedir servicio":"/pedidos","Agendar visita":"/agenda","Solicitar facturación":"/facturacion"};
+const demoActionViews = {"Solicitar cotización":"/cotizaciones","Pedir servicio":"/pedidos","Agendar visita":"/agenda","Solicitar facturación":"/facturacion","Pendiente técnico":"/agenda"};
 const demoQuickActions = ["Solicitar cotización","Pedir servicio","Agendar visita","Solicitar facturación"];
 const demoActionStatuses = ["Pendiente","En curso","Completada"];
 const demoReopenStatuses = ["Pendiente","En curso"];
@@ -3398,7 +4978,7 @@ function quoteHours(data, previous) {
   if (!Number.isFinite(total)) throw new Error('Revisá las horas totales.');
   return [total, technicians, hoursPerTechnician];
 }
-function quoteFiles(input, existing, decode) {
+function quoteFiles(input, existing, decode, categories = ['parts', 'attachment']) {
   if (!Array.isArray(input) || input.length + existing.length > quoteFileLimits.count) {
     throw new Error('Podés guardar hasta 10 archivos por solicitud.');
   }
@@ -3408,7 +4988,7 @@ function quoteFiles(input, existing, decode) {
     if (!name || name.length > 180 || !name.isWellFormed() || /[\\/\p{Cc}]/u.test(name)) {
       throw new Error('Revisá el nombre del archivo.');
     }
-    if (!['parts', 'attachment'].includes(file.category)) throw new Error('Seleccioná un tipo de adjunto válido.');
+    if (!categories.includes(file.category)) throw new Error('Seleccioná un tipo de adjunto válido.');
     const data = file.data;
     if (typeof data !== 'string' || !data || data.length > 4 * Math.ceil(quoteFileLimits.fileBytes / 3) ||
         data.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
@@ -3435,7 +5015,8 @@ const demoPeople = [
   {id:1,name:'Ana Coordinación'}, {id:2,name:'Luis Técnico'},
   {id:3,name:'Eva Técnica'}, {id:4,name:'Marta Administración'},
   {id:5,name:'Bruno Técnico'}, {id:6,name:'Vera Técnica de campo'},
-].map(person => ({...person, role:[2,5,6].includes(person.id) ? 'technician' : 'office'}));
+].map(person => ({...person, role:[2,5,6].includes(person.id) ? 'technician' : 'office',
+  office_email:[1,3,4].includes(person.id) ? 'oficina' + person.id + '@aercom.example' : ''}));
 const demoKey = 'aercom-demo-unificada-v1';
 const demoPersonKey = demoKey + '-person';
 const demoTime = new Date().toISOString();
@@ -3499,9 +5080,17 @@ async function demoApi(path, method = 'GET', data = {}) {
   });
   const demoPerson = id => state.profiles.find(row => row.id === Number(id));
   const user = demoPerson(sessionStorage.getItem(demoPersonKey));
+  state.notices ??= [];
+  state.requests ??= [];
+  state.computations ??= [];
   const views = user ? visibleViews(user) : [];
+  const catalogs = {'Abonado':'/abonados','Tercero':'/terceros','Flota de alquiler':'/equipos-internos','Stock para venta':'/equipos-internos'};
+  const canUseCatalog = kind => views.includes(catalogs[kind]);
+  const canSeeOrigin = kind => canUseCatalog(kind) || !Object.values(catalogs).some(route => views.includes(route));
   const canManage = kind => views.includes(demoActionViews[kind]);
   const canReadOwn = action => action.owner_id === user?.id && views.includes('/mis-pendientes');
+  const canFollow = action => action.kind === 'Solicitar cotización' && action.workflow?.quote_stage === 'Enviada' &&
+    action.workflow.quote_followup_owner_id === user?.id && views.includes('/mis-pendientes');
   const canRegister = action => canManage(action.kind) || (action.kind !== 'Agendar visita' && canReadOwn(action));
   const now = new Date().toISOString();
   const save = result => {
@@ -3514,19 +5103,27 @@ async function demoApi(path, method = 'GET', data = {}) {
   };
   const view = row => {
     const client = state.clients.find(client => client.id === row.client_id);
-    const actions = row.actions.filter(action => canManage(action.kind) || canReadOwn(action))
-      .map(action => ({...action,owner:demoPerson(action.owner_id)?.name,
+    const internal = state.internalUnits.find(item => item.id === row.internal_equipment_id);
+    const kind = client?.kind ?? internal?.category;
+    const manageable = views.includes('/') && canUseCatalog(kind);
+    const visible = row.actions.filter(action => canSeeOrigin(kind) && (canManage(action.kind) || canReadOwn(action) || canFollow(action)));
+    const actions = visible
+      .map(action => ({...action,owner:demoPerson(action.owner_id)?.name,owner_email:demoPerson(action.owner_id)?.office_email,
+        followup_owner:demoPerson(action.workflow?.quote_followup_owner_id)?.name,
         canComplete:canRegister(action), canEdit:action.status !== 'Completada' && canManage(action.kind),
-        canReopen:!row.closed_at && action.status === 'Completada' && canManage(action.kind)}));
+        canReopen:!row.closed_at && action.status === 'Completada' && canManage(action.kind),
+        service_order_id:views.includes('/pedidos') ? action.service_order_id : null,
+        source_action_id:visible.some(item => item.id === action.source_action_id) ? action.source_action_id : null}));
     const next = actions.find(action => action.status === 'En curso') || actions.find(action => action.status === 'Pendiente') ||
       (!actions.length ? {kind:'',owner:demoPerson(row.owner_id)?.name,pending_since:row.assigned_at} : null);
     const equipment = demoEquipment(state).find(item => item.id === row.equipment_id);
-    const internal = state.internalUnits.find(item => item.id === row.internal_equipment_id);
-    const catalog = internal ? '/equipos-internos' : client?.kind === 'Abonado' ? '/abonados' : '/terceros';
+    const fullHistory = manageable && [...Object.values(catalogs),...Object.values(demoActionViews)].every(route => views.includes(route));
     return {...row,equipment_reference:equipment?.reference ?? internal?.reference,equipment_plant:equipment?.plant ?? internal?.location,client:client?.name ?? internal?.category,kind:client?.kind ?? internal?.category,owner:demoPerson(row.owner_id)?.name,actions,next,
-      canEdit:views.includes('/') && views.includes(catalog), canAddActions:demoQuickActions.some(canManage),
+      canEdit:manageable, canAddActions:demoQuickActions.some(canManage), history:fullHistory ? row.history : [],
       without_pending:!row.closed_at && row.actions.length > 0 && row.actions.every(action => action.status === 'Completada')};
   };
+  const hasCase = row => row.canEdit || row.actions.length > 0 ||
+    canSeeOrigin(row.kind) && row.owner_id === user.id && views.includes('/mis-pendientes');
   const log = (row, description) => row.history.unshift({author:user.name,timestamp:now,description});
   if (route === 'people') return state.profiles.filter(person => person.role === 'office');
   if (route === 'selection') {
@@ -3537,6 +5134,15 @@ async function demoApi(path, method = 'GET', data = {}) {
   }
   if (user?.role !== 'office') throw demoError(401,'Elegí tu nombre para continuar.');
   if (route === 'me') return user;
+  if (route === 'notices' && method === 'GET') return state.notices.filter(item => item.recipient_id === user.id &&
+    view(state.cases.find(row => row.id === item.case_id)).actions.some(action => action.id === item.action_id))
+    .sort((a,b) => Number(Boolean(a.read_at)) - Number(Boolean(b.read_at)) || b.id - a.id).slice(0,80);
+  const noticeId = /^notices\/(\d+)$/.exec(route)?.[1];
+  if (noticeId && method === 'PUT') {
+    const entry = state.notices.find(item => item.id === Number(noticeId) && item.recipient_id === user.id);
+    if (entry) entry.read_at ??= now;
+    return save({});
+  }
   if (route === 'clear-selection') { sessionStorage.removeItem(demoPersonKey); return {}; }
   if (route === 'profiles' && method === 'GET') return state.profiles;
   const profileId = /^profiles\/(\d+)$/.exec(route)?.[1];
@@ -3557,8 +5163,19 @@ async function demoApi(path, method = 'GET', data = {}) {
     if (data.views != null && (!Array.isArray(data.views) || !data.views.length || data.views.length > allowed.length ||
         data.views.some(view => !allowed.includes(view)))) throw demoError(400,'Elegí al menos una pantalla válida.');
     const views = data.views == null ? null : [...new Set(data.views)];
+    const enabledViews = (Object.hasOwn(data, 'views') ? views : previous?.views) ?? allowed;
+    const work_profile = role === 'office' ? data.work_profile ?? previous?.work_profile ?? '' : '';
+    const selectedHome = role === 'office' ? data.home_view ?? previous?.home_view ?? '' : '';
+    if (work_profile && !Object.hasOwn(workProfiles, work_profile)) throw demoError(400,'Elegí un perfil operativo válido.');
+    if (data.home_view && !enabledViews.includes(data.home_view)) throw demoError(400,'Elegí una pantalla de inicio habilitada.');
+    let office_email;
+    try {
+      office_email = role === 'office' ? workEmails(data.office_email ?? previous?.office_email) : '';
+      if (office_email.includes(';')) throw new Error('Ingresá un único correo interno.');
+    } catch (error) { throw demoError(400,error.message); }
     const profile = { id:previous?.id ?? demoId(state.profiles), name, role,
-      views:Object.hasOwn(data, 'views') ? views : previous?.views ?? null };
+      views:Object.hasOwn(data, 'views') ? views : previous?.views ?? null, work_profile, office_email,
+      home_view:enabledViews.includes(selectedHome) ? selectedHome : '' };
     if (previous) Object.assign(previous, profile);
     else state.profiles.push(profile);
     return save(profile);
@@ -3573,7 +5190,8 @@ async function demoApi(path, method = 'GET', data = {}) {
     state.internalUnits.push(unit);
     return save(unit);
   }
-  if (route === 'options') return {clients:state.clients,users:state.profiles,equipment:demoEquipment(state),quickActions:demoQuickActions.filter(canManage),
+  if (route === 'options') return {clients:state.clients,users:state.profiles.map(item => ({...item,can_coordinate:visibleViews(item).includes('/pedidos')})),
+    equipment:demoEquipment(state),quickActions:demoQuickActions.filter(canManage),
     actionStatuses:demoActionStatuses,quoteFileLimits};
   if (route === 'clients' && method === 'GET') return state.clients;
   const expiryRoute = /^clients\/(\d+)\/contracts\/(\d+)$/.exec(route);
@@ -3642,19 +5260,33 @@ async function demoApi(path, method = 'GET', data = {}) {
     return state.cases.flatMap(view).flatMap(row => {
       const info = {case_id:row.id,subject:row.subject,client:row.client,equipment:row.equipment,origin:row.kind};
       const open = row.actions.filter(action => action.status !== 'Completada' &&
-        (!kind || action.kind === kind) && (route === 'queue' || action.owner_id === user.id))
+        (!kind || action.kind === kind) && (route === 'queue' || action.owner_id === user.id || canFollow(action)))
         .map(action => {
           const result = {...action,...info,action_id:action.id};
+          if (route === 'queue' && action.kind === 'Solicitar cotización') return {...result,
+            quote_stage:action.workflow?.quote_stage, quote_reference:action.workflow?.quote_reference};
           if (action.kind !== 'Pedir servicio') return result;
           const visits = row.actions.filter(visit => visit.service_order_id === action.id);
-          return {...result, linked_visits:visits, awaiting_review:visitsReadyForReview(visits)};
+          return {...result, linked_visits:visits, awaiting_review:visitsReadyForReview(visits),
+            order_number:action.workflow?.order_number ?? '', materials:warehouseStatus(action.workflow?.order_lines)};
         });
       if (route === 'my-pending' && !row.without_pending && row.owner_id === user.id) open.unshift({...info,kind:'Responsable del caso',
         status:'Abierto',pending_since:row.assigned_at,due_date:''});
       return open;
     }).sort((a,b) => a.pending_since.localeCompare(b.pending_since));
   }
-  if (route === 'cases' && method === 'GET') return state.cases.map(view).reverse();
+  if (route === 'case-search' && method === 'GET') {
+    const managed = url.searchParams.get('scope') === 'cases';
+    if (managed && !views.includes('/')) throw demoError(403,'Tu perfil no permite gestionar casos.');
+    return state.cases.map(view).filter(row => managed ? row.canEdit : hasCase(row)).map(row => {
+      const {actions,history,...header} = row;
+      const refs = state.computations.filter(item => item.case_id === row.id).map(item =>
+        ({quote_id:item.quote_id,budget_number:item.revisions.at(-1).body.budget_number}));
+      return {...header,search_entries:caseSearchEntries({...header,actions},refs)};
+    }).reverse();
+  }
+  if (route === 'cases' && method === 'GET') return state.cases.map(view)
+    .filter(row => views.includes('/') ? canUseCatalog(row.kind) : views.includes('/agenda') && canSeeOrigin(row.kind)).reverse();
   const [,caseId,section,actionId] = route.split('/');
   const row = state.cases.find(row => row.id === Number(caseId));
   if (route === 'cases' || (row && !section && method === 'PUT')) {
@@ -3668,7 +5300,8 @@ async function demoApi(path, method = 'GET', data = {}) {
         (!internal && !state.clients.some(client => client.id === client_id))) throw demoError(400,'Revisá el origen y el asunto.');
     const equipment = demoEquipment(state).find(item => item.id === Number(data.equipment_id) && item.client_id === client_id);
     const values = {client_id,subject,owner_id,internal_equipment_id:internal?.id ?? null,
-      equipment_id:equipment?.id ?? null,equipment:internal?.name ?? equipment?.name ?? demoLabel(data.equipment)};
+      equipment_id:equipment?.id ?? null,equipment:internal?.name ?? equipment?.name ?? demoLabel(data.equipment),
+      work_reference:demoLabel(data.work_reference ?? row?.work_reference)};
     if (row) {
       if (row.version !== data.version) throw demoError(409,'Reabrí el editor para aplicar el cambio.');
       const changedOwner = row.owner_id !== owner_id;
@@ -3684,18 +5317,120 @@ async function demoApi(path, method = 'GET', data = {}) {
     return save(created);
   }
   if (!row) throw demoError(404,'Caso no encontrado.');
-  if (method === 'GET' && !section) return view(row);
+  if (method === 'GET' && !section) {
+    const result = view(row);
+    if (!hasCase(result)) throw demoError(403,'Tu perfil no tiene acceso a este caso.');
+    return result;
+  }
+  if (section === 'computations') {
+    const quotes = view(row).actions.filter(action => action.kind === 'Solicitar cotización');
+    const list = state.computations.filter(item => item.case_id === row.id);
+    const current = item => ({id:item.id,case_id:item.case_id,quote_id:item.quote_id,...item.revisions.at(-1)});
+    if (method === 'GET') {
+      if (url.searchParams.get('purpose') === 'order') {
+        if (!canManage('Pedir servicio')) throw demoError(403,'Tu perfil no permite preparar pedidos.');
+        const orderId = url.searchParams.get('order_id');
+        const order = orderId && row.actions.find(item => item.id === Number(orderId) && item.kind === 'Pedir servicio');
+        if (orderId && !order) throw demoError(404,'Pedido no encontrado.');
+        return list.filter(item => !order?.source_action_id || item.quote_id === order.source_action_id)
+          .map(current).map(({body, ...item}) => ({...item, body:{budget_number:body.budget_number,
+          blocks:body.blocks.map(({label,equipment,lines}) => ({label,equipment,lines:lines.map(
+            ({type,description,quantity,sap_code,original_code}) => ({type,description,quantity,sap_code,original_code}))}))}})).reverse();
+      }
+      return list.filter(item => quotes.some(quote => quote.id === item.quote_id)).map(current).reverse();
+    }
+    const quote = quotes.find(item => item.id === Number(data.quote_id));
+    if (!quote || !canManage(quote.kind)) throw demoError(403,'Tu perfil no permite editar este cómputo.');
+    if (row.closed_at || quote.status === 'Completada') throw demoError(409,'La cotización solo admite consultas.');
+    let body;
+    try { body = normalizeComputation(data.body); }
+    catch (error) { throw demoError(400,error.message); }
+    let item = list.find(record => record.id === Number(actionId) && record.quote_id === quote.id);
+    if (actionId && !item) throw demoError(404,'Cómputo no encontrado.');
+    if (item && current(item).version !== data.version) throw demoError(409,'El cómputo cambió. Volvé a abrirlo antes de guardar.');
+    if (item && JSON.stringify(current(item).body) === JSON.stringify(body)) return current(item);
+    if (!item) {
+      item = {id:demoId(state.computations),case_id:row.id,quote_id:quote.id,revisions:[]};
+      state.computations.push(item);
+    }
+    item.revisions.push({version:item.revisions.length + 1,body,saved_at:now});
+    log(row,'Cómputo guardado · Cómputo #' + item.id + ' versión ' + item.revisions.length + ' · Cotización #' + quote.id);
+    return save(current(item));
+  }
+  if (method === 'GET' && section === 'open-orders') {
+    if (!views.includes('/agenda')) throw demoError(403,'Tu perfil no permite agendar visitas.');
+    return !row.closed_at && views.includes('/pedidos') ? row.actions.filter(item => item.kind === 'Pedir servicio' &&
+      item.status !== 'Completada').map(({id,note}) => ({id,note})) : [];
+  }
   if (section !== 'actions') throw demoError(404,'Acción no encontrada.');
   if (row.closed_at) throw demoError(409,'El caso está cerrado.');
   const action = row.actions.find(item => item.id === Number(actionId));
   if (actionId && !action) throw demoError(404,'Acción no encontrada.');
   const kind = action?.kind ?? data.kind;
-  if (!demoQuickActions.includes(kind)) throw demoError(400,'Elegí una acción válida.');
+  if (!(action ? Object.hasOwn(demoActionViews, kind) : demoQuickActions.includes(kind))) throw demoError(400,'Elegí una acción válida.');
   const completing = action && data.complete === true;
   const reopening = data.reopen === true;
   if (reopening && (completing || !action)) throw demoError(400,'Reabrí una acción existente y completada.');
-  if (!(completing ? canRegister(action) : canManage(kind))) throw demoError(403,'Tu perfil no permite gestionar esta acción.');
+  let computation;
+  if (data.order_from != null) {
+    if (kind !== 'Pedir servicio' || action?.workflow?.order_lines?.length || action?.workflow?.order_computation_id ||
+        !Number.isSafeInteger(data.order_from.id) || !Number.isSafeInteger(data.order_from.version)) {
+      throw demoError(400,'Seleccioná un cómputo para un pedido sin renglones guardados.');
+    }
+    if (!canManage('Pedir servicio')) throw demoError(403,'Coordinación selecciona los renglones del cómputo.');
+    const budget = state.computations.find(item => item.id === data.order_from.id && item.case_id === row.id);
+    const revision = budget?.revisions.find(item => item.version === data.order_from.version);
+    if (!revision) throw demoError(404,'No se encontró esa versión del cómputo.');
+    if (action?.source_action_id && action.source_action_id !== budget.quote_id) throw demoError(400,'Elegí un cómputo de la cotización vinculada.');
+    computation = {...revision,id:budget.id,quote_id:budget.quote_id};
+  }
+  const source = !action && row.actions.find(item => item.id === (computation?.quote_id ?? Number(data.source_action_id)));
+  const handoff = kind === 'Pedir servicio' && source?.kind === 'Solicitar cotización' && source.workflow?.quote_stage === 'Aprobada' &&
+    canManage('Solicitar cotización') && visibleViews(demoPerson(data.owner_id) ?? {role:'technician'}).includes('/pedidos');
+  if (!(completing ? canRegister(action) : canManage(kind) || handoff)) throw demoError(403,'Tu perfil no permite gestionar esta acción.');
+  if (!action && data.source_action_id && (
+    source?.id !== Number(data.source_action_id) ||
+    !(kind === 'Pedir servicio' && source?.kind === 'Solicitar cotización' || kind === 'Solicitar facturación' && source?.kind === 'Pedir servicio'))) {
+    throw demoError(400,'Elegí una acción de origen del mismo caso.');
+  }
+  const requestKey = !action ? demoLabel(data.request_key) : '';
+  const prior = requestKey && state.requests.find(item => item.case_id === row.id && item.author_id === user.id && item.key === requestKey);
+  if (prior) {
+    const saved = row.actions.find(item => item.id === prior.action_id);
+    if (saved.kind !== kind) throw demoError(409,'Este guardado ya corresponde a otra acción.');
+    return saved;
+  }
+  function notify(item, event) {
+    if (demoPerson(item.owner_id)?.role !== 'office') return;
+    if (state.notices.some(entry => entry.action_id === item.id && entry.case_id === row.id &&
+        entry.recipient_id === item.owner_id && entry.event === event && entry.version === item.version)) return;
+    state.notices.push({id:demoId(state.notices), case_id:row.id, action_id:item.id, recipient_id:item.owner_id,
+      subject:row.subject, kind:item.kind, event, created_at:now, version:item.version});
+  }
+  if (Object.hasOwn(data,'order_materials')) {
+    if (action?.kind !== 'Pedir servicio' || completing || reopening) throw demoError(400,'Guardá el registro de Almacén por separado.');
+    if (action.status === 'Completada') throw demoError(409,'El pedido solo admite consultas.');
+    if (data.version !== action.version) throw demoError(409,'Reabrí el editor para aplicar el cambio.');
+    const before = warehouseStatus(action.workflow?.order_lines);
+    let result;
+    try { result = updateMaterials(action.workflow ?? {}, data.order_materials, user.name, now); }
+    catch (error) { throw demoError(400,error.message); }
+    if (!result.changes.length) return action;
+    Object.assign(action,{workflow:result.workflow,version:action.version+1});
+    for (const change of result.changes) log(row,'Almacén y recepción · Pedido #' + action.id + ' · ' + change);
+    if (before !== 'ready' && warehouseStatus(action.workflow.order_lines) === 'ready') notify(action,'warehouse');
+    return save(action);
+  }
   const visit = kind === 'Agendar visita';
+  let followUp;
+  if (completing && data.follow_up) {
+    const owner = demoPerson(data.follow_up.owner_id);
+    const note = demoLabel(data.follow_up.note);
+    const due_date = demoLabel(data.follow_up.due_date);
+    if (!visit || owner?.role !== 'office' || !note || note.length > 3000 ||
+        (due_date && !/^\d{4}-\d{2}-\d{2}$/.test(due_date))) throw demoError(400,'Revisá los datos del pendiente técnico.');
+    followUp = {owner_id:owner.id,note,due_date};
+  }
   function checkOverlap(ownerId, due_date, start_time, end_time) {
     if (!visit || !start_time) return;
     const conflicts = state.cases.filter(item => !item.closed_at).flatMap(item => item.actions
@@ -3722,14 +5457,42 @@ async function demoApi(path, method = 'GET', data = {}) {
     return save(action);
   }
   if (action?.status === 'Completada') {
-    if (completing && (data.observation === undefined || demoLabel(data.observation) === demoLabel(action.observation))) return action;
+    if (completing && (data.observation === undefined || demoLabel(data.observation) === demoLabel(action.observation)) &&
+        (kind !== 'Solicitar facturación' || data.billing_invoice === undefined ||
+          demoLabel(data.billing_invoice) === (action.workflow?.billing_invoice ?? '')) &&
+        (!followUp || row.actions.some(item => item.source_action_id === action.id && item.source_version === action.version &&
+          Object.entries(followUp).every(([key,value]) => item[key] === value)))) return action;
     throw demoError(409,'La acción ya está completada.');
   }
   if (action && data.version !== action.version) throw demoError(409,'Reabrí el editor para aplicar el cambio.');
+  let workflow = action?.workflow ?? {};
+  if (kind === 'Solicitar facturación') {
+    try { workflow = billingWorkflow(data, workflow, view(row).kind, Boolean(completing)); }
+    catch (error) { throw demoError(400,error.message); }
+  }
+  if (kind === 'Solicitar cotización') {
+    try {
+      workflow = quoteWorkflow(data, workflow);
+      if (workflow.quote_stage === 'Enviada') workflow.quote_followup_owner_id ??= Number(data.owner_id ?? action?.owner_id);
+      if (workflow.quote_followup_owner_id && demoPerson(workflow.quote_followup_owner_id)?.role !== 'office') {
+        throw new Error('Elegí una persona de Oficina para el seguimiento.');
+      }
+    } catch (error) { throw demoError(400,error.message); }
+  }
+  if (kind === 'Pedir servicio' && !completing) {
+    try { workflow = serviceOrderWorkflow(data, workflow, {computation,budgetNumber:source?.workflow?.quote_reference}); }
+    catch (error) { throw demoError(400,error.message); }
+  }
   if (completing) {
     Object.assign(action,{status:'Completada',completed_at:now,completed_by:user.name,
-      observation:demoLabel(data.observation),version:action.version + 1});
+      observation:demoLabel(data.observation),version:action.version + 1,workflow});
     log(row,[kind,visit ? 'Realizado' : 'Listo',action.observation].filter(Boolean).join(' · '));
+    if (followUp) {
+      const pending = {...followUp,id:demoId(row.actions),kind:'Pendiente técnico',status:'Pendiente',version:1,
+        pending_since:now,source_action_id:action.id,source_version:action.version};
+      row.actions.push(pending);
+      log(row,'Pendiente técnico registrado · Acción #' + pending.id + ' · Visita #' + action.id + ' · ' + pending.note);
+    }
     return save(action);
   }
   const owner = demoPerson(data.owner_id);
@@ -3760,12 +5523,13 @@ async function demoApi(path, method = 'GET', data = {}) {
     shift: demoLabel(data.shift ?? action?.shift),
   } : {};
   let quoteDetails = {};
-  if (kind === 'Solicitar cotización') {
+  if (kind === 'Solicitar cotización' || kind === 'Solicitar facturación') {
     try {
-      const [total, technicians, hours] = quoteHours(data, action);
+      const [total, technicians, hours] = kind === 'Solicitar cotización' ? quoteHours(data, action) : [];
       const saved = action?.attachments ?? [];
       const added = quoteFiles(data.quote_files ?? [], saved,
-        encoded => Uint8Array.from(atob(encoded), char => char.charCodeAt(0)));
+        encoded => Uint8Array.from(atob(encoded), char => char.charCodeAt(0)),
+        kind === 'Solicitar facturación' ? ['budget','attachment'] : undefined);
       quoteDetails = {
         quote_hours:total, quote_technicians:technicians, quote_hours_per_technician:hours,
         quote_parts:demoLabel(data.quote_parts ?? action?.quote_parts),
@@ -3777,11 +5541,18 @@ async function demoApi(path, method = 'GET', data = {}) {
       throw demoError(400,error.message);
     }
   }
-  const updated = {...visitDetails,...quoteDetails,id:action?.id ?? demoId(row.actions),kind,owner_id:owner.id,note,due_date,
+  const waiting = demoLabel(data.waiting_for ?? action?.waiting_for) ||
+    (workflow.quote_stage === 'Enviada' ? 'Respuesta del cliente' : '');
+  const updated = {...visitDetails,...quoteDetails,id:action?.id ?? demoId(row.actions),kind,owner_id:owner.id,note,due_date,workflow,
+    source_action_id:action?.source_action_id ?? computation?.quote_id ?? source?.id ?? null,
+    waiting_for:action?.workflow?.quote_stage === 'Enviada' && workflow.quote_stage !== 'Enviada' && waiting === 'Respuesta del cliente' ? '' : waiting,
     status:data.status === 'En curso' ? 'En curso' : 'Pendiente',
     version:(action?.version ?? 0) + 1,pending_since:action?.owner_id === owner.id ? action.pending_since : now};
+  const assigned = action?.owner_id !== updated.owner_id;
   if (action) Object.assign(action,updated);
   else row.actions.push(updated);
+  if (requestKey) state.requests.push({case_id:row.id, author_id:user.id, key:requestKey, action_id:updated.id});
+  if (assigned && ['Solicitar cotización','Pedir servicio','Solicitar facturación'].includes(kind)) notify(updated,'assignment');
   log(row,[action ? 'Acción actualizada' : 'Acción registrada',kind,owner.name,note].filter(Boolean).join(' · '));
   return save(updated);
 }

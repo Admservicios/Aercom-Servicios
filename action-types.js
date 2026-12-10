@@ -3,9 +3,10 @@ export const actionViews = Object.freeze({
   'Pedir servicio': '/pedidos',
   'Agendar visita': '/agenda',
   'Solicitar facturación': '/facturacion',
+  'Pendiente técnico': '/agenda',
 });
 
-export const quickActions = Object.freeze(Object.keys(actionViews));
+export const quickActions = Object.freeze(Object.keys(actionViews).filter(kind => kind !== 'Pendiente técnico'));
 export const actionStatuses = Object.freeze(['Pendiente', 'En curso', 'Completada']);
 export const reopenStatuses = Object.freeze(actionStatuses.slice(0, -1));
 

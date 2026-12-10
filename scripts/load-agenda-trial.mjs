@@ -36,7 +36,7 @@ function importVisits(db, visits, responsible) {
       importedClients.set(name, {client, client_code:key(visit.client_code), native_code:key(visit.native_code)});
       const subject = visit.service + ' · Trabajo ' + visit.work;
       if (findCase.get(client.id, subject)) throw new Error('El trabajo ya figura en la base de ensayo.');
-      const row = createCase(db, {client_id:client.id, subject, equipment:visit.equipment}, owner.id);
+      const row = createCase(db, {client_id:client.id, subject, equipment:visit.equipment, work_reference:String(visit.work ?? '')}, owner.id);
       const note = [
         'Agenda 2026 · fila DATOS ' + visit.row,
         'Cód. cliente ' + visit.client_code,
